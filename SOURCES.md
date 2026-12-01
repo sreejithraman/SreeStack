@@ -383,8 +383,9 @@ examples live in the glossary format. Path precedence lives only in the shared
 path reference, and the three ADR criteria live in the entrypoint at the stable
 `offer-adrs-sparingly` anchor, alongside the rule that code stays the source of
 truth and ADRs add why. ADR formatting preserves system/context placement,
-sequential numbering, and retiring stale or superseded ADRs without a Status
-field. Discovery and invocation settings remain unchanged.
+retiring stale or superseded ADRs without a Status field (gating replacement
+ADRs on the three criteria), and monotonic sequential numbering across deletions
+using Git history. Discovery and invocation settings remain unchanged.
 
 
 ## explain

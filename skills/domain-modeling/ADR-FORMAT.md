@@ -25,11 +25,11 @@ Only include these when they add genuine value. Most ADRs won't need them.
 
 ## When a decision changes
 
-The code says _what_ the app does, and stays the source of truth for it. An ADR adds _why_. When the code moves on from an ADR, write a new ADR for the new decision, list the old approach in its Considered Options ("we did this, and dropped it, because..."), and delete the old ADR. Git keeps it. Also delete any ADR that fails the bar below.
+The code says _what_ the app does, and stays the source of truth for it. An ADR adds _why_. When the code moves on from an ADR, write a new ADR for the new decision if it clears the bar below—listing the old approach in its Considered Options ("we did this, and dropped it, because...")—and delete the old ADR. Git keeps it. Also delete any ADR that fails the bar below.
 
 ## Numbering
 
-Scan the chosen ADR directory for the highest existing number and increment by one.
+Scan the chosen ADR directory—and its Git history when ADRs have been deleted—for the highest number and increment by one so deleted numbers are not reused.
 
 ## When to offer an ADR
 
