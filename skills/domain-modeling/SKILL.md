@@ -39,5 +39,7 @@ Only offer to create an ADR when all three are true:
 2. **Surprising without context**: a future reader will wonder "why did they do it this way?"
 3. **The result of a real trade-off**: there were genuine alternatives and you picked one for specific reasons
 
-If any criterion is missing, skip the ADR. For a qualifying decision, use
-[ADR-FORMAT.md](ADR-FORMAT.md) for placement, numbering, and the brief format.
+If any criterion is missing, skip the ADR. The code stays the source of truth
+for _what_ the app does; ADRs add _why_. Use [ADR-FORMAT.md](ADR-FORMAT.md) for
+placement, numbering, format, and replacing or deleting ADRs when the code moves
+on.
