@@ -8,8 +8,11 @@ acceptance still follows Verify's public-entry-point procedure.
 ## Select the property and tool
 
 Start with the named area or failure. Otherwise inspect the code for a
-consequential promise whose failure tests are unlikely to reach. State the
-property and user harm in plain language, independently of the implementation.
+consequential promise whose failure tests are unlikely to reach—such as
+multi-actor, crash-recovery, cross-relaunch, external-sync, or financial-state
+protocols (ordinary single-actor UI or local state belongs to behavior tests).
+State the property and user harm in plain language, independently of the
+implementation.
 
 Choose the least costly tool that answers the question. Event interleavings
 often suit a small model checker, with TLA+ as a starting option. Input,
@@ -28,11 +31,19 @@ run command, tool version, and last confirmed code revision. Include relevant
 uncommitted changes in the artifact identity. If no sync record exists, use the
 last verification-file commit only as a provisional baseline and disclose it.
 
-For a new check, map each modeled variable, guard, action, or proof obligation
-to code a reviewer can inspect. Model an indivisible action only when the code
-provides that atomicity; expose intervening reads, writes, and suspension points
-that can change the outcome. State omitted effects and environment assumptions.
-For a design with no code yet, label conclusions as design-model evidence.
+For a **design-model check (no code yet)**, work in session scratch: model the
+proposed states, actions, guards, and invariants from the transition table or
+protocol, exposing crash, retry, and suspension boundaries as separate steps.
+Skip code-symbol mapping and sync-revision tracking; prove property sensitivity
+by breaking a guarded rule on a variant model, and report counterexamples,
+bounds, and assumptions as design-model evidence (real implementation still
+requires product checks or code-correspondence verification later).
+
+For a new check against existing code, map each modeled variable, guard, action,
+or proof obligation to code a reviewer can inspect. Model an indivisible action
+only when the code provides that atomicity; expose intervening reads, writes,
+and suspension points that can change the outcome. State omitted effects and
+environment assumptions.
 
 For maintenance, run the existing check before editing and retain the result.
 Inspect changes since its sync revision, including moved or split functions,

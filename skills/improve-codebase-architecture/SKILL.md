@@ -105,7 +105,11 @@ evidence, escalating only user-judgment or missing-access questions.
   proposals distinct from checked designs.
 - **Lifecycle candidates:** include a compact transition table per Model the
   Domain's stateful behavior rules, comparing lifecycle ownership and caller
-  obligations, and carry observed event sequences into verification plans.
+  obligations, and carry observed event sequences into verification plans. For
+  multi-actor, crash-recovery, cross-relaunch, or external-sync protocols (not
+  single-actor UI state), model-check invariants in scratch via
+  [formal verification](../verify/references/formal-verification.md) as
+  design-model evidence before recommending a complex transition design.
 - **Alternative interfaces:** compare structurally distinct designs through
   [Arena](../arena/SKILL.md) (comparison-only by default unless synthesis is
   requested) using [Design It Twice](../codebase-design/DESIGN-IT-TWICE.md).

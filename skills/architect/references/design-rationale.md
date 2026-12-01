@@ -63,7 +63,7 @@ shape considered and rejected, not other runner candidates.*
 
 ## Evidence, open questions, and risks
 
-*Record the experiments or caller checks run, their commands and artifacts,
+*Record the experiments, model checks, or caller checks run, their commands and artifacts,
 what they proved, and what stays unproven. Resolve observable technical
 questions through experiments. Identify product choices that still need the
 user's judgment and risks worth flagging before implementation starts. Phrase

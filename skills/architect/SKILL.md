@@ -55,8 +55,13 @@ each runner (model selection, isolation, and recovery follow
 - **Test empirical questions:** use [Prototype](../prototype/SKILL.md) for UI
   interaction and
   [architecture experiments](../codebase-design/references/experiments.md) for
-  caller compatibility, state, concurrency, or performance. Record what each
-  experiment proved and what stays unproven before finalizing synthesis.
+  caller compatibility, state, concurrency, or performance. For multi-actor,
+  crash-recovery, cross-relaunch, or external-sync lifecycles whose
+  interleavings unit checks cannot exhaust (not single-actor UI state),
+  model-check invariants in scratch via
+  [formal verification](../verify/references/formal-verification.md) as
+  design-model evidence. Record what each experiment or model check proved and
+  what stays unproven before finalizing synthesis.
 
 Arena returns one synthesized design package; its verdict fills the rationale's
 Synthesis decision section.
