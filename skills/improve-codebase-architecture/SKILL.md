@@ -107,9 +107,10 @@ evidence, escalating only user-judgment or missing-access questions.
   Domain's stateful behavior rules, comparing lifecycle ownership and caller
   obligations, and carry observed event sequences into verification plans. For
   multi-actor, crash-recovery, cross-relaunch, or external-sync protocols (not
-  single-actor UI state), model-check invariants in scratch via
+  single-actor UI state) whose interleavings unit checks cannot exhaust,
+  model-check invariants in scratch via
   [formal verification](../verify/references/formal-verification.md) as
-  design-model evidence before recommending a complex transition design.
+  design-model evidence before recommending the transition design.
 - **Alternative interfaces:** compare structurally distinct designs through
   [Arena](../arena/SKILL.md) (comparison-only by default unless synthesis is
   requested) using [Design It Twice](../codebase-design/DESIGN-IT-TWICE.md).

@@ -78,8 +78,10 @@ serialized.
 - **Repeated invariant breaks:** when successive fixes break the same ownership, ordering, or state
   invariant (or fixing one invariant breaks another), stop varying local guards and run
   [Attack the Premise](../engineering-principles/references/attack-the-premise.md); for multi-actor,
-  crash-recovery, or external-sync protocols, model-check the invariants in scratch via
-  [formal verification](../verify/references/formal-verification.md) before writing another patch.
+  crash-recovery, cross-relaunch, or external-sync protocols (not single-actor UI state),
+  model-check the invariants in scratch via
+  [formal verification](../verify/references/formal-verification.md) before writing another patch
+  (if no suitable verifier is available, record the gap and proceed through Attack the Premise).
   Keep the counterexamples; report boundary or dependency changes to your caller.
 
 Done when all layers are built, helper results are accepted and integrated, and relevant checks pass.

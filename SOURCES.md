@@ -551,10 +551,10 @@ Coordinator), hard-target pursuit (`references/target-pursuit.md`, adding
 upstream's revert-non-advancing-attempts and suspect-easy-passes discipline),
 and session-caller reporting, pause, and adoption (`references/caller-report.md`).
 Adds Agent Login preflight, Show Me baselines/stops, Attack the Premise (and
-scratch formal model-checking for multi-actor, crash-recovery, or external-sync
-protocols) on repeated invariant breaks, promotion to Coordinator for
-multi-outcome work, and Mac Work routing on shared Macs. Native goal tracking
-stays explicitly requested.
+scratch formal model-checking for multi-actor, crash-recovery, cross-relaunch,
+or external-sync protocols, excluding single-actor UI state) on repeated
+invariant breaks, promotion to Coordinator for multi-outcome work, and Mac Work
+routing on shared Macs. Native goal tracking stays explicitly requested.
 
 ## swarm
 
@@ -785,12 +785,13 @@ Adds a read-only doctor before driving, red-first reproduction against the base
 revision, run-scratch scripts with an offer to turn repeat checks into a test or
 recipe, and refusal of an assertion with no independent
 expectation or way to run it. Formal checks use one conditional reference, also
-reached when a change touches an existing check. It scopes formal checks to
-multi-actor, crash-recovery, cross-relaunch, external-sync, or high-cost
-ordering promises (leaving single-actor UI state to behavior tests), includes a
-dedicated scratch design-model path before code exists, and retains tool
-selection, code/model correspondence, bounds, negative controls, counterexample
-replay, drift classification, and sync-revision records. Model sensitivity and real-code
+reached when a change touches an existing check. It targets consequential
+promises tests are unlikely to reach—such as multi-actor, crash-recovery,
+cross-relaunch, external-sync, or financial-state protocols (leaving ordinary
+single-actor UI or local state to behavior tests)—includes a dedicated scratch
+design-model path before code exists, and retains tool selection, code/model
+correspondence, bounds, negative controls, counterexample replay, drift
+classification, and sync-revision records. Model sensitivity and real-code
 correspondence have distinct proof levels; a synchronized model can expose a code
 bug. The standalone statechart scripts and mandatory statechart invocation are
 excluded; domain traces and optional diagrams need no bundled renderer.

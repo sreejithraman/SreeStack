@@ -63,22 +63,26 @@ Run the check and retain the command, artifact identity, configuration, and
 raw result. Report incomplete exploration, timeouts, and missing prerequisites
 as blocked evidence rather than a pass.
 
-For a failure, explain the counterexample in domain terms and replay its steps
-against the real code through reachable interfaces where possible. If a step
-cannot occur, correct the model or harness and rerun. If all steps are feasible,
-report a code-bug candidate with the supported harm, separating reproduced steps
-from code-reading evidence. Name an introducing commit only when history or
-revision checks establish it; otherwise leave onset unknown. Keep findings
-separate from repairs unless the active task authorizes product changes.
+For a failure, explain the counterexample in domain terms. On a design-model
+check (no code yet), determine whether the counterexample reflects a model error
+or a protocol defect, and revise the model or proposed transition design
+accordingly. Against existing code, replay its steps through reachable
+interfaces where possible; if a step cannot occur, correct the model or harness
+and rerun, and if all steps are feasible, report a code-bug candidate with the
+supported harm, separating reproduced steps from code-reading evidence. Name an
+introducing commit only when history or revision checks establish it; otherwise
+leave onset unknown. Keep findings separate from repairs unless the active task
+authorizes product changes.
 
 For a pass, show that the check can detect the guarded failure using a known
 bad revision or an isolated broken variant. For code-level verification, mutate
 the real guarded path. For a hand-written model, make the corresponding model
-change and explain its relation to the code defect; replay the defect against
-real code when possible. A model does not automatically detect edits to code
-it never reads. Record whether the experiment proves property sensitivity,
-code correspondence, or both. Restore the fixture and rerun to establish the
-original result; preserve existing findings rather than forcing a clean pass.
+change and explain its relation to the code or protocol defect; replay the
+defect against real code when code exists. A model does not automatically detect
+edits to code it never reads. Record whether the experiment proves property
+sensitivity, code correspondence, or both. Restore the fixture and rerun to
+establish the original result; preserve existing findings rather than forcing a
+clean pass.
 
 ## Keep reusable checks current
 
@@ -89,17 +93,19 @@ the rerun recipe and coverage record beside them or in the project's existing do
 those checks. If the task only asks you to check a change, run the check and any model
 update in scratch, and report the drift.
 
-Record what code each check describes, its property and limits, the reproducible
-command, and the source revision last reconciled with it. Advance that revision
-only after correspondence and the check's sensitivity are established. A faithful
-model that reveals a bug can be in sync while failing; store the verdict
-separately. Leave a blocked check's previous sync revision intact and mark any
-unverified recipe draft. Keep verification updates distinguishable from product
-fixes and retain counterexamples outside disposable mutation fixtures.
+For reusable or code-backed checks, record what code each check describes, its
+property and limits, the reproducible command, and the source revision last
+reconciled with it. Advance that revision only after correspondence and the
+check's sensitivity are established. A faithful model that reveals a bug can be
+in sync while failing; store the verdict separately. Leave a blocked check's
+previous sync revision intact and mark any unverified recipe draft. Keep
+verification updates distinguishable from product fixes and retain
+counterexamples outside disposable mutation fixtures.
 
 Follow a new or changed recipe once as a cold reader before calling it usable.
-Report correspondence as unchanged, updated, or blocked, and the property as
-passed, failed, blocked, or untested, with coverage limits. Explain when an old
-pass described stale code. Give counterexample steps, replay evidence, tool and
-bound choices, sensitivity checks, and the rerun command. Optional diagrams use
-domain labels and retain the underlying trace; a drawing is not additional proof.
+Report correspondence as unchanged, updated, blocked, or design-model (no code),
+and the property as passed, failed, blocked, or untested, with coverage limits.
+Explain when an old pass described stale code. Give counterexample steps, replay
+evidence, tool and bound choices, sensitivity checks, and the rerun command.
+Optional diagrams use domain labels and retain the underlying trace; a drawing
+is not additional proof.
