@@ -550,9 +550,11 @@ single-home provisional rules (`references/provisional.md`, shared with
 Coordinator), hard-target pursuit (`references/target-pursuit.md`, adding
 upstream's revert-non-advancing-attempts and suspect-easy-passes discipline),
 and session-caller reporting, pause, and adoption (`references/caller-report.md`).
-Adds Agent Login preflight, Show Me baselines/stops, Attack the Premise on
-repeated invariant breaks, promotion to Coordinator for multi-outcome work, and
-Mac Work routing on shared Macs. Native goal tracking stays explicitly requested.
+Adds Agent Login preflight, Show Me baselines/stops, Attack the Premise (and
+scratch formal model-checking for multi-actor, crash-recovery, cross-relaunch,
+or external-sync protocols, excluding single-actor UI state) on repeated
+invariant breaks, promotion to Coordinator for multi-outcome work, and Mac Work
+routing on shared Macs. Native goal tracking stays explicitly requested.
 
 ## swarm
 
@@ -680,7 +682,11 @@ carrying forward checked findings and experiments.
 Exploration also uses Codebase Design's shared architecture signals, grounded in
 caller traces, state validity, and maintenance history rather than layout or size.
 Lifecycle candidates include a transition table, compare lifecycle ownership and
-caller obligations, and carry observed event sequences into verification plans.
+caller obligations, carry observed event sequences into verification plans, and
+can model-check multi-actor, crash-recovery, cross-relaunch, or external-sync
+protocols (excluding single-actor UI state) whose interleavings unit checks
+cannot exhaust in scratch via `verify`'s formal-verification reference before
+recommending the transition design.
 
 ## arena
 
@@ -709,7 +715,10 @@ discoverable in both hosts for consequential design work. Grounding uses local
 code, glossary, ADRs, and why. Codebase Design supplies vocabulary and
 ownership/enforcement checks rather than a second red-flag reference. Arena and
 orchestration own candidate synthesis and execution. Prototype and the shared
-architecture experiment reference resolve empirical questions. Design-only and
+architecture experiment reference resolve empirical questions; multi-actor,
+crash-recovery, cross-relaunch, or external-sync lifecycles (excluding
+single-actor UI state) can also reach `verify`'s formal-verification reference
+in scratch for design-model evidence. Design-only and
 planning requests stop at their requested artifacts; selected designs and
 current evidence carry forward without repeating settled exploration.
 Implementation continues only within scope and respects requested checkpoints.
@@ -777,9 +786,13 @@ Adds a read-only doctor before driving, red-first reproduction against the base
 revision, run-scratch scripts with an offer to turn repeat checks into a test or
 recipe, and refusal of an assertion with no independent
 expectation or way to run it. Formal checks use one conditional reference, also
-reached when a change touches an existing check. It retains tool selection,
-code/model correspondence, bounds, negative controls, counterexample replay,
-drift classification, and sync-revision records. Model sensitivity and real-code
+reached when a change touches an existing check. It targets consequential
+promises tests are unlikely to reach—such as multi-actor, crash-recovery,
+cross-relaunch, external-sync, or financial-state protocols (leaving ordinary
+single-actor UI or local state to behavior tests)—includes a dedicated scratch
+design-model path before code exists, and retains tool selection, code/model
+correspondence, bounds, negative controls, counterexample replay, drift
+classification, and sync-revision records. Model sensitivity and real-code
 correspondence have distinct proof levels; a synchronized model can expose a code
 bug. The standalone statechart scripts and mandatory statechart invocation are
 excluded; domain traces and optional diagrams need no bundled renderer.
