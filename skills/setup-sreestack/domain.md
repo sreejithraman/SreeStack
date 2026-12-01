@@ -54,6 +54,6 @@ If the concept you need isn't in the glossary yet, that's a signal: either you'r
 
 ## Flag ADR conflicts
 
-If your output contradicts an existing ADR, surface it explicitly rather than silently overriding:
+The code stays the source of truth for what the app does; ADRs record why. If the code has already moved on from an ADR, trust the code and note the stale ADR for `/domain-modeling` to replace or delete. If your proposed change contradicts an active ADR, surface it explicitly rather than silently overriding:
 
 > _Contradicts ADR-0007 (event-sourced orders), but worth reopening because…_

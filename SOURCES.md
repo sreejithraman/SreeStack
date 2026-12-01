@@ -368,7 +368,7 @@ handler design; valid state shapes and allowed transitions are distinct concerns
 
 ## domain-modeling
 
-- [mattpocock/skills / skills/engineering/domain-modeling](https://github.com/mattpocock/skills/tree/d81f3a183412e71a5b1e84ca21bc1a35eea03a60/skills/engineering/domain-modeling) — v1.2.3, commit `d81f3a183412e71a5b1e84ca21bc1a35eea03a60`.
+- [mattpocock/skills / skills/engineering/domain-modeling](https://github.com/mattpocock/skills/tree/8755a4c96542ff9da36645553da16948ca9f77f1/skills/engineering/domain-modeling) — commit `8755a4c96542ff9da36645553da16948ca9f77f1`.
 
 Glossary examples use the upstream `GLOSSARY.md` / `GLOSSARY-MAP.md` names;
 resolution preserves configured or existing legacy paths, keeps one glossary per
@@ -381,8 +381,10 @@ readers; glossary reading alone does not invoke domain modeling.
 The entrypoint keeps term resolution and immediate recording together; layout
 examples live in the glossary format. Path precedence lives only in the shared
 path reference, and the three ADR criteria live in the entrypoint at the stable
-`offer-adrs-sparingly` anchor. ADR formatting preserves system/context placement
-and sequential numbering. Discovery and invocation settings remain unchanged.
+`offer-adrs-sparingly` anchor, alongside the rule that code stays the source of
+truth and ADRs add why. ADR formatting preserves system/context placement,
+sequential numbering, and retiring stale or superseded ADRs without a Status
+field. Discovery and invocation settings remain unchanged.
 
 
 ## explain
@@ -1245,7 +1247,7 @@ ignore rules to explicit project requirements.
 Domain defaults use `GLOSSARY.md` / `GLOSSARY-MAP.md`; established legacy/custom
 paths and one vocabulary source per context remain supported. Context boundaries,
 not package count alone, determine layout. `domain.md` is adapted to actual
-project paths. Glossary migration preserves vocabulary, local edits, custom
+project paths and notes that code takes precedence over stale ADRs. Glossary migration preserves vocabulary, local edits, custom
 locations, and ADRs; updates consumers; handles collisions; and is a no-op on
 rerun. General context documents remain outside that migration. Tracker seeds
 keep the import's issue, blocking, and claim conventions, and leave out triage
