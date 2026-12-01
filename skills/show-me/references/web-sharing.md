@@ -43,14 +43,13 @@ down below.
    awake and T3 connected. Include the stop command if you started the server, or say a
    reused server keeps running.
 5. If T3 Mobile shows "Can't reach localhost:<port>", read the diagnostic line under
-   it. Its counts run since T3 Mobile launched, and its `port` is the phone's own proxy,
-   not this Mac's.
-   - A `tunnel` error means the tunnel itself failed, so the page's message holds: fix
-     the server or the connection it names, then have the user tap **Try again**.
-   - `tunnel –` with `denied 0` means the load never reached this Mac, and the "Nothing
-     is listening" text is wrong; T3 Mobile shows it whenever no tunnel failed. Leave
-     the server alone, share through Tailscale Serve, and report a T3 Mobile bug with
-     the diagnostic line.
+   it. Its fields cover everything since T3 Mobile launched, not just this load, and
+   its `port` is the phone's own proxy, not this Mac's.
+   - `tunnel –` with `denied 0` means no tunnel has failed, so this load never reached
+     this Mac, whatever the page's message says. Leave the server alone, share through
+     Tailscale Serve, and tell the user it's a T3 Mobile bug, quoting the line.
+   - Otherwise, fix what the page's message names, then have the user tap **Try
+     again**. If the same line comes back unchanged, treat it as the case above.
 
 ## Take it down
 
