@@ -9,7 +9,8 @@ down below.
    deployment if the user named one. Open no PR just to get a preview.
 2. Otherwise, in T3 Code, share the local server through T3's preview tunnel below.
    Use [Tailscale Serve](tailscale-serve.md) instead when outside T3 Code, when the
-   host's Preview tunnel is off, or when the page needs HTTPS or a browser outside T3's
+   host's Preview tunnel is off (Settings → Access → Preview tunnel), when T3 Mobile's
+   load never reaches this Mac, or when the page needs HTTPS or a browser outside T3's
    WebView (iOS/iPadOS secure-context APIs such as clipboard, service workers/PWA,
    WebAuthn, camera/mic, or geolocation; mobile Safari/Chrome; WebRTC; OAuth HTTPS
    callbacks; custom hostnames; or tailnet sharing outside T3).
@@ -22,19 +23,34 @@ down below.
 
 ## T3 local preview
 
-1. Start or reuse the repo's `dev` or `start` server, bound to loopback (`127.0.0.1` or
-   `localhost`). Record its process identity, including its command and start time or
-   session, and whether you started it or reused it. Keep any server you started running.
-2. Check `preview_status` and navigate an existing automation-capable tab with
+1. Start or reuse the repo's `dev` or `start` server over plain HTTP, bound to
+   `127.0.0.1` (for Vite, `--host 127.0.0.1`). A `localhost` default can bind only
+   `[::1]`; T3's tunnel reaches either, but the Tailscale Serve fallback can't. Record its
+   process identity, including its command and start time or session, and whether you
+   started it or reused it. Keep any server you started running.
+2. Check it from this Mac: `lsof -nP -iTCP:<port> -sTCP:LISTEN` shows
+   `127.0.0.1:<port>`, and `curl -sS -o /dev/null -w '%{http_code}\n'
+   http://127.0.0.1:<port><path>` returns the page's status.
+3. Check `preview_status` and navigate an existing automation-capable tab with
    `preview_navigate`, or open one with `preview_open`, using
-   `target: { kind: "environment-port", port, path }` (adding `protocol: "https"` only
-   for HTTPS dev servers). Leave that preview tab open for the user.
-3. Return the checked `http://localhost:<port><path>` (or `https://` for HTTPS dev
-   servers) link and note that the preview tab is open (tap the link on T3 Mobile to
-   open natively on device, use the preview tab or **Servers** panel on Desktop, or view
-   the streamed tab on Web). State that it needs this Mac awake and T3 connected.
-   Include the stop command if you started the server, or say a reused server keeps
-   running.
+   `target: { kind: "environment-port", port, path }`. Leave that preview tab open for
+   the user.
+4. Return the link as a Markdown link, `[<page>](http://localhost:<port><path>)`, never
+   in backticks or a code block, which T3 Mobile can't tap. Note that the preview tab
+   is open (tap the link on T3 Mobile, use the preview tab or **Servers** panel on
+   Desktop, or view the streamed tab on Web). Say the phone path is unchecked until the
+   user opens it, because nothing on this Mac exercises it. State that it needs this Mac
+   awake and T3 connected. Include the stop command if you started the server, or say a
+   reused server keeps running.
+5. If T3 Mobile shows "Can't reach localhost:<port>", read the diagnostic line under
+   it. Its counts run since T3 Mobile launched, and its `port` is the phone's own proxy,
+   not this Mac's.
+   - A `tunnel` error means the tunnel itself failed, so the page's message holds: fix
+     the server or the connection it names, then have the user tap **Try again**.
+   - `tunnel –` with `denied 0` means the load never reached this Mac, and the "Nothing
+     is listening" text is wrong; T3 Mobile shows it whenever no tunnel failed. Leave
+     the server alone, share through Tailscale Serve, and report a T3 Mobile bug with
+     the diagnostic line.
 
 ## Take it down
 
