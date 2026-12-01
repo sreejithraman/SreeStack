@@ -684,8 +684,9 @@ caller traces, state validity, and maintenance history rather than layout or siz
 Lifecycle candidates include a transition table, compare lifecycle ownership and
 caller obligations, carry observed event sequences into verification plans, and
 can model-check multi-actor, crash-recovery, cross-relaunch, or external-sync
-protocols in scratch via `verify`'s formal-verification reference before
-recommending complex transitions.
+protocols (excluding single-actor UI state) whose interleavings unit checks
+cannot exhaust in scratch via `verify`'s formal-verification reference before
+recommending the transition design.
 
 ## arena
 
