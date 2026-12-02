@@ -9,11 +9,11 @@ down below.
    deployment if the user named one. Open no PR just to get a preview.
 2. Otherwise, in T3 Code, share the local server through T3's preview tunnel below.
    Use [Tailscale Serve](tailscale-serve.md) instead when outside T3 Code, when the
-   host's Preview tunnel is off (Settings → Sharing & access → Preview tunnel), when T3 Mobile's
-   load never reaches this Mac, or when the page needs HTTPS or a browser outside T3's
-   WebView (iOS/iPadOS secure-context APIs such as clipboard, service workers/PWA,
-   WebAuthn, camera/mic, or geolocation; mobile Safari/Chrome; WebRTC; OAuth HTTPS
-   callbacks; custom hostnames; or tailnet sharing outside T3).
+   host's Preview tunnel is off (Settings → Sharing & access → Preview tunnel), when
+   T3 Mobile can't open a link this Mac serves, or when the page needs HTTPS or a
+   browser outside T3's WebView (iOS/iPadOS secure-context APIs such as clipboard,
+   service workers/PWA, WebAuthn, camera/mic, or geolocation; mobile Safari/Chrome;
+   WebRTC; OAuth HTTPS callbacks; custom hostnames; or tailnet sharing outside T3).
 3. Open the linked route, exercise the change, and confirm it's there. If you have no
    browser tool, check the route with `curl` or another read-only request, and name the
    interaction you didn't check. A stale deployment—or a `localhost` URL without T3's
@@ -30,7 +30,8 @@ down below.
    and whether you started it or reused it. Keep any server you started running.
 2. Check it from this Mac: `lsof -nP -iTCP:<port> -sTCP:LISTEN` shows an IPv4 listener
    (`127.0.0.1:<port>` or `*:<port>`), and `curl -sS -o /dev/null -w '%{http_code}\n'
-   http://127.0.0.1:<port><path>` returns the page's status.
+   http://127.0.0.1:<port><path>` (`curl -k https://...` for an HTTPS dev server)
+   returns the page's status.
 3. Check `preview_status` and navigate an existing automation-capable tab with
    `preview_navigate`, or open one with `preview_open`, using
    `target: { kind: "environment-port", port, path }` (adding `protocol: "https"` only
@@ -43,16 +44,11 @@ down below.
    awake and T3 connected. Include the stop command if you started the server, or say a
    reused server keeps running. An HTTPS dev server's `https://localhost` link works on
    Desktop and Web but not T3 Mobile; share it to the phone through Tailscale Serve.
-5. If T3 Mobile shows an error page for the link, repeat the step 2 check first and fix
-   anything it finds. If the server answers, read the diagnostic line under the error
-   (iOS only). Its fields cover everything since T3 Mobile launched, not just this load,
-   and its `port` is the phone's own proxy, not this Mac's.
-   - `NSURLErrorDomain -1004` with `tunnel -` and `denied 0` means no tunnel has
-     failed, so this load never reached this Mac, whatever the page's message says.
-     Don't restart or rebind the server for it. Share through Tailscale Serve, and tell
-     the user it's a T3 Mobile bug, quoting the line.
-   - Otherwise, or on Android, have the user tap **Try again**. If the same line comes
-     back with unchanged counts, treat it as the case above.
+5. If T3 Mobile can't open the link, repeat the step 2 check and fix anything it finds.
+   If the server answers there, don't restart or rebind it for the phone; share through
+   Tailscale Serve instead. If the diagnostic line under the error (iOS only) reads
+   `NSURLErrorDomain -1004` with `tunnel -` and `denied 0`, the load never reached this
+   Mac: tell the user it's a T3 Mobile bug, quoting the line.
 
 ## Take it down
 
