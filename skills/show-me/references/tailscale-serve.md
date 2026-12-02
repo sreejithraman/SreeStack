@@ -6,20 +6,24 @@ needs HTTPS or an external browser).
 
 ## Publish
 
-1. Start or find the repo's `dev` or `start` server, bound to `127.0.0.1`. Check that
-   `lsof -nP -iTCP:<origin> -sTCP:LISTEN` shows `127.0.0.1:<origin>`; a `localhost`
-   default can bind only `[::1]`, which Serve can't reach. Record its process identity,
+1. Start or find the repo's `dev` or `start` server, bound to `127.0.0.1` (for Vite,
+   `--host 127.0.0.1`). Check that `lsof -nP -iTCP:<origin> -sTCP:LISTEN` shows an IPv4
+   listener (`127.0.0.1:<origin>` or `*:<origin>`); a `localhost` default can bind only
+   `[::1]`, which Serve can't reach. Record its process identity,
    including its command and start time or session, and whether you started it or
    reused it.
 2. Check the current Serve configuration, and choose an unused high port other than
    443, 8443, or 10000.
-3. Publish with `tailscale serve --bg --https=<port> http://127.0.0.1:<origin>`. Never
-   use Funnel. Keep any origin you started running.
-4. Fetch the URL from this Mac. If the origin answers 403 "Blocked request. This host
-   is not allowed", it rejects the `ts.net` host. For Vite, restart it with
-   `__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS=<machine>.<tailnet>.ts.net` rather than
-   editing project config; it adds one host and has no effect when `allowedHosts` is
-   `true`. Record the restarted process identity.
+3. Publish with `tailscale serve --bg --https=<port> http://127.0.0.1:<origin>`, or
+   `https+insecure://127.0.0.1:<origin>` for an HTTPS origin. Never use Funnel. Keep any
+   origin you started running.
+4. Fetch the URL from this Mac. A 403 `Blocked request. This host ("<host>") is not
+   allowed.` means Vite rejects the `ts.net` host. If this showing started that server,
+   restart it with `__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS=<machine>.<tailnet>.ts.net`
+   rather than editing project config, record the new process identity, and fetch
+   again. If you reused it, leave it running, start and record your own instance on
+   another port with that variable, and serve that. Report any other origin's host
+   check as a blocker.
 5. Check the URL from another tailnet client if you can. Otherwise report phone access
    as unverified, because a check from this Mac doesn't prove it.
 
