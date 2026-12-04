@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
-"""Link SreeStack skills and host instructions into each host's home directory.
+"""Sync SreeStack skills, instructions, and settings into each host's home directory.
 
-Each top-level <host>/setup.json names where that host reads skills and its
-global instructions, relative to the home directory, an optional repo file for
-`instructions_source`, and which skills it skips.
+Each top-level <host>/setup.json names that host's destinations relative to
+home, its instruction sources relative to the repository, and any skill exclusions.
 Sync also merges the public settings templates listed in host_settings.py.
 Supports the macOS system Python (3.9) because Git hooks may run it.
 """
@@ -18,7 +17,9 @@ import itertools
 import json
 import os
 from pathlib import Path
+import re
 import secrets
+import stat
 import subprocess
 import sys
 import tempfile
@@ -28,7 +29,17 @@ import host_settings
 ROOT = Path(__file__).resolve().parents[1]
 SKILLS = ROOT / "skills"
 RETIRED_INSTRUCTIONS = (ROOT / "global" / "AGENTS.md",)
-MANIFEST_KEYS = {"skills", "instructions", "instructions_source", "exclude"}
+MANIFEST_KEYS = {
+    "skills", "instructions", "instructions_source", "instructions_sources",
+    "rules", "rule_sources", "include_machine", "exclude",
+}
+MACHINE_SOURCE = ".agents/MACHINE.md"
+MACHINE_RULE = "sreestack-machine.md"
+RULE_NAME = re.compile(r"sreestack-[^/\x00]*\.md")
+BUILT_MARKER = (
+    b"<!-- Built by SreeStack scripts/sync_hosts.py. "
+    b"Edit the sources in the host manifest and ~/.agents/MACHINE.md. -->"
+)
 MAIN_BRANCH = "refs/heads/main"
 HOOK_EVENT = "reference-transaction"
 HANDLER_NAME = "sreestack-host-sync"
@@ -86,6 +97,10 @@ class Host:
     skills: Path
     instructions: Path | None
     instructions_source: Path | None
+    instructions_sources: tuple[Path, ...]
+    rules: Path | None
+    rule_sources: tuple[tuple[str, Path], ...]
+    include_machine: bool
     exclude: frozenset
 
 
@@ -94,6 +109,8 @@ class Change:
     action: str
     path: Path
     target: Path | None = None
+    content: bytes | None = None
+    backup: bool = False
 
 
 @dataclass
@@ -106,17 +123,19 @@ def skill_names() -> list:
     return sorted(path.name for path in SKILLS.iterdir() if (path / "SKILL.md").is_file())
 
 
-def home_path(home: Path, manifest: Path, key: str, value) -> Path:
-    if not isinstance(value, str) or not value:
+def home_path(home: Path, manifest: Path, key: str, value, *, check_parent: bool = False) -> Path:
+    if not isinstance(value, str) or not value or "\x00" in value:
         raise SetupError(f"{manifest}: {key} must be a non-empty path relative to home")
     relative = Path(value)
-    if relative.is_absolute() or ".." in relative.parts:
+    path = home / relative
+    if (not relative.parts or relative.is_absolute() or ".." in relative.parts
+            or (check_parent and not Path(os.path.realpath(path.parent)).is_relative_to(home.resolve()))):
         raise SetupError(f"{manifest}: {key} must stay inside home: {value!r}")
-    return home / relative
+    return path
 
 
 def repo_file(manifest: Path, key: str, value) -> Path:
-    if not isinstance(value, str) or not value:
+    if not isinstance(value, str) or not value or "\x00" in value:
         raise SetupError(f"{manifest}: {key} must be a non-empty path inside the repository")
     relative = Path(value)
     if relative.is_absolute() or ".." in relative.parts:
@@ -153,10 +172,32 @@ def load_hosts(home: Path) -> list:
             raise SetupError(f"{label}: unknown skills in exclude: {', '.join(sorted(unknown_skills))}")
         has_instructions = "instructions" in data
         has_source = "instructions_source" in data
+        has_sources = "instructions_sources" in data
+        has_rules = "rules" in data
         if has_source and not has_instructions:
             raise SetupError(f"{label}: instructions_source requires instructions")
+        if has_sources and not has_instructions:
+            raise SetupError(f"{label}: instructions_sources requires instructions")
+        if sum((has_source, has_sources, has_rules)) > 1:
+            raise SetupError(f"{label}: choose one of instructions_source, instructions_sources, or rules")
+        sources = data.get("instructions_sources", [])
+        if has_sources and (not isinstance(sources, list) or not sources):
+            raise SetupError(f"{label}: instructions_sources must be a non-empty list of repo paths")
+        include_machine = data.get("include_machine", False)
+        if not isinstance(include_machine, bool):
+            raise SetupError(f"{label}: include_machine must be a boolean")
+        if include_machine and not (has_sources or has_rules):
+            raise SetupError(f"{label}: include_machine requires instructions_sources or rules")
+        if has_rules != ("rule_sources" in data):
+            raise SetupError(f"{label}: rules and rule_sources must be set together")
+        rule_sources = data.get("rule_sources", {})
+        if not isinstance(rule_sources, dict):
+            raise SetupError(f"{label}: rule_sources must be an object mapping filenames to repo paths")
+        for name in rule_sources:
+            if not RULE_NAME.fullmatch(name) or name == MACHINE_RULE:
+                raise SetupError(f"{label}: invalid rule_sources filename: {name!r}")
         instructions = (
-            home_path(home, label, "instructions", data["instructions"])
+            home_path(home, label, "instructions", data["instructions"], check_parent=has_sources)
             if has_instructions else None
         )
         instructions_source = (
@@ -167,9 +208,18 @@ def load_hosts(home: Path) -> list:
             skills=home_path(home, label, "skills", data.get("skills")),
             instructions=instructions,
             instructions_source=instructions_source,
+            instructions_sources=tuple(
+                repo_file(label, "instructions_sources", value) for value in sources
+            ),
+            rules=home_path(home, label, "rules", data["rules"], check_parent=True) if has_rules else None,
+            rule_sources=tuple(
+                (name, repo_file(label, f"rule_sources[{name!r}]", value))
+                for name, value in rule_sources.items()
+            ),
+            include_machine=include_machine,
             exclude=frozenset(exclude),
         ))
-    for key in ("skills", "instructions"):
+    for key in ("skills", "instructions", "rules"):
         paths = [
             destination_key(getattr(host, key))
             for host in hosts
@@ -212,9 +262,9 @@ def destination_key(path: Path) -> tuple:
     return ("path", os.path.realpath(path.parent), path.name)
 
 
-def chains_through(entry: Path, target_identities: set) -> bool:
-    """Return True if resolving entry passes through any link in target_identities."""
-    if not target_identities:
+def chains_through(entry: Path, target_identities: set, target_path: Path | None = None) -> bool:
+    """Check for a destination by identity or its path if it does not exist yet."""
+    if not target_identities and target_path is None:
         return False
     current = entry
     seen = set()
@@ -230,7 +280,7 @@ def chains_through(entry: Path, target_identities: set) -> bool:
         candidate = Path(raw) if os.path.isabs(raw) else Path(parent_real) / raw
         next_path = Path(os.path.realpath(candidate.parent)) / candidate.name
         next_ident = link_identity(next_path)
-        if next_ident in target_identities:
+        if next_ident in target_identities or next_path == target_path:
             return True
         current = next_path
     return False
@@ -304,6 +354,106 @@ def plan_instructions(
         )
 
 
+def instruction_layer(content: bytes) -> bytes:
+    """Keep a layer intact unless it consists only of blanks, headings and markers."""
+    for raw_line in content.splitlines():
+        line = raw_line.strip()
+        if not line or re.match(rb"^#{1,6}(?:[ \t]|$)", line):
+            continue
+        if line.startswith(b"<!--") and line.endswith(b"-->"):
+            continue
+        return content.strip(b"\r\n")
+    return b""
+
+
+def plan_instruction_build(host: Host, machine: Path | None, managed_targets: set, plan: Plan) -> None:
+    path = host.instructions
+    sources = host.instructions_sources
+    if machine is not None and host.include_machine:
+        sources += (machine,)
+    contents = [source.read_bytes() for source in sources]
+    layers = filter(None, map(instruction_layer, contents))
+    content = b"\n\n".join((BUILT_MARKER, *layers)) + b"\n"
+    action = Change("build", path, content=content)
+    if not os.path.lexists(path) or owned_instruction_link(path, managed_targets):
+        plan.changes.append(action)
+        return
+    if not path.is_symlink() and path.is_file():
+        current = path.read_bytes()
+        if current.split(b"\n", 1)[0] == BUILT_MARKER:
+            if current != content or stat.S_IMODE(path.stat().st_mode) != 0o644:
+                plan.changes.append(action)
+            return
+        if current in contents:
+            plan.changes.append(Change("build", path, content=content, backup=True))
+            return
+    plan.conflicts.append(
+        f"{path}: already exists and is not a SreeStack instruction file; "
+        "move it aside to build the instruction layers"
+    )
+
+
+def plan_instruction_builds(hosts: list, machine: Path | None, managed_targets: set,
+                            retired_targets: set, plan: Plan) -> None:
+    for host in hosts:
+        if not host.instructions_sources:
+            continue
+        path = host.instructions
+        identity = link_identity(path)
+        physical_path = Path(os.path.realpath(path.parent)) / path.name
+        aliases = [
+            other.instructions for other in hosts
+            if other.rules is not None and other.instructions is not None
+            and other.instructions.is_symlink()
+            and not owned_instruction_link(other.instructions, retired_targets)
+            and chains_through(
+                other.instructions, {identity} if identity is not None else set(), physical_path,
+            )
+        ]
+        if aliases:
+            for alias in aliases:
+                plan.conflicts.append(
+                    f"{alias}: shares {host.instructions} with another host; "
+                    "move it aside to keep each host's instructions separate"
+                )
+            continue
+        try:
+            plan_instruction_build(host, machine, managed_targets, plan)
+        except OSError as error:
+            plan.conflicts.append(f"{host.instructions}: could not read instructions: {error}")
+
+
+def plan_rules(host: Host, machine: Path, machine_exists: bool, plan: Plan) -> None:
+    directory = host.rules
+    if directory.is_symlink() or (directory.exists() and not directory.is_dir()):
+        plan.conflicts.append(f"{directory}: expected a real directory for SreeStack rule links")
+        return
+    wanted = dict(host.rule_sources)
+    if host.include_machine:
+        wanted[MACHINE_RULE] = machine if machine_exists else None
+    machine_target = Path(os.path.realpath(machine))
+    if directory.exists():
+        for entry in sorted(directory.iterdir()):
+            reserved = entry.name in wanted
+            target = wanted.pop(entry.name, None)
+            owned = False
+            if entry.is_symlink() and RULE_NAME.fullmatch(entry.name):
+                resolved = Path(os.path.realpath(entry))
+                owned = resolved.is_relative_to(ROOT) or resolved == machine_target
+            if not owned:
+                if reserved:
+                    plan.conflicts.append(
+                        f"{entry}: already exists and is not a SreeStack rule link; move it aside"
+                    )
+            elif target is None:
+                plan.changes.append(Change("remove", entry))
+            elif os.readlink(entry) != str(target):
+                plan.changes.append(Change("relink", entry, target))
+    for name, target in sorted(wanted.items()):
+        if target is not None:
+            plan.changes.append(Change("link", directory / name, target))
+
+
 def make_plan(home: Path) -> Plan:
     hosts = load_hosts(home)
     names = skill_names()
@@ -316,15 +466,21 @@ def make_plan(home: Path) -> Plan:
         for host in hosts
     }
     managed_targets = retired_targets | {target for target in source_real.values() if target is not None}
+    managed_targets.update(os.path.realpath(source) for host in hosts for source in host.instructions_sources)
+    managed_targets.update(os.path.realpath(source) for host in hosts for _, source in host.rule_sources)
+    machine = home / MACHINE_SOURCE
+    machine_exists = False
+    if any(host.include_machine for host in hosts):
+        machine_exists = machine.is_file()
+        if os.path.lexists(machine) and (machine.is_symlink() or not machine_exists):
+            raise SetupError(f"{machine}: expected a regular file for shared machine instructions")
+        managed_targets.add(os.path.realpath(machine))
     host_identities = {
         host: (link_identity(host.instructions) if host.instructions is not None else None)
         for host in hosts
     }
-    # Plan active instruction updates before removals so an active link repoints before a retired target unlinks.
-    ordered_hosts = [h for h in hosts if h.instructions_source is not None] + [
-        h for h in hosts if h.instructions_source is None
-    ]
-    for host in ordered_hosts:
+    # Legacy links may depend on paths that are about to be replaced or removed.
+    for host in (h for h in hosts if h.instructions_source is not None):
         other_host_ids = {
             host_identities[other]
             for other in hosts
@@ -355,6 +511,14 @@ def make_plan(home: Path) -> Plan:
             other_host_ids,
             same_source_direct_ids,
         )
+    plan_instruction_builds(
+        hosts, machine if machine_exists else None, managed_targets, retired_targets, plan,
+    )
+    for host in hosts:
+        if host.rules is not None:
+            plan_rules(host, machine, machine_exists, plan)
+        if host.instructions_source is None and not host.instructions_sources:
+            plan_instructions(host, plan, retired_targets, managed_targets, set(), set())
     return plan
 
 
@@ -389,6 +553,18 @@ def back_up(path: Path) -> Path:
             continue
 
 
+def replace_with_file(path: Path, content: bytes, mode: int) -> None:
+    descriptor, temporary = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.")
+    try:
+        with os.fdopen(descriptor, "wb") as file:
+            file.write(content)
+        os.chmod(temporary, mode)
+        os.replace(temporary, path)
+    except BaseException:
+        os.unlink(temporary)
+        raise
+
+
 def apply(change: Change) -> str:
     path, target = change.path, change.target
     if change.action == "create-dir":
@@ -408,6 +584,11 @@ def apply(change: Change) -> str:
         backup = back_up(path)
         replace_with_link(path, target)
         return f"backed up {path} as {backup.name} and linked it -> {target}"
+    if change.action == "build":
+        path.parent.mkdir(parents=True, exist_ok=True)
+        backup = back_up(path) if change.backup else None
+        replace_with_file(path, change.content, 0o644)
+        return f"backed up {path} as {backup.name} and built it" if backup else f"built {path}"
     if change.action == "link":
         path.parent.mkdir(parents=True, exist_ok=True)
         os.symlink(target, path)
@@ -528,15 +709,7 @@ def install_handler(hooks: Path) -> Path:
     if handler.is_file() and handler.read_text() == HANDLER_SCRIPT and os.access(handler, os.X_OK):
         return handler
     hooks.mkdir(exist_ok=True)
-    descriptor, temporary = tempfile.mkstemp(dir=hooks, prefix=f".{HANDLER_NAME}.")
-    try:
-        with os.fdopen(descriptor, "w") as file:
-            file.write(HANDLER_SCRIPT)
-        os.chmod(temporary, 0o755)
-        os.replace(temporary, handler)
-    except BaseException:
-        os.unlink(temporary)
-        raise
+    replace_with_file(handler, HANDLER_SCRIPT.encode(), 0o755)
     return handler
 
 
