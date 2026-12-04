@@ -1550,14 +1550,13 @@ the session evidence and routes further investigation only within the user's sco
 action bias and ambiguity handling, anti-over-defensiveness and first-principles
 debugging, lean inter-agent messaging, frontend aesthetic guardrails, review
 proportionality, and scannable human-facing reporting that defers to active
-skill/caller formats. Shared `global/AGENTS.md` was retired so Claude Code relies
-directly on skill discovery with zero global instruction overhead.
-`scripts/sync_hosts.py` links per-host instructions when a manifest sets
-`instructions_source` (`codex/setup.json` → `~/.codex/AGENTS.md` → `codex/AGENTS.md`),
-cleans up retired SreeStack-owned instruction symlinks when omitted
-(`claude/setup.json`, leaving user-authored files and foreign links intact),
-and links skills per host from the `codex/` and `claude/` setup manifests, from
-the stable clone on `main` only. Its `reference-transaction` hook syncs after
+skill/caller formats. `instructions/AGENTS.md` and `claude/AGENTS.md` are local
+sources for generic and Claude-only guidance, respectively.
+`scripts/sync_hosts.py` builds Codex's instructions and links Claude's rules
+using the sources in each host's setup manifest. Both can include the user's
+local machine instructions. Sync migrates owned legacy instruction links,
+including links to retired `global/AGENTS.md`, and manages skill links from
+the stable clone on `main`. Its `reference-transaction` hook syncs after
 local `main` updates and chains into existing hooks without replacing them or
 changing their reference input. Sync refreshes its owned handler; hook health
 checks report drift separately from host links. Checks from linked worktrees

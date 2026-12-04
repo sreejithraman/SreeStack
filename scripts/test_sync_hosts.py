@@ -17,7 +17,7 @@ except ImportError as error:
     raise ImportError(f"{error}. Run: python3 scripts/check.py") from error
 
 SCRIPTS = Path(__file__).parent
-HOSTS = {
+LEGACY_HOSTS = {
     "codex": {
         "skills": ".agents/skills",
         "instructions": ".codex/AGENTS.md",
@@ -26,8 +26,18 @@ HOSTS = {
     },
     "claude": {"skills": ".claude/skills", "instructions": ".claude/CLAUDE.md", "exclude": []},
 }
+HOSTS = {
+    host: json.loads((SCRIPTS.parent / host / "setup.json").read_text())
+    for host in LEGACY_HOSTS
+}
 SKILL_DIRS = (".agents/skills", ".claude/skills")
 INSTRUCTIONS = "# Codex\n\n- Keep it simple.\n"
+GENERIC_PLACEHOLDER = "# Generic instructions\n\n<!-- Add rules here deliberately when they apply to every agent. -->\n"
+CLAUDE_INSTRUCTIONS = "# Claude\n\n- Claude-only direction.\n"
+BUILT_MARKER = (
+    "<!-- Built by SreeStack scripts/sync_hosts.py. "
+    "Edit the sources in the host manifest and ~/.agents/MACHINE.md. -->"
+)
 CLAUDE_TEMPLATE = {"model": "template-model", "pluginConfigs": {"demo": {"options": {"mode": "on"}}}}
 CODEX_TEMPLATE = '# Public note.\nmodel = "template-model"\n\n[agents]\nmax_threads = 12\n'
 HOOK = "reference-transaction"
@@ -39,6 +49,8 @@ def _build_sync_repo(repo: Path, env: dict) -> None:
         shutil.copyfile(SCRIPTS / script, repo / "scripts" / script)
     for rel, content in (
         ("codex/AGENTS.md", INSTRUCTIONS),
+        ("instructions/AGENTS.md", GENERIC_PLACEHOLDER),
+        ("claude/AGENTS.md", CLAUDE_INSTRUCTIONS),
         ("claude/settings.json", json.dumps(CLAUDE_TEMPLATE)),
         ("codex/config.toml", CODEX_TEMPLATE),
         *((f"{host}/setup.json", json.dumps(manifest)) for host, manifest in HOSTS.items()),
@@ -144,7 +156,7 @@ class SyncTests(Fixture):
         for skills in SKILL_DIRS:
             self.assertFalse((self.home / skills).is_symlink())
         self.assert_linked("alpha", "beta")
-        self.assertEqual(os.readlink(self.home / ".codex/AGENTS.md"), str(self.repo / "codex/AGENTS.md"))
+        self.assertEqual((self.home / ".codex/AGENTS.md").read_text(), f"{BUILT_MARKER}\n\n{INSTRUCTIONS}")
         self.assertFalse(os.path.lexists(self.home / ".claude/CLAUDE.md"))
         self.assertIn("up to date", self.run_sync("--check").stdout)
         before = self.tree()
@@ -196,17 +208,18 @@ class SyncTests(Fixture):
         self.assertEqual(self.links(".agents/skills"), self.expected_links("alpha", "beta"))
 
     def test_rejects_manifest_typos_before_writing(self):
+        claude = LEGACY_HOSTS["claude"]
         cases = {
             "unknown key": ({**HOSTS["claude"], "exlude": []}, "unknown keys: exlude"),
             "unknown skill": ({**HOSTS["claude"], "exclude": ["betta"]}, "unknown skills in exclude: betta"),
             "escaping path": ({**HOSTS["claude"], "skills": "../skills"}, "must stay inside home"),
             "shared path": ({**HOSTS["claude"], "skills": ".agents/skills"}, "hosts share a skills path"),
             "missing instructions_source": (
-                {**HOSTS["claude"], "instructions_source": "claude/MISSING.md"},
+                {**claude, "instructions_source": "claude/MISSING.md"},
                 "instructions_source does not exist",
             ),
             "escaping instructions_source": (
-                {**HOSTS["claude"], "instructions_source": "../outside.md"},
+                {**claude, "instructions_source": "../outside.md"},
                 "must stay inside the repository",
             ),
             "instructions_source without instructions": (
@@ -214,7 +227,7 @@ class SyncTests(Fixture):
                 "instructions_source requires instructions",
             ),
             "null instructions_source": (
-                {**HOSTS["claude"], "instructions_source": None},
+                {**claude, "instructions_source": None},
                 "instructions_source must be a non-empty path inside the repository",
             ),
             "null instructions": (
@@ -222,11 +235,11 @@ class SyncTests(Fixture):
                 "instructions must be a non-empty path relative to home",
             ),
             "empty instructions_source": (
-                {**HOSTS["claude"], "instructions_source": ""},
+                {**claude, "instructions_source": ""},
                 "instructions_source must be a non-empty path inside the repository",
             ),
             "absolute instructions_source": (
-                {**HOSTS["claude"], "instructions_source": "/etc/hosts"},
+                {**claude, "instructions_source": "/etc/hosts"},
                 "must stay inside the repository",
             ),
         }
@@ -235,6 +248,46 @@ class SyncTests(Fixture):
                 self.write("claude/setup.json", json.dumps(manifest))
                 self.assertIn(message, self.run_sync(code=1).stderr)
                 self.assertEqual(list(self.home.iterdir()), [])
+
+    def test_rejects_invalid_layer_manifest_options(self):
+        cases = (
+            ("codex", {"instructions_sources": "codex/AGENTS.md"}, "must be a non-empty list"),
+            ("codex", {"instructions_source": "codex/AGENTS.md"}, "choose one of"),
+            ("codex", {"include_machine": "true"}, "must be a boolean"),
+            ("claude", {"rules": "../rules"}, "must stay inside home"),
+            ("claude", {"rule_sources": []}, "must be an object"),
+            ("claude", {"rule_sources": {"sreestack-../foo.md": "claude/AGENTS.md"}},
+             "invalid rule_sources filename"),
+            ("claude", {"rule_sources": {"sreestack-machine.md": "claude/AGENTS.md"}},
+             "invalid rule_sources filename"),
+        )
+        for host, fields, message in cases:
+            with self.subTest(host=host, fields=fields):
+                self.write(f"{host}/setup.json", json.dumps({**HOSTS[host], **fields}))
+                self.assertIn(message, self.run_sync(code=1).stderr)
+                self.assertEqual(list(self.home.iterdir()), [])
+                self.write(f"{host}/setup.json", json.dumps(HOSTS[host]))
+
+    def test_rejects_instruction_destinations_through_parent_links_outside_home(self):
+        outside = self.base / "outside"
+        outside.mkdir()
+        (self.home / ".claude").symlink_to(outside)
+
+        result = self.run_sync(code=1)
+
+        self.assertIn("must stay inside home", result.stderr)
+        self.assertEqual(list(outside.iterdir()), [])
+        self.assertFalse((self.home / ".codex").exists())
+
+    def test_preserves_skills_under_an_aliased_parent_directory(self):
+        agents = self.base / "external-agents"
+        agents.mkdir()
+        (self.home / ".agents").symlink_to(agents)
+
+        self.run_sync()
+
+        self.assert_linked("alpha", "beta")
+        self.assertTrue((agents / "skills/alpha").is_symlink())
 
     def test_converts_owned_whole_directory_link_and_rewrites_chained_links(self):
         (self.home / ".agents").mkdir()
@@ -375,8 +428,188 @@ class StableCloneTests(Fixture):
 
 
 class InstructionTests(Fixture):
+    def test_builds_regular_codex_file_and_check_detects_pending_build(self):
+        codex = self.home / ".codex/AGENTS.md"
+
+        self.assertIn(f"would build {codex}", self.run_sync("--check", code=1).stdout)
+        self.assertEqual(list(self.home.iterdir()), [])
+        self.run_sync()
+
+        self.assertFalse(codex.is_symlink())
+        self.assertEqual(codex.stat().st_mode & 0o777, 0o644)
+        self.assertEqual(codex.read_text(), f"{BUILT_MARKER}\n\n{INSTRUCTIONS}")
+        before = codex.stat().st_ino, codex.stat().st_mtime_ns
+        self.assertIn("up to date", self.run_sync().stdout)
+        self.assertEqual((codex.stat().st_ino, codex.stat().st_mtime_ns), before)
+
+    def test_migrates_old_codex_link_and_rebuilds_after_source_changes(self):
+        codex = self.home / ".codex/AGENTS.md"
+        codex.parent.mkdir()
+        source = self.repo / "codex/AGENTS.md"
+        codex.symlink_to(source)
+        alias = self.home / ".codex-t3/AGENTS.md"
+        alias.parent.mkdir()
+        alias.symlink_to("../.codex/AGENTS.md")
+
+        self.run_sync()
+        self.assertFalse(codex.is_symlink())
+        self.assertEqual(codex.read_text(), f"{BUILT_MARKER}\n\n{INSTRUCTIONS}")
+        self.assertEqual(source.read_text(), INSTRUCTIONS)
+        self.assertEqual(list(codex.parent.glob("*.backup-*")), [])
+
+        revised = INSTRUCTIONS + "- Rebuild this layer.\n"
+        source.write_text(revised)
+        self.assertIn(f"would build {codex}", self.run_sync("--check", code=1).stdout)
+        self.assertEqual(codex.read_text(), f"{BUILT_MARKER}\n\n{INSTRUCTIONS}")
+
+        self.run_sync()
+        self.assertEqual(os.readlink(alias), "../.codex/AGENTS.md")
+        self.assertEqual(alias.read_text(), f"{BUILT_MARKER}\n\n{revised}")
+        self.assertEqual(list(codex.parent.glob("*.backup-*")), [])
+
+    def test_backs_up_regular_file_that_matches_a_build_source(self):
+        codex = self.home / ".codex/AGENTS.md"
+        codex.parent.mkdir()
+        codex.write_text(GENERIC_PLACEHOLDER)
+
+        self.assertIn(f"would build {codex}", self.run_sync("--check", code=1).stdout)
+        self.assertEqual(list(codex.parent.glob("*.backup-*")), [])
+        self.run_sync()
+
+        [backup] = codex.parent.glob("AGENTS.md.backup-*")
+        self.assertEqual(backup.read_text(), GENERIC_PLACEHOLDER)
+        self.assertEqual(codex.read_text(), f"{BUILT_MARKER}\n\n{INSTRUCTIONS}")
+
+    def test_machine_layer_appears_last_and_disappears_for_both_hosts(self):
+        codex = self.home / ".codex/AGENTS.md"
+        rules = self.home / ".claude/rules"
+        machine = self.home / ".agents/MACHINE.md"
+        generic = "# Generic\n\n- Shared direction.\n"
+        self.write("instructions/AGENTS.md", generic)
+        self.run_sync()
+        without_machine = f"{BUILT_MARKER}\n\n{generic}\n{INSTRUCTIONS}"
+        self.assertEqual(codex.read_text(), without_machine)
+        self.assertFalse(os.path.lexists(rules / "sreestack-machine.md"))
+
+        machine.write_text("# Machine\n\n- Local direction.\n")
+        check = self.run_sync("--check", code=1)
+        self.assertIn(f"would build {codex}", check.stdout)
+        self.assertIn(f"would link {rules / 'sreestack-machine.md'} -> {machine}", check.stdout)
+        self.assertEqual(codex.read_text(), without_machine)
+        self.assertFalse(os.path.lexists(rules / "sreestack-machine.md"))
+
+        self.run_sync()
+        self.assertEqual(codex.read_text(), f"{without_machine}\n# Machine\n\n- Local direction.\n")
+        self.assertEqual(os.readlink(rules / "sreestack-machine.md"), str(machine))
+        self.assertEqual((rules / "sreestack-machine.md").read_text(), machine.read_text())
+        self.assertIn("up to date", self.run_sync("--check").stdout)
+
+        machine.unlink()
+        self.run_sync()
+        self.assertEqual(codex.read_text(), without_machine)
+        self.assertFalse(os.path.lexists(rules / "sreestack-machine.md"))
+
+    def test_refuses_a_machine_source_symlink_to_codex_instructions(self):
+        machine = self.home / ".agents/MACHINE.md"
+        machine.parent.mkdir()
+        machine.symlink_to("../.codex/AGENTS.md")
+
+        result = self.run_sync(code=1)
+
+        self.assertIn(f"{machine}: expected a regular file", result.stderr)
+        self.assertEqual(os.readlink(machine), "../.codex/AGENTS.md")
+        self.assertFalse((self.home / ".codex").exists())
+        self.assertFalse((self.home / ".claude").exists())
+
+    def test_reports_unreadable_layer_and_syncs_other_paths(self):
+        self.write(".agents/MACHINE.md", "- Local instructions.\n", self.home)
+        machine = self.home / ".agents/MACHINE.md"
+        machine.chmod(0)
+        try:
+            result = self.run_sync(code=1)
+        finally:
+            machine.chmod(0o600)
+
+        codex = self.home / ".codex/AGENTS.md"
+        self.assertIn(f"conflict: {codex}: could not read instructions", result.stderr)
+        self.assertIn(str(machine), result.stderr)
+        self.assertFalse(codex.exists())
+        self.assert_linked("alpha", "beta")
+        self.run_sync()
+        self.assertIn("- Local instructions.", codex.read_text())
+
+    def test_reports_claude_alias_to_codex_without_overwriting_it_or_building(self):
+        codex = self.home / ".codex/AGENTS.md"
+        codex.parent.mkdir()
+        codex.symlink_to(self.repo / "codex/AGENTS.md")
+        claude = self.home / ".claude/CLAUDE.md"
+        claude.parent.mkdir()
+        claude.symlink_to("../.codex/AGENTS.md")
+
+        result = self.run_sync(code=1)
+
+        self.assertIn(f"conflict: {claude}: shares {codex} with another host", result.stderr)
+        self.assertEqual(os.readlink(claude), "../.codex/AGENTS.md")
+        self.assertEqual(os.readlink(codex), str(self.repo / "codex/AGENTS.md"))
+        self.assertIn("sreestack-claude.md", self.links(".claude/rules"))
+
+        claude.unlink()
+        self.run_sync()
+        self.assertFalse(codex.is_symlink())
+        self.assertFalse(os.path.lexists(claude))
+
+    def test_claude_rules_remove_only_stale_owned_links_and_keep_hosts_separate(self):
+        rules = self.home / ".claude/rules"
+        rules.mkdir(parents=True)
+        (rules / "sreestack-retired.md").symlink_to(self.repo / "claude/retired.md")
+        # A managed rule previously pointed at the wrong source.
+        (rules / "sreestack-generic.md").symlink_to(self.repo / "codex/AGENTS.md")
+        (rules / "sreestack-foreign.md").symlink_to("/elsewhere/rules.md")
+        (rules / "custom.md").symlink_to(self.repo / "instructions/AGENTS.md")
+        (rules / "sreestack-not-markdown.txt").symlink_to(self.repo / "claude/retired.md")
+        (rules / "personal.md").write_text("# Personal\n")
+
+        self.run_sync()
+
+        self.assertFalse(os.path.lexists(rules / "sreestack-retired.md"))
+        self.assertEqual(self.links(".claude/rules"), {
+            "sreestack-generic.md": str(self.repo / "instructions/AGENTS.md"),
+            "sreestack-claude.md": str(self.repo / "claude/AGENTS.md"),
+            "sreestack-foreign.md": "/elsewhere/rules.md",
+            "custom.md": str(self.repo / "instructions/AGENTS.md"),
+            "sreestack-not-markdown.txt": str(self.repo / "claude/retired.md"),
+        })
+        self.assertEqual((rules / "personal.md").read_text(), "# Personal\n")
+        self.assertEqual((rules / "sreestack-claude.md").read_text(), CLAUDE_INSTRUCTIONS)
+        for rule in rules.glob("*.md"):
+            if rule.is_file():
+                self.assertNotIn("Keep it simple.", rule.read_text(), str(rule))
+        self.assertNotIn("Claude-only direction.", (self.home / ".codex/AGENTS.md").read_text())
+        self.assertFalse(os.path.lexists(self.home / ".claude/CLAUDE.md"))
+
+    def test_reports_conflicts_at_reserved_rule_names(self):
+        rules = self.home / ".claude/rules"
+        rules.mkdir(parents=True)
+        (rules / "sreestack-claude.md").write_text("# Local Claude file\n")
+        (rules / "sreestack-machine.md").symlink_to("/elsewhere/machine.md")
+
+        result = self.run_sync(code=1)
+
+        for name in ("sreestack-claude.md", "sreestack-machine.md"):
+            self.assertIn(f"{rules / name}: already exists", result.stderr)
+        self.assertEqual((rules / "sreestack-claude.md").read_text(), "# Local Claude file\n")
+        self.assertEqual(os.readlink(rules / "sreestack-machine.md"), "/elsewhere/machine.md")
+        self.assertEqual(os.readlink(rules / "sreestack-generic.md"),
+                         str(self.repo / "instructions/AGENTS.md"))
+
+    def use_legacy_link_manifests(self, claude_source):
+        self.write("codex/setup.json", json.dumps(LEGACY_HOSTS["codex"]))
+        self.write("claude/setup.json", json.dumps({
+            **LEGACY_HOSTS["claude"], "instructions_source": claude_source,
+        }))
+
     def test_backs_up_matching_files_and_links_host_instructions(self):
-        self.write("claude/setup.json", json.dumps({**HOSTS["claude"], "instructions_source": "codex/AGENTS.md"}))
+        self.use_legacy_link_manifests("codex/AGENTS.md")
         codex = self.home / ".codex/AGENTS.md"
         codex.parent.mkdir()
         codex.write_text(INSTRUCTIONS)
@@ -397,7 +630,7 @@ class InstructionTests(Fixture):
                          ["AGENTS.md", codex_backup.name, "config.toml"])
 
     def test_keeps_aliases_that_already_resolve_to_same_host_instructions(self):
-        self.write("claude/setup.json", json.dumps({**HOSTS["claude"], "instructions_source": "codex/AGENTS.md"}))
+        self.use_legacy_link_manifests("codex/AGENTS.md")
         codex = self.home / ".codex/AGENTS.md"
         codex.parent.mkdir()
         os.symlink(self.repo / "codex/AGENTS.md", codex)
@@ -412,10 +645,7 @@ class InstructionTests(Fixture):
 
     def test_keeps_same_source_alias_through_migration_and_resolved_source_spelling(self):
         os.symlink("codex/AGENTS.md", self.repo / "alias-instructions.md")
-        self.write(
-            "claude/setup.json",
-            json.dumps({**HOSTS["claude"], "instructions_source": "alias-instructions.md"}),
-        )
+        self.use_legacy_link_manifests("alias-instructions.md")
         codex = self.home / ".codex/AGENTS.md"
         codex.parent.mkdir()
         os.symlink(self.repo / "global/AGENTS.md", codex)
@@ -441,7 +671,8 @@ class InstructionTests(Fixture):
 
         self.run_sync()
 
-        self.assertEqual(os.readlink(codex), str(self.repo / "codex/AGENTS.md"))
+        self.assertFalse(codex.is_symlink())
+        self.assertEqual(codex.read_text(), f"{BUILT_MARKER}\n\n{INSTRUCTIONS}")
         self.assertFalse(os.path.lexists(claude))
         self.assertEqual(list(codex.parent.glob("*.backup-*")), [])
 
@@ -464,12 +695,12 @@ class InstructionTests(Fixture):
         codex.unlink()
         os.symlink(self.repo / "AGENTS.md", codex)
         result = self.run_sync(code=1)
-        self.assertIn(f"{codex}: differs from codex/AGENTS.md", result.stderr)
+        self.assertIn(f"{codex}: already exists", result.stderr)
         self.assertEqual(os.readlink(codex), str(self.repo / "AGENTS.md"))
 
     def test_relinks_chained_alias_when_hosts_have_different_instruction_sources(self):
         self.write("claude/CLAUDE.md", "# Claude only\n")
-        self.write("claude/setup.json", json.dumps({**HOSTS["claude"], "instructions_source": "claude/CLAUDE.md"}))
+        self.use_legacy_link_manifests("claude/CLAUDE.md")
         codex = self.home / ".codex/AGENTS.md"
         codex.parent.mkdir()
         os.symlink(self.repo / "claude/CLAUDE.md", codex)
@@ -495,22 +726,9 @@ class InstructionTests(Fixture):
 
         self.run_sync()
 
-        self.assertEqual(os.readlink(codex), str(self.repo / "codex/AGENTS.md"))
+        self.assertFalse(codex.is_symlink())
+        self.assertEqual(codex.read_text(), f"{BUILT_MARKER}\n\n{INSTRUCTIONS}")
         self.assertFalse(os.path.lexists(claude))
-
-    def test_preserves_user_alias_from_no_source_host_to_active_host_across_syncs(self):
-        claude = self.home / ".claude/CLAUDE.md"
-        claude.parent.mkdir()
-        os.symlink("../.codex/AGENTS.md", claude)
-
-        self.run_sync()
-        self.assertEqual(os.readlink(self.home / ".codex/AGENTS.md"), str(self.repo / "codex/AGENTS.md"))
-        self.assertEqual(os.readlink(claude), "../.codex/AGENTS.md")
-
-        # A second sync stays up to date and never removes the user-created alias.
-        self.assertIn("up to date", self.run_sync("--check").stdout)
-        self.assertIn("up to date", self.run_sync().stdout)
-        self.assertEqual(os.readlink(claude), "../.codex/AGENTS.md")
 
     def test_rejects_overlapping_physical_instruction_destinations(self):
         (self.home / ".codex").mkdir()
@@ -546,21 +764,25 @@ class InstructionTests(Fixture):
         self.assertTrue(os.path.lexists(claude))
 
         self.run_sync()
-        self.assertEqual(os.readlink(codex), str(self.repo / "codex/AGENTS.md"))
+        self.assertFalse(codex.is_symlink())
+        self.assertEqual(codex.read_text(), f"{BUILT_MARKER}\n\n{INSTRUCTIONS}")
         self.assertFalse(os.path.lexists(claude))
 
-    def test_rejects_in_repo_symlink_escaping_repository_for_instructions_source(self):
+    def test_rejects_in_repo_symlink_escaping_repository_for_layer_sources(self):
         outside = self.base / "outside.md"
         outside.write_text("# Outside\n")
         os.symlink(outside, self.repo / "escaped.md")
-        self.write("claude/setup.json", json.dumps({**HOSTS["claude"], "instructions_source": "escaped.md"}))
+        for host, fields in (
+            ("codex", {"instructions_sources": ["escaped.md"]}),
+            ("claude", {"rule_sources": {"sreestack-claude.md": "escaped.md"}}),
+        ):
+            with self.subTest(host):
+                self.write(f"{host}/setup.json", json.dumps({**HOSTS[host], **fields}))
+                self.assertIn("must stay inside the repository", self.run_sync(code=1).stderr)
+                self.assertEqual(list(self.home.iterdir()), [])
+                self.write(f"{host}/setup.json", json.dumps(HOSTS[host]))
 
-        result = self.run_sync(code=1)
-
-        self.assertIn("must stay inside the repository", result.stderr)
-        self.assertEqual(list(self.home.iterdir()), [])
-
-    def test_keeps_retired_target_when_dependent_relink_fails(self):
+    def test_keeps_retired_target_when_dependent_build_fails(self):
         claude = self.home / ".claude/CLAUDE.md"
         claude.parent.mkdir()
         os.symlink(self.repo / "global/AGENTS.md", claude)
@@ -574,14 +796,15 @@ class InstructionTests(Fixture):
         finally:
             codex_dir.chmod(0o755)
 
-        self.assertIn("could not relink", result.stderr)
+        self.assertIn("could not build", result.stderr)
         self.assertIn("kept because a dependent link update failed", result.stderr)
         self.assertEqual(os.readlink(claude), str(self.repo / "global/AGENTS.md"))
         self.assertEqual(os.readlink(codex), "../.claude/CLAUDE.md")
 
         # Retrying once writable migrates both cleanly.
         self.run_sync()
-        self.assertEqual(os.readlink(codex), str(self.repo / "codex/AGENTS.md"))
+        self.assertFalse(codex.is_symlink())
+        self.assertEqual(codex.read_text(), f"{BUILT_MARKER}\n\n{INSTRUCTIONS}")
         self.assertFalse(os.path.lexists(claude))
 
     def test_reports_differing_instructions_without_overwriting(self):
@@ -591,7 +814,7 @@ class InstructionTests(Fixture):
 
         result = self.run_sync(code=1)
 
-        self.assertIn(f"{codex}: differs from codex/AGENTS.md", result.stderr)
+        self.assertIn(f"{codex}: already exists", result.stderr)
         self.assertFalse(codex.is_symlink())
         self.assertEqual(codex.read_text(), INSTRUCTIONS + "- Local preference.\n")
         self.assertEqual(list(codex.parent.glob("*.backup-*")), [])

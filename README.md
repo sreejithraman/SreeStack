@@ -17,63 +17,85 @@ cd SreeStack
 python3 -m venv --clear .venv                           # once
 .venv/bin/python -m pip install -r scripts/requirements-sync.txt   # once
 .venv/bin/python scripts/sync_hosts.py --check   # preview; changes no host files
-.venv/bin/python scripts/sync_hosts.py           # link and merge host setup
+.venv/bin/python scripts/sync_hosts.py           # sync host setup
 ```
 
 The ignored `.venv` holds the pinned `tomlkit` package that keeps TOML comments
 intact. Re-running setup rebuilds this dedicated environment. Without it, sync
-still links skills and instructions, then reports the
-settings as unmerged and prints this setup. Nothing installs packages for you.
+still syncs skills and instructions, then reports the settings as unmerged
+and prints this setup. Nothing installs packages for you.
 
-Sync reads each host's manifest. It links every skill folder one by one, and
-links host-specific instructions when a manifest sets `instructions_source`
-(and removes any retired SreeStack instruction link when omitted):
-
-| Host | Manifest | Skill links | Instructions link |
+| Host | Manifest | Skill links | Global instructions |
 |---|---|---|---|
-| Codex | [codex/setup.json](codex/setup.json) | `~/.agents/skills/<skill>` | `~/.codex/AGENTS.md` → [codex/AGENTS.md](codex/AGENTS.md) |
-| Claude Code | [claude/setup.json](claude/setup.json) | `~/.claude/skills/<skill>` | — (skills trigger directly; user-managed if present) |
+| Codex | [codex/setup.json](codex/setup.json) | `~/.agents/skills/<skill>` | Built file at `~/.codex/AGENTS.md` |
+| Claude Code | [claude/setup.json](claude/setup.json) | `~/.claude/skills/<skill>` | `sreestack-*.md` links in `~/.claude/rules/` |
 
-Manifest paths are relative to home (`instructions_source` is relative to this
-repo). New skills link to every host by default; add a skill name to a
-manifest's `exclude` list to keep it out of that host. Sync rejects unknown
-manifest keys, invalid `instructions_source` paths, and unknown skill names.
+Destinations in the manifests are relative to home. The parent directories of
+the Codex build and Claude rules directory must resolve inside that home.
+Instruction sources in the manifests are relative to the repo. New skills link
+to every host by default. Add a skill name to a manifest's `exclude` list to
+keep it out of that host. Sync rejects
+unknown manifest keys, invalid paths, and unknown skill names.
 
-Sync is idempotent. It adds links for new skills and removes or repoints links
-into this clone's `skills/` that no longer match a skill. It leaves every other
-entry alone, including Claude's `synced/` account downloads, user-authored
-instruction files where a host omits `instructions_source`, and links into other
-folders. It reports a conflict and leaves the path unchanged when it finds:
-
-- a file, folder, or foreign link at a skill's name;
-- host instructions whose content differs from that host's `instructions_source`;
-  merge that guidance into the repo file or move the local file aside, then rerun;
-- a skills folder linked to anything other than this clone's `skills/`.
-
-Instructions with the same content are kept as `<name>.backup-<UTC time>` before
-sync links the path. Existing instruction links pointing at a currently
-configured source or retired `global/AGENTS.md` relink or unlink cleanly; other
-links stay untouched when a host omits `instructions_source`, and otherwise
-follow the matching-content backup or conflict rules above. A link that
-already resolves to that host's source file without routing through another host
-whose source is changing, such as `~/.codex-t3/AGENTS.md` pointing at
-`~/.codex/AGENTS.md`, stays as it is. A skills folder linked as a whole to this
-clone's `skills/` becomes a real folder of per-skill links. To undo that, move
-the folder aside and run `ln -s "$PWD/skills" ~/.agents/skills`.
+Sync adds links for new skills and removes or repoints links into this clone's
+`skills/` as skills change. It preserves other entries, including Claude's
+`synced/` account downloads, and reports a conflict if an entry already occupies
+a required name. A skills folder linked as a whole to this clone's `skills/`
+becomes a real folder of per-skill links. To undo that, move the folder aside
+and run `ln -s "$PWD/skills" ~/.agents/skills`. A skills folder linked elsewhere
+is a conflict.
 
 Sync and hook installation write only from the stable clone with `main` checked
 out. They refuse linked worktrees, feature branches, and detached checkouts.
 `--check` changes no host files; it may create a lock file in the repo's Git
 directory. In a T3 worktree it checks the stable clone's setup, using that clone's
 script, manifests, and `.venv`. It exits 0 only when host setup matches the
-stable clone. Both modes
-exit 1 on conflicts, and `--check` also exits 1 when changes are pending.
+stable clone. Both modes exit 1 on conflicts, and `--check` also exits 1 when
+changes are pending.
 `--home DIR` configures another home directory.
 
-The links point straight into the stable clone, so hosts read whatever that
-clone's working tree holds. Editing files there, or checking out another branch,
-changes what both hosts load. Work in T3 worktrees: they never change installed
-links or the stable clone's files.
+Skill and Claude rule links to the repo follow files in the stable clone's
+working tree. Codex's built instructions update when sync runs. Do task work in
+T3 worktrees to keep those edits separate from the installed setup.
+
+### Instruction layers
+
+- **Generic** guidance applies to every agent. Add it deliberately in
+  [instructions/AGENTS.md](instructions/AGENTS.md).
+- **Per-host** guidance goes in [codex/AGENTS.md](codex/AGENTS.md) for Codex or
+  [claude/AGENTS.md](claude/AGENTS.md) for Claude Code.
+- **Machine** guidance lives in your optional `~/.agents/MACHINE.md` regular file
+  (under the selected home when using `--home`). It is user-provided and
+  personal. Never commit it here. Run sync after you add, edit, or delete it.
+
+Codex's `instructions_sources` are listed in build order. With
+`include_machine` enabled, sync appends the machine file when present. It joins
+generic, Codex, and machine guidance with blank lines after a first-line
+ownership comment. Layers containing only blank lines, Markdown headings
+beginning with `#`, or single-line HTML comments are skipped. Edit the sources
+to change the generated file.
+
+Sync replaces instruction symlinks to managed sources or retired
+`global/AGENTS.md` with the built Codex file. A regular file matching a build
+source byte for byte is backed up as `AGENTS.md.backup-<UTC time>` first.
+Subsequent builds replace files bearing the ownership comment. Other entries at
+`~/.codex/AGENTS.md` are conflicts. An alias such as
+`~/.codex-t3/AGENTS.md` pointing there continues to work. Move a
+`~/.claude/CLAUDE.md` alias to the Codex file aside before building, so Claude
+gets its own layer through the rule links.
+
+Claude Code loads personal Markdown rules without `paths:` frontmatter at
+startup and follows rule symlinks. Sync links the generic and Claude files
+under the names in `rule_sources`, and with `include_machine` enabled it
+links `sreestack-machine.md` while the machine file exists. It removes stale
+`sreestack-*.md` symlinks that resolve to this clone or the machine file,
+preserves other entries, and reports conflicts at required names. It still
+cleans up retired SreeStack links at `~/.claude/CLAUDE.md`. See
+[user-level rules and symlinks](https://code.claude.com/docs/en/memory#user-level-rules).
+
+Manifests using the older `instructions_source` key still link one source file
+directly. When sync reports a conflict, move the conflicting entry aside or
+merge its guidance into the appropriate source before rerunning sync.
 
 ### Sync after updates
 
@@ -98,7 +120,7 @@ changes. `--check-hooks` reports a missing or stale handler, unusable hook
 integration, or home setting; it also works from T3 worktrees. Both check modes
 fail when the stable clone is off `main`. Rerun `--install-hooks` to
 repair those settings. `--check` checks links and settings separately and needs
-`tomlkit`; `--check-hooks` and `--install-hooks` do not.
+`tomlkit`. `--check-hooks` and `--install-hooks` do not need it.
 
 The hook syncs after each local update of `main`: commit, amend, merge, pull,
 rebase, `reset --hard`, and switching back to `main`. A merge on GitHub changes
@@ -152,8 +174,8 @@ SreeStack and Codex.
 Claude Code v2.1.277 or later reads project `AGENTS.md` by default when no
 project or ancestor `CLAUDE.md` or `CLAUDE.local.md` exists; see
 [instruction discovery and exceptions](https://code.claude.com/docs/en/memory#agents-md).
-SreeStack leaves `~/.claude/CLAUDE.md` unlinked so Claude relies on skills
-triggering directly without extra global prompt overhead.
+SreeStack installs global instructions through the
+[personal rule links](#instruction-layers).
 
 Sync merges the keys from [claude/settings.json](claude/settings.json) into your
 `~/.claude/settings.json`; see [Host defaults](#host-defaults).
@@ -649,8 +671,6 @@ run `brew install pyright typescript-language-server`, while Swift's
 `sourcekit-lsp` ships with Xcode. TypeScript's server uses each project's own
 `typescript` package.
 
-Host instructions are not a template: sync links them per manifest, as described in [Use](#use).
-
 The templates own the keys they set, and a local change to one of those keys is
 replaced on the next sync. Every other key stays local and never reaches this
 repo. Full configs stay regular files, because they may hold machine paths,
@@ -675,7 +695,8 @@ host can still write in the moment before the rename and lose that write. The
 backup holds the version sync read. Quit hosts first when that matters.
 
 If `~/.codex/AGENTS.override.md` exists, it takes precedence over
-the linked `AGENTS.md`; merge its guidance into `codex/AGENTS.md` or remove it.
+the built `AGENTS.md`. To use the built file, move any guidance you want to
+keep into the appropriate instruction layer and remove the override.
 Native child execution uses explicit policy settings rather than named rank
 presets. Start a new task after changing host settings and check its effective
 selection; active tasks may retain earlier settings.

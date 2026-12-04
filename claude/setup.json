@@ -1,5 +1,11 @@
 {
   "skills": ".claude/skills",
   "instructions": ".claude/CLAUDE.md",
+  "rules": ".claude/rules",
+  "rule_sources": {
+    "sreestack-generic.md": "instructions/AGENTS.md",
+    "sreestack-claude.md": "claude/AGENTS.md"
+  },
+  "include_machine": true,
   "exclude": []
 }

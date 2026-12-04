@@ -1,6 +1,7 @@
 {
   "skills": ".agents/skills",
   "instructions": ".codex/AGENTS.md",
-  "instructions_source": "codex/AGENTS.md",
+  "instructions_sources": ["instructions/AGENTS.md", "codex/AGENTS.md"],
+  "include_machine": true,
   "exclude": []
 }
