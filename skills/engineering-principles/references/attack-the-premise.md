@@ -6,3 +6,7 @@ refute it. For uneven resource ownership or actor behavior, count the distributi
 per actor across runs and trace what assigns their roles. For other failures,
 measure the fact the assumption depends on. Use the evidence to revise the model
 or rule it out; another variation of the same patch is not a new hypothesis.
+
+When review keeps finding edge cases in new machinery, question whether it should
+exist. Look for a host capability or an existing lifetime, such as a worktree,
+session, or PR, that already settles ownership and cleanup.

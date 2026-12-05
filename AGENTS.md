@@ -18,7 +18,8 @@ skill folders. Built-in and plugin-managed skills stay with their hosts.
 - Use current local skill names in source records. Preserve upstream names and
   paths that identify imported sources.
 - Before modifying a skill, read its entry in `SOURCES.md` for its import baseline
-  and local differences, including invocation choices.
+  and local differences, including invocation choices. Before cutting imported
+  text, read the upstream original at that baseline and keep what it was for.
 - Upstream updates must preserve local adaptations and invocation choices
   unless the user asks to change them. The recorded revision is the import
   baseline, not the latest version checked.

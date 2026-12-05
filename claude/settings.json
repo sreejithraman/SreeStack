@@ -2,6 +2,7 @@
   "model": "opus[1m]",
   "effortLevel": "high",
   "autoCompactWindow": 500000,
+  "autoMemoryEnabled": false,
   "pluginConfigs": {
     "cc-plugin-agents-md@builtin": {
       "options": {
