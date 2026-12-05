@@ -5,7 +5,8 @@ solution. Try the first option that meets the requirements:
 
 1. Remove work or a concept that is unnecessary.
 2. Reuse an existing implementation or pattern in the repository.
-3. Use the standard library or native platform capability.
+3. Use the standard library or a native platform capability, including what the
+   agent host and Git already provide.
 4. Use an already-installed dependency when it fits.
 5. Write the smallest clear implementation that handles the real cases.
 

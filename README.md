@@ -190,6 +190,11 @@ Claude Code keeps before it compacts the conversation. It does not change output
 tokens or the model's maximum context, which the host model sets separately.
 See [`autoCompactWindow`](https://code.claude.com/docs/en/settings-reference#autocompactwindow).
 
+It turns off Claude Code's auto memory. Those notes stay on one machine and go
+stale; lasting knowledge belongs in the repo as code, checks, or a short
+`AGENTS.md` line, which every machine and host reads. See
+[auto memory](https://code.claude.com/docs/en/memory#auto-memory).
+
 In a fresh T3 Claude session, check that `orchestration` is discoverable and
 invoke `/reframe` to check direct invocation. Inspect `/skills` in Claude Code to
 confirm which files load; personal skills can replace same-named bundled skills.

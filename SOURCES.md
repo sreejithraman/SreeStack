@@ -358,6 +358,9 @@ manuals, mandatory per-task principle reports, and upstream mode wrappers are om
 Behavior tests must also survive internal refactors that preserve their contract;
 external payloads remain observable behavior. Crash leftovers require reliable
 ownership and recovery evidence, preserving live work while reclaiming stale work.
+The native-capability rung includes the agent host and Git. Attack the Premise
+also asks, when review keeps finding edge cases in new machinery, whether a host
+capability or an existing worktree, session, or PR lifetime already covers it.
 The domain principle covers explicit lifecycle states, accepted events, derived
 flags, effect ownership, stale completions, and conditional statechart adoption.
 Product requirements remain the independent source for behavior checks.
