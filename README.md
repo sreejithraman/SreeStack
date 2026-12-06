@@ -638,6 +638,17 @@ When copying kit or example source into another project, include the
 [Stageshow MIT notice](licenses/benjitaylor-stageshow.txt) and applicable
 [asset notices](skills/stageshow/NOTICE.md).
 
+### Visual taste and canvases
+
+The [extract-taste skill](skills/extract-taste/SKILL.md) turns a site, image,
+video, or app into a canvas of its taste in real code: palette, fonts, type
+scale, signature moment, and key elements. Its measuring script needs Node 18+
+and a Chromium browser; without them the skill reads values by eye.
+The [create-canvas skill](skills/create-canvas/SKILL.md) builds a freeform,
+pan-and-zoom workspace of live previews inside a project for exploring and
+comparing variations. Extract Taste copies its canvas files into the target
+project; keep the [ibelick skills MIT notice](licenses/ibelick-skills.txt) with them.
+
 ### Real Chrome browser
 
 The [browse skill](skills/browse/SKILL.md) lets any provider with shell access
@@ -738,6 +749,7 @@ uses and adapts:
 - [Lucide Icons and Contributors](https://github.com/lucide-icons/lucide), with Feather-derived work by Cole Bemis — coordinator command center icons.
 - [Suraj Sharma](https://x.com/suraj_sharma14/status/2116062550416871512) and [Rakesh Patel](https://x.com/rakeshpatelco/status/2116065801279291422) — website SEO coverage and deployed crawl verification ideas; instructions are independently written.
 - [David Collado / Koubou](https://github.com/bitomule/Koubou) — App Store screenshot design workflow and supporting references.
+- [Julien Thibeaut / ibelick skills](https://github.com/ibelick/skills) — the `extract-taste` and `create-canvas` skills.
 - [Benji Taylor / Stageshow](https://github.com/benjitaylor/skills) — product UI illustrations, animated demos, and the bundled React kit and examples.
 - [Matt Pocock](https://github.com/mattpocock/skills) — engineering and productivity skills, including implementation, multi-outcome coordination, and the Standards and Spec review rules.
 - [Nico Bailon / skill-diet](https://github.com/nicobailon/skill-diet) — skill revision, tool-guidance auditing, call-format, and evaluation methods, including comparison rules, adapted into `writing-for-agents`.
