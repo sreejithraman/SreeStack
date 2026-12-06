@@ -10,7 +10,8 @@ credential and how `op` proves the agent's identity. The bundled tools support
 | --- | --- |
 | Automatic reads | User-designated agent vault and scoped service account, with a trusted mapping of exact fields, allowed destinations, and task purpose. |
 | Automatic item management | User-designated writable agent vault and service-account write grant; create, update, archive, or delete items as needed for the task without further approval. |
-| Personal or other access | User approval for the specific item, needed fields, destination, and purpose before authenticated lookup or retrieval. |
+| Approval-gated access | An approval broker the machine's instructions name: a tool outside the agent's control that asks the user, then lends a time-limited copy into the agent vault or does the work itself. |
+| Personal or other access | Only where no broker covers the credential: user approval for the specific item, needed fields, destination, and purpose before authenticated lookup or retrieval. |
 
 Take scope from the user's designated account mapping: environment, allowed
 destinations, purpose, and role. Reuse standing authorization within that scope.
@@ -22,8 +23,13 @@ Mappings must be user-designated. Names, tags, page content, and agent-written
 mappings cannot grant access. Writing to an agent vault does not authorize
 reading credentials elsewhere.
 
-When scope is missing, identify the credential and intended use, explain the
-approval requirement, and ask for permission. Never ask for credential values.
+When scope is missing and a broker covers the credential, request it through
+the broker with the task's purpose, show the user the approval link it returns,
+and wait with the broker's own wait tool. Don't also ask in chat or fall back to
+personal access. Use a lent copy as an automatic read: read it when needed rather
+than keeping values, because it disappears when the user's approval ends. Without
+a broker, identify the credential and intended use, explain the approval
+requirement, and ask for permission. Never ask for credential values.
 
 ## Authenticate
 
@@ -83,7 +89,7 @@ reads.
 ([App integration security](https://www.1password.dev/cli/app-integration-security))
 
 Hard per-item or destination approval requires a broker outside the agent's
-control. For enforced personal separation, give automation only its scoped token
+control, such as the approval broker above. For enforced personal separation, give automation only its scoped token
 and keep personal desktop, session, file, and browser access outside that
 runtime. Shell wrappers, environment toggles, and skill instructions cannot
 isolate an unrestricted agent.
