@@ -9,6 +9,7 @@ material keeps the terms listed below; the root license does not replace them.
 | --- | --- | --- |
 | Block / Matt McKenna | mac-work dependency lifecycle patch | [Apache-2.0](skills/mac-work/licenses/agent-task-queue.txt); [modifications](skills/mac-work/NOTICE.md) |
 | David Collado / Koubou | koubou screenshot design workflow and references | [MIT](licenses/bitomule-koubou.txt) |
+| Julien Thibeaut / ibelick skills | extract-taste skill, measuring script, and canvas; create-canvas skill | [MIT](licenses/ibelick-skills.txt) |
 | Benji Taylor / Stageshow | stageshow skill, React kit, examples, playground, and scripts | [MIT](licenses/benjitaylor-stageshow.txt); [asset notices and terms](skills/stageshow/NOTICE.md) |
 | OpenClaw Foundation | 1password CLI authentication and secret-handling adaptation | [MIT](licenses/openclaw.txt) |
 | Sree Raman / Snip Snap | snip-snap | [MIT](licenses/sreejithraman-snip-snap.txt) |
@@ -40,6 +41,7 @@ HumanLayer’s notice was checked on 2026-10-03 at the revision in `SOURCES.md`.
 Good CSS's notice was checked on 2026-10-08 at its recorded import revision.
 Gauntlet Loop's notice was checked on 2026-10-12 at its recorded import revision.
 Skill Diet's notice was checked on 2026-10-29 at its recorded import revision.
+ibelick skills' notice was checked on 2026-12-06 at its recorded import revision.
 
 The files in `licenses/` copy upstream license files at the revisions in
 SOURCES.md. Koubou was checked on 2026-10-02; OpenClaw was checked on 2026-09-29;

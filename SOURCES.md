@@ -1507,6 +1507,19 @@ avoid stale localized files after a masked per-language failure.
 HTML framing guidance identifies the PNG/JPEG extension condition and the
 passthrough behavior of other formats.
 
+## extract-taste
+
+- [ibelick/skills / skills/extract-taste](https://github.com/ibelick/skills/tree/aa3806d9817883d1c9d7a0a31d14d22d2da06571/skills/extract-taste) — complete `extract-taste/` folder; import baseline commit `aa3806d9817883d1c9d7a0a31d14d22d2da06571`. MIT notice in `licenses/ibelick-skills.txt`.
+
+Matches upstream, including its link to the bundled `create-canvas`.
+Automatically discoverable in both hosts, as upstream.
+
+## create-canvas
+
+- [ibelick/skills / skills/create-canvas](https://github.com/ibelick/skills/tree/aa3806d9817883d1c9d7a0a31d14d22d2da06571/skills/create-canvas) — `SKILL.md`; import baseline commit `aa3806d9817883d1c9d7a0a31d14d22d2da06571`. MIT notice in `licenses/ibelick-skills.txt`.
+
+Matches upstream. Automatically discoverable in both hosts, as upstream.
+
 ## stageshow
 
 - [benjitaylor/skills / stageshow](https://github.com/benjitaylor/skills/tree/802057409787133703c56001080169e347305572/stageshow) — complete `stageshow/` folder; import baseline commit `802057409787133703c56001080169e347305572`. MIT notice in `licenses/benjitaylor-stageshow.txt`; bundled asset terms remain in `skills/stageshow/NOTICE.md` and its linked notices.
