@@ -3,9 +3,9 @@
 Use this after the access guide has confirmed the identity: the scoped
 service account for automatic access (including copies an approval broker lent
 into the agent vault) and agent-vault writes, or the approved personal account
-for an expressly approved personal credential. It covers
-delivering a credential to a command, API client, or test harness, and creating,
-updating, archiving, or deleting items in the designated writable agent vault.
+for an expressly approved personal credential. It covers delivering a
+credential to a command, API client, or test harness, and creating, updating,
+archiving, or deleting items in the designated writable agent vault.
 
 ## Find the field
 

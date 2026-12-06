@@ -51,9 +51,10 @@ desktop-integration guidance live in `access.md`; its `op read`/`op run`
 examples became process-local delivery in `secrets-for-programs.md`. Current CLI
 support is 1Password and existing local Chromium CDP tabs. Adds user-designated
 vault-scoped service-account access, optional automatic item management,
-approval through a machine-named broker that lends time-limited copies, and
-task-specific personal approval where no broker applies, distinguishing
-behavioral scope from 1Password enforcement. Machine administration is separate from consumer tasks. Replaces
+approval through a machine-named broker that lends time-limited copies or does
+the work, and task-specific personal approval where no broker applies,
+distinguishing behavioral scope from 1Password enforcement. Machine
+administration is separate from consumer tasks. Replaces
 upstream secret-printing examples with process-local reads and stdin writes.
 Adds shared private environment-file provisioning for local Codex runtimes and,
 through a bundled loader and SessionStart hook, Claude Code, preserving
