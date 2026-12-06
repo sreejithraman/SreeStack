@@ -646,7 +646,8 @@ scale, signature moment, and key elements. Its measuring script needs Node 18+
 and a Chromium browser; without them the skill reads values by eye.
 The [create-canvas skill](skills/create-canvas/SKILL.md) builds a freeform,
 pan-and-zoom workspace of live previews inside a project for exploring and
-comparing variations.
+comparing variations. Extract Taste copies its canvas files into the target
+project; keep the [ibelick skills MIT notice](licenses/ibelick-skills.txt) with them.
 
 ### Real Chrome browser
 

@@ -36,6 +36,7 @@ material keeps the terms listed below; the root license does not replace them.
 
 Copies of Stageshow's kit or examples must include its MIT notice and retain
 applicable asset notices and terms listed in `skills/stageshow/NOTICE.md`.
+Copies of extract-taste's `canvas/` files must include the ibelick skills MIT notice.
 
 HumanLayer’s notice was checked on 2026-10-03 at the revision in `SOURCES.md`.
 Good CSS's notice was checked on 2026-10-08 at its recorded import revision.
