@@ -2181,21 +2181,26 @@ class LifecycleMutationTests(RecordCase):
         self.assertEqual(resumed_status.returncode, 0, resumed_status.stderr)
 
     def test_hosting_fragment_refusal_heartbeat_lifecycle_and_jit_pointers(self):
-        # 1) init --hosting and grant --hosting refuse #no_universal_links; legacy committed fragment loads and repairs.
+        # 1) init --hosting and grant --hosting refuse #no_universal_links (bare or angle-bracketed); legacy committed fragment loads and repairs.
         with tempfile.TemporaryDirectory() as tmp:
-            bad_init = subprocess.run(
-                [sys.executable, str(SCRIPT), "init", "--state", str(Path(tmp) / "p.json"),
-                 "--title", "T", "--goal", "G", "--chief", "C", "--request", "R",
-                 "--hosting", "https://claude.ai/artifact/Demo#no_universal_links"],
-                capture_output=True, text=True, env=GIT_ENV,
-            )
-            self.assertEqual(bad_init.returncode, 1)
-            self.assertIn("must not include #no_universal_links", bad_init.stderr)
+            for idx, bad_hosting in enumerate((
+                "https://claude.ai/artifact/Demo#no_universal_links",
+                "<https://claude.ai/artifact/Demo#no_universal_links>",
+            )):
+                bad_init = subprocess.run(
+                    [sys.executable, str(SCRIPT), "init", "--state", str(Path(tmp) / f"p{idx}.json"),
+                     "--title", "T", "--goal", "G", "--chief", "C", "--request", "R",
+                     "--hosting", bad_hosting],
+                    capture_output=True, text=True, env=GIT_ENV,
+                )
+                self.assertEqual(bad_init.returncode, 1)
+                self.assertIn("must not include #no_universal_links", bad_init.stderr)
 
-        self.refused(
-            "grant", "--hosting", "https://claude.ai/artifact/Demo#no_universal_links",
-            message="must not include #no_universal_links",
-        )
+        for bad_hosting in (
+            "https://claude.ai/artifact/Demo#no_universal_links",
+            "<https://claude.ai/artifact/Demo#no_universal_links>",
+        ):
+            self.refused("grant", "--hosting", bad_hosting, message="must not include #no_universal_links")
         self.commit(lambda s: s.update(hosting="https://claude.ai/artifact/Demo#no_universal_links"))
         _, repaired, res_grant = self.event("grant", "--hosting", "https://claude.ai/artifact/Demo")
         self.assertEqual(repaired["hosting"], "https://claude.ai/artifact/Demo")

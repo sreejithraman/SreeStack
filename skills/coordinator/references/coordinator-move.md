@@ -1,8 +1,11 @@
 # Move or take over the coordinator
 
 Only one thread coordinates a program at a time so two coordinators never act on stale state or
-clobber `program.json`. `record.py` enforces this on writes via `T3CODE_THREAD_ID` (or `--chief-id`),
-refusing non-chief writes unless `--takeover` is explicitly passed on `move` or `land --landing`.
+clobber `program.json`. `record.py` enforces `chief` on `init`, writes, `status`, `--turn-end`, and
+`--heartbeat` whenever caller identity is known (`T3CODE_THREAD_ID` wins and refuses a conflicting
+`--chief-id`; outside T3, `--chief-id` is used) and `chief` is a thread link (a non-link `chief`
+warns with the repair command and proceeds), refusing mismatched callers unless `--takeover` is
+explicitly passed on `move` or `land --landing --to cancelling|withdrawn|landed`.
 
 ## Check the coordinator
 

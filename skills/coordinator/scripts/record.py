@@ -28,7 +28,7 @@ from render_dashboard import (ACTIVE, APPROVAL_KEYS, BOUNCED_ENTRY, DECISION_KEY
                               UntriagedAsks, assess, blocking_decisions, check_pictures, committed, content_name,
                               dead_base, effective_finish, fields, git, git_env, known_keys, layout, now, observation,
                               page_files, parse_time, pending_landing, place, quoted, recorded_threads, records,
-                              revision, stage_page, unsatisfied, validate)
+                              revision, stage_page, unsatisfied, url, validate)
 
 
 VERDICTS = ("pass", "fail", "blocked", "untested")
@@ -113,7 +113,7 @@ def set_next(state, value):
 
 
 def check_hosting(value):
-    if urlsplit(value).fragment.lower() == "no_universal_links":
+    if urlsplit(url(value, "hosting")).fragment.lower() == "no_universal_links":
         raise Refused(
             "hosting must not include #no_universal_links; keep the bare URL in program.json "
             "and append #no_universal_links only when sharing a Claude artifact link with the user"
@@ -1875,32 +1875,21 @@ class Record:
         return "current"
 
 
-class PictureArgument(argparse.Action):
-    """--image adds a picture and --caption captions the picture before it, so each caption keeps its picture."""
+def paired_argument(lead, follow):
+    """Build an argparse Action pairing repeatable lead flags with trailing companion flags in order."""
 
-    def __call__(self, parser, namespace, value, option_string=None):
-        images = list(getattr(namespace, self.dest) or [])
-        if option_string == "--image":
-            images.append([value, None])
-        elif not images or images[-1][1] is not None:
-            parser.error("--caption follows the --image it describes")
-        else:
-            images[-1][1] = value
-        setattr(namespace, self.dest, images)
+    class PairedArgument(argparse.Action):
+        def __call__(self, parser, namespace, value, option_string=None):
+            pairs = list(getattr(namespace, self.dest) or [])
+            if option_string == lead:
+                pairs.append([value, None])
+            elif not pairs or pairs[-1][1] is not None:
+                parser.error(f"{follow} follows the {lead} it describes")
+            else:
+                pairs[-1][1] = value
+            setattr(namespace, self.dest, pairs)
 
-
-class OptionArgument(argparse.Action):
-    """--option adds a replacement option label and --effect gives its effect, in order."""
-
-    def __call__(self, parser, namespace, value, option_string=None):
-        options = list(getattr(namespace, self.dest) or [])
-        if option_string == "--option":
-            options.append([value, None])
-        elif not options or options[-1][1] is not None:
-            parser.error("--effect follows the --option it describes")
-        else:
-            options[-1][1] = value
-        setattr(namespace, self.dest, options)
+    return PairedArgument
 
 
 def arguments():
@@ -1909,7 +1898,7 @@ def arguments():
     common.add_argument("--next", help="Also set the program's next action")
     shared = argparse.ArgumentParser(add_help=False, parents=[common])
     shared.add_argument("--state", required=True, type=Path, help="The program.json file")
-    shared.add_argument("--chief-id", help="Calling coordinator thread ID/link to verify against chief (defaults to T3CODE_THREAD_ID when set)")
+    shared.add_argument("--chief-id", help="Calling coordinator thread ID/link when T3CODE_THREAD_ID is unset (must match T3CODE_THREAD_ID if both are set)")
     init_shared = argparse.ArgumentParser(add_help=False, parents=[common])
     init_shared.add_argument(
         "--state", type=Path,
@@ -2013,11 +2002,12 @@ def arguments():
     command.add_argument("--picks", help="Default choice this approval settles")
     command.add_argument("--expires", help="Optional expiry date YYYY-MM-DD (inclusive UTC day)")
 
+    picture_arg = paired_argument("--image", "--caption")
     command = commands.add_parser("picture", parents=[shared], help="Set an untriaged or open decision's pictures, or one option's")
     command.add_argument("--decision", required=True)
-    command.add_argument("--image", dest="images", action=PictureArgument, required=True,
+    command.add_argument("--image", dest="images", action=picture_arg, required=True,
                          help="An absolute path to a picture; repeat it, in order, for several")
-    command.add_argument("--caption", dest="images", action=PictureArgument, help="A caption for the --image before it")
+    command.add_argument("--caption", dest="images", action=picture_arg, help="A caption for the --image before it")
     command.add_argument("--option", type=int, help="Give this option its one picture instead")
     command.add_argument("--shape", choices=tuple(PICTURE_SHAPES), help="How the decision's pictures sit together")
 
@@ -2028,14 +2018,15 @@ def arguments():
     choice.add_argument("--option", type=int)
     choice.add_argument("--text")
 
+    option_arg = paired_argument("--option", "--effect")
     command = commands.add_parser("escalate", parents=[shared], help="Escalate an untriaged owner ask to the user's Inbox")
     command.add_argument("--decision", required=True)
     command.add_argument("--class", dest="reserved_class", required=True, choices=RESERVED_CLASSES,
                          help="Reserved class or grant-user hold that requires the user's decision")
     command.add_argument("--why", required=True, help="Why this reserved class or grant.user hold applies")
-    command.add_argument("--option", dest="options", action=OptionArgument,
+    command.add_argument("--option", dest="options", action=option_arg,
                          help="Replace options with structured choices: repeat --option LABEL --effect TEXT pairs")
-    command.add_argument("--effect", dest="options", action=OptionArgument,
+    command.add_argument("--effect", dest="options", action=option_arg,
                          help="Effect text for the --option before it")
     command.add_argument("--meanwhile", help="Set or update what continues while open")
     command.add_argument("--recommendation", help="Set or update the recommendation rationale")
