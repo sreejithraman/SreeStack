@@ -22,17 +22,17 @@ import subprocess
 import sys
 from urllib.parse import unquote, urlsplit
 
-from render_dashboard import (ACTIVE, DECISION_KEYS, DISCOVERY_IMPACTS, FINISH_LINES, GRANT, HALTING, IMAGE_SUFFIXES, LAYER_KEYS,
+from render_dashboard import (ACTIVE, APPROVAL_KEYS, DECISION_KEYS, DISCOVERY_IMPACTS, FINISH_LINES, GRANT, HALTING, IMAGE_SUFFIXES, LAYER_KEYS,
                               LIVE_LAYERS, OWNER_KEYS, OPTION_KEYS, PENDING_LANDINGS, PHASES, PICTURE_SHAPES,
                               PROGRAM_KEYS, READY_LAYERS, STALE_HOURS, STATES, TERMINAL, WORK_KEYS, assess,
-                              check_pictures, committed, content_name, dead_base, effective_finish, fields, git, git_env,
+                              check_pictures, committed, content_name, date as check_date, dead_base, effective_finish, fields, git, git_env,
                               known_keys, layout, now, observation, open_blocks, page_files, parse_time,
                               pending_landing, place, quoted, recorded_threads, records, revision, stage_page, unsatisfied, validate)
 
 
 VERDICTS = ("pass", "fail", "blocked", "untested")
 REPORT_KEYS = ("outcome", "state", "finishLine", "layers", "proof", "shown", "asks", "followups", "waits", "blocked")
-ASK_KEYS = ("id", "question", "context", "pictures", "meanwhile", "recommendation", "options", "weight", "phase", "links")
+ASK_KEYS = ("id", "question", "context", "pictures", "meanwhile", "recommendation", "options", "weight", "phase", "links", "supersedes")
 FOLLOWUP_KEYS = ("id", "text", "evidence", "impact", "thread")
 DISCOVERY_KEYS = ("id", "date", "origin", "work", "impact", "text", "evidence", "thread", "reply", "route", "status")
 ROUTES = {
@@ -218,15 +218,80 @@ def reopen_decision(state, at, identity, why, blocks=None):
     return f"{identity} reopened", notes
 
 
+def bounce_decision(state, at, identity, missing):
+    """Bounce an incomplete, premature, or self-serviceable ask back to its owner."""
+    row = decision_row(state, identity)
+    if row["status"] != "open":
+        raise Refused(f"{identity} is {row['status']}; only an open decision can be bounced")
+    if not isinstance(missing, str) or not missing.strip():
+        raise Refused("bounce needs --missing: what the owner must check, fix, or do itself")
+    archive_decision_history(row, at, f"bounced: {missing.strip()}")
+    row["status"] = "bounced"
+    put(row, "applied", False, DECISION_KEYS)
+    affected = ", ".join(entry["id"] for entry in row.get("blocks", [])) or "its owner"
+    return f"{identity} bounced", [f"return {identity} to {affected} with what is missing ({missing.strip()}), then run applied"]
+
+
 def withdraw_decision(state, at, identity, why):
     """Withdraw a decision and preserve its history in rationale."""
     row = decision_row(state, identity)
-    if row["status"] == "withdrawn":
-        raise Refused(f"{identity} is already withdrawn")
+    if row["status"] in {"bounced", "withdrawn"}:
+        raise Refused(f"{identity} is already {row['status']}")
     archive_decision_history(row, at, f"withdrawn: {why}")
     row["status"] = "withdrawn"
     row.pop("applied", None)
     return f"{identity} withdrawn", ["reconcile any blockers or work that depended on this decision"]
+
+
+def next_approval_id(rows):
+    existing = {row.get("id") for row in rows}
+    index = 1
+    while f"A{index}" in existing:
+        index += 1
+    return f"A{index}"
+
+
+def make_approval_entry(at, identity, source, text_val, covers, picks, expires=None):
+    for name, value in (("id", identity), ("source", source), ("text", text_val), ("covers", covers), ("picks", picks)):
+        if not isinstance(value, str) or not value.strip():
+            raise Refused(f"approval needs non-empty {name}")
+    entry = {"id": identity.strip(), "date": at, "source": source.strip(), "text": text_val.strip(),
+             "covers": covers.strip(), "picks": picks.strip()}
+    if expires is not None:
+        try:
+            check_date(expires, "approval.expires")
+        except ValueError as error:
+            raise Refused(str(error)) from None
+        entry["expires"] = expires.strip()
+    return {key: entry[key] for key in APPROVAL_KEYS if key in entry}
+
+
+def add_program_approval(state, at, source, text_val, covers, picks, approval_id=None, expires=None):
+    approvals = list(state.get("approvals", []))
+    identity = approval_id or next_approval_id(approvals)
+    if any(row["id"] == identity for row in approvals):
+        raise Refused(f"approval {identity} already exists in this program")
+    entry = make_approval_entry(at, identity, source, text_val, covers, picks, expires)
+    approvals.append(entry)
+    put(state, "approvals", approvals, PROGRAM_KEYS)
+    return entry
+
+
+def revoke_program_approval(state, identity):
+    approvals = list(state.get("approvals", []))
+    kept = [row for row in approvals if row["id"] != identity]
+    if len(kept) == len(approvals):
+        raise Refused(f"no approval {identity} in this program")
+    if kept:
+        put(state, "approvals", kept, PROGRAM_KEYS)
+    else:
+        state.pop("approvals", None)
+    return f"revoke approval {identity}"
+
+
+def active_approvals(rows, today=None):
+    today = today or now()[:10]
+    return [row for row in rows if not (isinstance(row.get("expires"), str) and row["expires"][:10] < today)]
 
 
 def move_coordinator(state, chief):
@@ -650,6 +715,15 @@ def report(state, at, work, block, source, files):
         if any(decision["id"] == ask.get("id") for decision in state["decisions"]):
             notes.append(f"decision {ask.get('id')} is already recorded; left as it is")
             continue
+        if "supersedes" in ask:
+            prior_id = ask["supersedes"]
+            if not isinstance(prior_id, str) or not prior_id.strip() or prior_id == ask.get("id"):
+                raise Refused(f"asks[{index}].supersedes must name a different existing open decision ID")
+            prior = next((decision for decision in state["decisions"] if decision["id"] == prior_id), None)
+            if prior is None or prior["status"] != "open":
+                raise Refused(f"asks[{index}].supersedes {prior_id!r} must name an open decision")
+            withdraw_decision(state, at, prior_id, f"superseded by {ask.get('id')}")
+            notes.append(f"withdrew {prior_id} (superseded by {ask.get('id')})")
         ask_pictures(ask, index, files)
         decision = {"id": ask.get("id"), "question": ask.get("question"), "date": at, "source": source, "status": "open"}
         decision |= {key: ask[key] for key in ("context", "pictures", "meanwhile", "recommendation", "options", "weight")
@@ -664,7 +738,7 @@ def report(state, at, work, block, source, files):
     message = f"{work} report: {block['state']}"
     if asked:
         message += f", asks {', '.join(asked)}"
-        notes.append(f"triage {', '.join(asked)}: resolve it with `resolve`, or ask the user")
+        notes.append(f"triage {', '.join(asked)}: resolve routine reversible asks with `resolve`, bounce incomplete or self-serviceable asks with `bounce`, or leave reserved-class asks open for the user")
     if followed:
         message += f", followups {', '.join(followed)}"
         if to_route:
@@ -682,8 +756,8 @@ def replace_list(row, key, value, order=WORK_KEYS):
 def settle(state, at, identity, answer, status, source=None, basis=None):
     """Record an answer: answered when it is the user's, resolved when it is the coordinator's call."""
     row = decision_row(state, identity)
-    if row["status"] == "withdrawn":
-        raise Refused(f"{identity} was withdrawn")
+    if row["status"] in {"bounced", "withdrawn"}:
+        raise Refused(f"{identity} was {row['status']}")
     if status == "resolved" and row["status"] != "open":
         raise Refused(f"{identity} is {row['status']}; only an open decision can be resolved")
     if row["status"] != "open":
@@ -1692,6 +1766,24 @@ def arguments():
     choice.add_argument("--option", type=int, help="The chosen option's number")
     choice.add_argument("--text", help="The answer in the user's words")
     choice.add_argument("--pasted", action="store_true", help="Read a copied page prompt from stdin")
+    command.add_argument("--remember", help="Save a standing approval from this user answer (needs --covers and --picks)")
+    command.add_argument("--covers", help="Decision class this standing approval covers (with --remember)")
+    command.add_argument("--picks", help="Default pick this standing approval applies (with --remember)")
+    command.add_argument("--approval-id", help="Explicit approval ID (defaults to A<N>)")
+    command.add_argument("--expires", help="Optional expiry date YYYY-MM-DD (with --remember)")
+
+    command = commands.add_parser("approval", parents=[shared], help="Add, list, or revoke program standing approvals")
+    action = command.add_mutually_exclusive_group(required=True)
+    action.add_argument("--list", dest="list_approvals", action="store_true", help="List active standing approvals")
+    action.add_argument("--add", action="store_true", help="Record a standing approval authorized by the user")
+    action.add_argument("--revoke", metavar="ID", help="Revoke an existing standing approval by ID")
+    command.add_argument("--id", dest="approval_id", help="Explicit approval ID (defaults to A<N>)")
+    command.add_argument("--source", help="The user's message that authorized this standing approval")
+    command.add_argument("--text", help="Plain wording of the standing approval")
+    command.add_argument("--covers", help="Decision class or scope covered")
+    command.add_argument("--picks", help="Default choice this approval settles")
+    command.add_argument("--expires", help="Optional expiry date YYYY-MM-DD")
+    command.add_argument("--json", action="store_true", help="Print JSON output for --list")
 
     command = commands.add_parser("picture", parents=[shared], help="Set an open decision's pictures, or one option's")
     command.add_argument("--decision", required=True)
@@ -1703,10 +1795,14 @@ def arguments():
 
     command = commands.add_parser("resolve", parents=[shared], help="The coordinator settled a decision under triage")
     command.add_argument("--decision", required=True)
-    command.add_argument("--basis", required=True, help="The recorded source that settles it, and why it is reversible")
+    command.add_argument("--basis", required=True, help="Why it is reversible and what settles it (standing precedent, brief, or default triage)")
     choice = command.add_mutually_exclusive_group(required=True)
     choice.add_argument("--option", type=int)
     choice.add_argument("--text")
+
+    command = commands.add_parser("bounce", parents=[shared], help="Bounce an incomplete, premature, or self-serviceable ask back to its owner")
+    command.add_argument("--decision", required=True)
+    command.add_argument("--missing", required=True, help="What the owner must check, fix, or do itself before re-asking")
 
     command = commands.add_parser("reopen", parents=[shared], help="Reopen a resolved or answered decision")
     command.add_argument("--decision", required=True)
@@ -1776,6 +1872,8 @@ def event(args, state, at, files):
                            args.decision_id, args.decision_option, args.answer_source)
     if args.command == "reopen":
         return reopen_decision(state, at, args.decision, args.why, args.blocks)
+    if args.command == "bounce":
+        return bounce_decision(state, at, args.decision, args.missing)
     if args.command == "withdraw":
         return withdraw_decision(state, at, args.decision, args.why)
     if args.command == "move":
@@ -1791,13 +1889,31 @@ def event(args, state, at, files):
     if args.command == "answer":
         if not args.source:
             raise Refused("answer needs --source: the user's message that answered")
+        if args.remember is not None and not (args.covers and args.picks):
+            raise Refused("--remember requires --covers and --picks")
+        if args.remember is None and any(value for value in (args.covers, args.picks, args.approval_id, args.expires)):
+            raise Refused("--covers, --picks, --approval-id, and --expires require --remember")
         if args.pasted:
-            return answer_pasted(state, at, sys.stdin.read(), args.source)
-        if args.decision and (args.option or args.text):
+            message, notes = answer_pasted(state, at, sys.stdin.read(), args.source)
+        elif args.decision and (args.option or args.text):
             row = decision_row(state, args.decision)
-            return settle(state, at, args.decision, option_label(row, args.option) if args.option else args.text,
-                          "answered", source=args.source)
-        raise Refused("answer needs --decision with --option or --text, or --pasted")
+            message, notes = settle(state, at, args.decision, option_label(row, args.option) if args.option else args.text,
+                                    "answered", source=args.source)
+        else:
+            raise Refused("answer needs --decision with --option or --text, or --pasted")
+        if args.remember is not None:
+            entry = add_program_approval(state, at, args.source, args.remember, args.covers, args.picks,
+                                         args.approval_id, args.expires)
+            notes.append(f"recorded standing approval {entry['id']} in program approvals")
+        return message, notes
+    if args.command == "approval":
+        if args.add:
+            entry = add_program_approval(state, at, args.source, args.text, args.covers, args.picks,
+                                         args.approval_id, args.expires)
+            return f"add approval {entry['id']}", []
+        if args.revoke:
+            return revoke_program_approval(state, args.revoke), []
+        raise Refused("approval requires --list, --add, or --revoke")
     if args.command == "resolve":
         row = decision_row(state, args.decision)
         return settle(state, at, args.decision, option_label(row, args.option) if args.option else args.text,
@@ -2020,6 +2136,21 @@ def list_programs(root, as_json=False):
     return 0
 
 
+def list_approvals(record, as_json=False):
+    """Print active standing approvals in the program record (read-only)."""
+    rows = active_approvals(record.load().get("approvals", []), now()[:10])
+    if as_json:
+        print(json.dumps({"approvals": rows}, ensure_ascii=False))
+        return 0
+    if not rows:
+        print("No active standing approvals.")
+        return 0
+    for row in rows:
+        exp = f" (expires {row['expires']})" if "expires" in row else ""
+        print(f"{row['id']}: covers={row['covers']} | picks={row['picks']} | {row['text']}{exp}")
+    return 0
+
+
 def main(argv=None):
     args = arguments().parse_args(argv)
     try:
@@ -2036,6 +2167,8 @@ def main(argv=None):
             record.render()
             return 0
         record = Record(args.state, args.page)
+        if args.command == "approval" and args.list_approvals:
+            return list_approvals(record, args.json)
         if args.command == "status":
             return status(args, record)
         state = record.load()

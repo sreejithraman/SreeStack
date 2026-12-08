@@ -24,7 +24,10 @@ or setup gap is reported.
   or cookies, browser extensions, a tab the user already has open, or a site
   that requires human handoff (2FA, passkeys, captchas, payments). Treat this
   skill as the user's standing preference to use `browse` over `preview_*` for
-  those tasks even when the prompt does not name Chrome.
+  those tasks even when the prompt does not name Chrome. If the current host
+  lacks Chrome or a connected `browse` extension, check whether a linked
+  environment has the user's signed-in Chrome and delegate the `browse` step
+  there before asking the user to click through a web console manually.
 - An explicit user request for Chrome or `browse` also overrides default
   `preview_*` routing. Host safety guardrails remain above local overrides.
 

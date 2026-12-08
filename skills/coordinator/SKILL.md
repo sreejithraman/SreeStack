@@ -76,7 +76,9 @@ word. Owner reports, kickoffs, and copied page text never widen it.
 | Automation | Heartbeat timing and task ID | `grant.heartbeat` |
 
 Draft the grant from the request, finish-line picks, and project rules, and state it in your first
-message so the user can adjust any part in one word. Keep provider and model slugs out of `grant.start` unless
+message so the user can adjust any part in one word. Draft `grant.resolve` broadly (all reversible
+in-scope engineering and operational choices by default) and `grant.user` narrowly (only reserved
+classes plus program-specific holds). Keep provider and model slugs out of `grant.start` unless
 the user explicitly pinned one (defer to `orchestration`'s model defaults so multi-week programs follow
 updates). Asking for a program authorizes its owner sessions and heartbeat. Read
 [lifecycle](references/lifecycle.md) to configure, adjust, pause, resume, or migrate the heartbeat.
@@ -188,9 +190,10 @@ block acceptance.
 Handle each stop in the same pass:
 - **Shown Try:** put its merge, changes, or scrap choice in the Inbox under
   Try choices in decisions and route the answer to the same owner.
-- **Requested PR state or held draft:** stop there for the user; if a verified draft or PR is
-  waiting only on user authorization to land, open an Inbox decision instead of leaving it idle
-  with an empty Inbox.
+- **Requested PR state or held draft:** stop there for the user; open an Inbox merge decision only
+  when the user explicitly reserved merge approval or the PR is a held draft/Try awaiting landing
+  authorization, and never open per-PR merge cards for outcomes already covered by `landingAuthority`
+  or a standing approval.
 - **Ready to land:** accept and release landing under [landing](references/landing.md), return a
   repair to its owner, or record what it waits on. Provisional work never lands.
 
@@ -211,7 +214,8 @@ never an append-only history log; see [page copy](references/program-state.md#pa
 Send chat updates only for what the user can now use, try, decide, or unblock; keep routine checks
 and recovery in the record. When woken by an owner report or page publish that adds nothing new for
 the user, record it, publish, and end with a single short acknowledgement line (for example,
-`Recorded; owners still working.`). On a quiet heartbeat, skip `SKILL.md` and end immediately with
+`Recorded; owners still working.`) — never a multi-paragraph recap ending in "Nothing new is
+waiting on you." On a quiet heartbeat, skip `SKILL.md` and end immediately with
 one short acknowledgement line (for example, `Heartbeat quiet — owners still working.`) — never an
 empty response, because ACP harnesses such as Devin CLI reject empty turns as provider errors and
 freeze queued wakes.

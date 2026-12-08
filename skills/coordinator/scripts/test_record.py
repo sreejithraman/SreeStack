@@ -1656,6 +1656,104 @@ class LifecycleMutationTests(RecordCase):
         self.assertIn("withdrawn: Superseded by W9", row["rationale"])
         self.refused("withdraw", "--decision", resolved["id"], "--why", "Again", message="already withdrawn")
 
+    def test_bounce_and_supersedes_keep_inbox_clean(self):
+        # Bounce an open ask back to its owner; applied=False keeps it runnable until applied.
+        _, after, result = self.event("bounce", "--decision", "W6-D1", "--missing", "Check OpenAPI spec and use browse first")
+        bounced = decision(after, "W6-D1")
+        self.assertEqual(bounced["status"], "bounced")
+        self.assertIs(bounced["applied"], False)
+        self.assertIn("bounced: Check OpenAPI spec and use browse first", bounced["rationale"])
+        self.assertIn("return W6-D1 to W6", result.stdout)
+        self.assertIn("pass your bounce to W6", " ".join(entry["text"] for entry in assess(after, "2026-11-02T17:30:00Z", {})["runnable"]))
+        _, applied_after, _ = self.event("applied", "--decision", "W6-D1")
+        self.assertNotIn("applied", decision(applied_after, "W6-D1"))
+
+        self.refused("bounce", "--decision", "W6-D1", "--missing", "Again", message="only an open decision can be bounced")
+        self.refused("answer", "--decision", "W6-D1", "--option", "1", "--source", "User", message="was bounced")
+        self.refused("withdraw", "--decision", "W6-D1", "--why", "Already closed", message="already bounced")
+
+        # Owner submits a new ask, then supersedes it atomically in a follow-up report.
+        def put_report(block):
+            report_path = self.program.folder / "reports" / "W6.md"
+            report_path.parent.mkdir(parents=True, exist_ok=True)
+            report_path.write_text("```json\n" + json.dumps(block) + "\n```\n")
+
+        put_report({
+            "outcome": "W6", "state": "building",
+            "asks": [{
+                "id": "W6-D2", "question": "First draft question?", "phase": "proof",
+                "options": [
+                    {"label": "Do A", "effect": "Does A.", "recommended": True, "reversible": True},
+                    {"label": "Do B", "effect": "Does B.", "reversible": True},
+                ],
+            }],
+        })
+        _, after_first, res_first = self.event("report", "--work", "W6")
+        self.assertEqual(decision(after_first, "W6-D2")["status"], "open")
+        self.assertIn("bounce", res_first.stdout)
+
+        # Invalid supersedes (non-open or missing) is refused before changing state.
+        put_report({
+            "outcome": "W6", "state": "building",
+            "asks": [{
+                "id": "W6-D3", "supersedes": "W6-D1", "question": "Bad supersede?", "phase": "proof",
+                "options": [
+                    {"label": "Do A", "effect": "Does A.", "recommended": True, "reversible": True},
+                    {"label": "Do B", "effect": "Does B.", "reversible": True},
+                ],
+            }],
+        })
+        self.refused("report", "--work", "W6", message="must name an open decision")
+
+        # Valid supersedes withdraws W6-D2 and records W6-D3 atomically.
+        put_report({
+            "outcome": "W6", "state": "building",
+            "asks": [{
+                "id": "W6-D3", "supersedes": "W6-D2", "question": "Refined question with evidence?", "phase": "proof",
+                "options": [
+                    {"label": "Do A", "effect": "Does A.", "recommended": True, "reversible": True},
+                    {"label": "Do B", "effect": "Does B.", "reversible": True},
+                ],
+            }],
+        })
+        _, after_sup, res_sup = self.event("report", "--work", "W6")
+        self.assertEqual(decision(after_sup, "W6-D2")["status"], "withdrawn")
+        self.assertIn("superseded by W6-D3", decision(after_sup, "W6-D2")["rationale"])
+        self.assertEqual(decision(after_sup, "W6-D3")["status"], "open")
+        self.assertIn("withdrew W6-D2", res_sup.stdout)
+
+    def test_standing_approvals_remember_list_and_revoke(self):
+        # --remember requires --covers and --picks.
+        self.refused("answer", "--decision", "W6-D1", "--option", "1", "--source", "User msg",
+                     "--remember", "Rule without covers", message="requires --covers and --picks")
+
+        # Answer + remember records the standing approval in program.json in the same commit.
+        _, after, res = self.event(
+            "answer", "--decision", "W6-D1", "--option", "1", "--source", "User msg: always use browse",
+            "--remember", "Owners drive signed-in Chrome via browse and hand off only for 2FA",
+            "--covers", "console clicks", "--picks", "Use browse on signed-in Chrome",
+            "--approval-id", "A-CHROME", "--expires", "2099-12-31",
+        )
+        self.assertIn("recorded standing approval A-CHROME", res.stdout)
+        self.assertTrue(any(row["id"] == "A-CHROME" and row["covers"] == "console clicks" for row in after["approvals"]))
+
+        # Add an expired approval via CLI and verify --list excludes expired entries.
+        self.event(
+            "approval", "--add", "--id", "A-EXP", "--source", "Old msg", "--text", "Expired rule",
+            "--covers", "old", "--picks", "old", "--expires", "2020-01-01",
+        )
+        listed = subprocess.run([
+            sys.executable, str(SCRIPT), "approval", "--list", "--state", str(self.program.source), "--json",
+        ], check=True, capture_output=True, text=True)
+        ids = [row["id"] for row in json.loads(listed.stdout)["approvals"]]
+        self.assertIn("A-CHROME", ids)
+        self.assertNotIn("A-EXP", ids)
+
+        # Revoke removes the standing approval from program.json.
+        _, after_rev, _ = self.event("approval", "--revoke", "A-CHROME")
+        self.assertFalse(any(row["id"] == "A-CHROME" for row in after_rev.get("approvals", [])))
+        self.refused("approval", "--revoke", "A-CHROME", message="no approval A-CHROME")
+
     def test_move_transfers_chief_and_live_owner_routes_without_publish_prompt(self):
         new_chief = SESSION.format("new-chief")
         _, after, result = self.event("move", "--chief", new_chief)

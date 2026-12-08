@@ -9,10 +9,13 @@ and passing proof.
 An outcome may land in dependency order once accepted at its current heads, nothing in it is
 provisional, and no open decision or hold affects it. Unrelated outcomes need not wait on each
 other. A stacked layer lands with every unmerged layer below it, so every layer in the set must
-meet the same gates.
+meet the same gates. Normal code merges are reversible (`git revert`), so check-verifiable,
+in-scope PRs default to **Land** under `landingAuthority` rather than per-PR merge asks.
 
-When the user reserves merge approval, put the accepted merge set (PRs and heads) in the Inbox
-first; their answer authorizes that exact set at those heads.
+When the user explicitly reserves merge approval (or an outcome is held at `Try` or a user-gated
+PR), put the accepted merge set (PRs and heads) in the Inbox first; their answer authorizes that
+exact set at those heads (and offer a standing approval once if they want the rest of that class
+to land on green checks).
 
 ## Name one lander
 

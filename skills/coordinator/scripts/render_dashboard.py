@@ -35,15 +35,17 @@ DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
 ENTRY = ("date", "source", "text")
 START_MODES = ("top-level", "delegated", "adopted")
 LANDING_STATES = ("released", "submitted", "cancelling", "landed", "withdrawn")
-DECISION_STATES = ("open", "answered", "resolved", "withdrawn")
+DECISION_STATES = ("open", "answered", "resolved", "bounced", "withdrawn")
 DISCOVERY_STATUSES = ("open", "routed")
 DISCOVERY_IMPACTS = ("unrelated", "shared-contract", "requested-scope")
 DISCOVERY_REPLIES = ("pending", "sent")
+MAX_OPEN_DECISIONS = 5
 HISTORY = {"date", "source", "answerSource", "rationale", "applied"}  # Decision fields a copied answer never depends on.
 PROGRAM_KEYS = ("title", "goal", "finishLine", "demo", "chief", "hosting", "next", "request", "grant", "corrections",
                 "requirements", "approvals", "directions", "landingAuthority", "decisions", "work", "revisits",
                 "discoveries", "landings", "waits")
 GRANT = ("date", "source", "start", "resolve", "user")
+APPROVAL_KEYS = ("id", "date", "source", "text", "covers", "picks", "expires")
 DECISION_KEYS = ("id", "question", "date", "source", "status", "reopened", "context", "pictures", "meanwhile", "recommendation",
                  "options", "weight", "blocks", "links", "answer", "answerSource", "basis", "rationale", "applied")
 OPTION_KEYS = ("label", "effect", "image", "recommended", "reversible")
@@ -405,10 +407,10 @@ def validate_decision(row, by_id):
             text(row.get(key), f"{path}.{key}")
         elif key in row:
             raise ValueError(f"{path}.{key} applies only to {owner} decisions")
-    if status == "withdrawn":
+    if status in {"bounced", "withdrawn"}:
         text(row.get("rationale"), f"{path}.rationale")
-    if "applied" in row and (row["applied"] is not False or status not in {"answered", "resolved"}):
-        raise ValueError(f"{path}.applied is false on an answer not yet passed to its owners, and absent otherwise")
+    if "applied" in row and (row["applied"] is not False or status not in {"answered", "resolved", "bounced"}):
+        raise ValueError(f"{path}.applied is false on an answer or bounce not yet passed to its owners, and absent otherwise")
     if "reopened" in row and (type(row["reopened"]) is not int or row["reopened"] < 1):
         raise ValueError(f"{path}.reopened must be a positive integer")
     if row.get("weight", "judgment") not in {"quick", "judgment"}:
@@ -516,13 +518,15 @@ def validate(state):
         fields(row, f"revisits[{row['id']}]", ("title", "tradeoff", "revisit"), ("source",))
     for name, required, optional in (
         ("corrections", ENTRY, ()), ("requirements", ENTRY, ()),
-        ("approvals", (*ENTRY, "id", "covers", "picks"), ()), ("directions", ENTRY, ("until",)),
+        ("approvals", (*ENTRY, "id", "covers", "picks"), ("expires",)), ("directions", ENTRY, ("until",)),
         ("waits", ("date", "on", "event"), ("work",)),
         ("discoveries", ("date", "origin", "text", "route"), ("id", "work", "impact", "evidence", "thread", "reply", "status")),
     ):
         for index, row in enumerate(records(state.get(name, []), name)):
             known_keys(row, f"{name}[{index}]", (*required, *optional))
             fields(row, f"{name}[{index}]", required, optional)
+            if name == "approvals" and "expires" in row:
+                date(row["expires"], f"{name}[{index}].expires")
             if "work" in row:
                 known(row["work"], f"{name}[{index}].work", by_id)
             if name == "discoveries":
@@ -726,12 +730,20 @@ def assess(state, at, threads, stale_hours=STALE_HOURS):
     listed = {entry["id"] for entry in runnable}
     runnable += [item("orphan", identity, f"({current}) {why}", detail=detail)
                  for identity, current, why, detail in orphaned(state, threads) if identity not in listed]
+    open_decision_count = 0
     for decision in state["decisions"]:
         if decision["status"] == "open":
+            open_decision_count += 1
             waiting.append(item("need", decision["id"], decision["question"], decision["date"]))
         elif decision.get("applied") is False:
             affected = ", ".join(entry["id"] for entry in decision.get("blocks", [])) or "the owners it affects"
-            runnable.append(item("apply answer", decision["id"], f"pass {'the user' + chr(39) + 's answer' if decision['status'] == 'answered' else 'your call'} to {affected}, then run applied"))
+            label = {"answered": "the user's answer", "resolved": "your call", "bounced": "your bounce"}[decision["status"]]
+            runnable.append(item("apply answer", decision["id"], f"pass {label} to {affected}, then run applied"))
+    if open_decision_count > MAX_OPEN_DECISIONS:
+        attention.append(item(
+            "inbox cap", "Inbox",
+            f"{open_decision_count} open decisions exceed {MAX_OPEN_DECISIONS}; resolve routine asks, bounce incomplete ones, or batch non-blocking picks",
+        ))
     for discovery in state.get("discoveries", []):
         if discovery.get("status") == "open":
             impact = f"[{discovery['impact']}] " if discovery.get("impact") else ""

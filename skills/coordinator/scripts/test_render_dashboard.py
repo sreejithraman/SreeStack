@@ -975,6 +975,32 @@ class CommandTests(unittest.TestCase):
         self.assertEqual(self.program.run("--revision", "W6-D1").stdout.strip(), committed)
         self.assertIn("no decision", self.program.run("--revision", "W9-D1").stderr)
 
+    def test_bounced_decision_and_inbox_cap_attention(self):
+        from render_dashboard import MAX_OPEN_DECISIONS, assess
+        bounced = decision(self.state, "W6-D1")
+        bounced.update(status="bounced", rationale="2026-11-02T17:05:00Z: bounced: missing renders")
+        html = render(self.state)
+        self.assertNotIn("decision-W6-D1", html)
+        self.assertNotIn("W6-D1", [entry["id"] for entry in assess(self.state, "2026-11-02T17:10:00Z", {})["waiting"]])
+
+        # Exceeding MAX_OPEN_DECISIONS raises an inbox cap attention item.
+        self.state["decisions"] = [
+            {
+                "id": f"W1-D{i}", "question": f"Open question {i}?", "date": "2026-11-02T17:00:00Z",
+                "source": "reports/W1.md", "status": "open", "blocks": [{"id": "W1", "phase": "acceptance"}],
+            }
+            for i in range(1, MAX_OPEN_DECISIONS + 1)
+        ]
+        at_cap = assess(self.state, "2026-11-02T17:10:00Z", {})
+        self.assertNotIn("inbox cap", [entry["kind"] for entry in at_cap["attention"]])
+
+        self.state["decisions"].append({
+            "id": f"W1-D{MAX_OPEN_DECISIONS + 1}", "question": "One too many?", "date": "2026-11-02T17:00:00Z",
+            "source": "reports/W1.md", "status": "open", "blocks": [{"id": "W1", "phase": "acceptance"}],
+        })
+        over_cap = assess(self.state, "2026-11-02T17:10:00Z", {})
+        self.assertIn("inbox cap", [entry["kind"] for entry in over_cap["attention"]])
+
 
 if __name__ == "__main__":
     unittest.main()

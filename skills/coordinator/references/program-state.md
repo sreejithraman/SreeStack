@@ -25,9 +25,11 @@ to update `next` in the same commit; run `<command> --help` for full flags):
 | Add, update, scrap, or rebase a work row | `work --id W1 [--add --title "<t>" --repo "<r>" --finish-line land] [--blocked-by W0] [--provisional-basis "..." --provisional-clears "..." --provisional-on W0] [--scrap \| --rebase-onto main [--stack-on L1]] [--decision D1 --option 1 --answer-source "<msg>"]` |
 | Owner started or adopted | `start --work W1 --owner "Retry owner" --session <thread link> [--mode top-level\|delegated\|adopted] [--replace]` |
 | Owner report arrived | `report --work W1` |
-| User answered a decision | `answer --decision W6-D1 --option 1 --source "<msg>"` (or `--text`, `--pasted` on stdin) |
+| User answered a decision | `answer --decision W6-D1 --option 1 --source "<msg>" [--remember "<rule>" --covers "<class>" --picks "<pick>" [--expires YYYY-MM-DD]]` (or `--text`, `--pasted` on stdin) |
+| Manage standing approvals | `approval --list` or `approval --add --source "<msg>" --text "<rule>" --covers "<class>" --picks "<pick>" [--expires YYYY-MM-DD]` or `approval --revoke <ID>` |
 | Attach pictures to an open decision | `picture --decision W6-D1 --shape before-after --image /abs/a.png --image /abs/b.png --caption "After"` (or `--option 2 --image /abs/shot.png`) |
-| Coordinator settled a decision under triage | `resolve --decision W6-D2 --option 1 --basis "<source; why reversible>"` |
+| Coordinator settled a decision under triage | `resolve --decision W6-D2 --option 1 --basis "<why reversible; approval ID or source>"` |
+| Bounce an incomplete or self-serviceable ask | `bounce --decision W6-D2 --missing "<what the owner must check, fix, or do itself>"` |
 | Reopen a settled decision | `reopen --decision W6-D2 --why "<reason>" [--block W1:landing]` |
 | Withdraw a decision | `withdraw --decision W6-D2 --why "<reason>"` |
 | Passed answer to affected owners | `applied --decision W6-D1` |
@@ -66,7 +68,7 @@ compaction scratchpad:
 
 ## Rare hand edits
 
-For fields with no CLI flag yet (`corrections`, `requirements`, `approvals`, `directions`,
+For fields with no CLI flag yet (`corrections`, `requirements`, `directions`,
 `revisits`, `tickets`, `owner.resources`/`handled`/`tasks`), edit `program.json` in
 place — never regenerate the whole file — using `date -u +%Y-%m-%dT%H:%M:%SZ` for timestamps:
 
@@ -95,6 +97,7 @@ type ReportBlock = {
   proof?: { assertion: string; verdict: "pass"|"fail"|"blocked"|"untested"; url?: string }[];
   shown?: { label: string; url: string; access?: string; image?: string }[]; // image: abs path
   asks?: { id: string; question: string; phase?: "start"|"access"|"proof"|"acceptance"|"landing";
+    supersedes?: string; // prior open decision ID to withdraw atomically
     context?: string[]; pictures?: { shape?: "side-by-side"|"before-after"|"sequence";
       images: { image: string; caption?: string }[] };
     meanwhile?: string; recommendation?: string;

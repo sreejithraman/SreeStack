@@ -44,9 +44,9 @@ pick in your first message so they can override it in one word:
 
 | Finish line | Pick when | Ends at |
 | --- | --- | --- |
-| **Land** | Settled (user knows what they want, or checks can judge it) and reversible | Merged via [Merge](../merge/SKILL.md) and shown |
-| **Try** | Idea is taking shape, complicated, hard to undo, or uncertain | Built, proved, and shown — stopped before review and PR |
-| **PR** | User or caller asks for a PR state (review-ready or draft) | That state via [PR](../pr/SKILL.md) |
+| **Land** | Settled (user knows what they want, or checks and review can judge it) and reversible (including normal revertible bug, sync, and chore PRs) | Merged via [Merge](../merge/SKILL.md) and shown |
+| **Try** | Idea is taking shape, user-visible taste is unsettled, hard to undo, or uncertain | Built, proved, and shown — stopped before review and PR |
+| **PR** | User or caller explicitly asks for a PR state (review-ready or draft) or places a merge hold | That state via [PR](../pr/SKILL.md) |
 
 Land picked under this policy is the merge request Merge needs; approving an outline or plan grants
 no landing. Destructive, outward-facing, or hard-to-reverse actions stop for the user regardless of
