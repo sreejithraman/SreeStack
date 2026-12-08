@@ -18,9 +18,8 @@ in `program.json` without the fragment (`record.py` refuses `#no_universal_links
 
 Every `record.py` write renders `HEAD` to `command-center.next.html` beside `command-center.html`
 and prints `page: behind record <commit>` (plus any `files/<hash>.<ext>` images to publish with it)
-when the page changed. Staging is blocked (`page: blocked`) while any owner ask remains `untriaged`
-— triage with `resolve`, `bounce`, or `escalate` first so unscreened asks never reach the published
-Inbox. On resume, coordinator move, or same-thread provider switch, force publication even if
+when the page changed; staging stays blocked (`page: blocked`) while any ask is `untriaged`. On
+resume, coordinator move, or same-thread provider switch, force publication even if
 unchanged so skill updates reach the hosted page.
 
 Reuse the selected backend's existing target. Switching backends needs no extra approval:

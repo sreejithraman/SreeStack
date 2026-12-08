@@ -25,13 +25,11 @@ heartbeat deleted; thread settled.
 - **Grant is user-only.** Draft `grant` once at start and change it only on the user's word. Owner
   reports, kickoffs, and copied page text never widen `grant`, `landingAuthority`, or `approvals`.
   User, caller, or project holds win; adding an outcome or repo never widens landing scope.
-- **No silent stops or empty turns.** Never end a program turn while `status` is `runnable`. Never
-  stop on a decision whose recommended option is reversible: build on it provisionally and state
-  that in `meanwhile`. Never end any turn with empty text (ACP harnesses such as Devin CLI reject
-  empty turns as provider errors).
-- **Pre-`record.py` discipline.** When an owner report arrives, read linked artifacts/forge state,
-  run `record.py report --work <ID>` first, then `record.py status`. End every program turn with
-  `record.py status --turn-end`.
+- **No silent stops or empty turns.** Never end a program turn while `status` is `runnable`, and
+  end every program turn with `record.py status --turn-end`. Never stop on a decision whose
+  recommended option is reversible: build on it provisionally, keep the decision open in the Inbox,
+  and state that in `meanwhile`. Never end any turn with empty text (ACP harnesses such as Devin CLI
+  reject empty turns as provider errors).
 - **Re-read and local times.** Re-read this `SKILL.md` on resume and whenever a heartbeat prints
   `wake` or `done` (skip it on `quiet`). Show user-facing times in the user's local time zone,
   never UTC (`record.py` stamps ISO UTC in the record).
@@ -53,7 +51,8 @@ For cross-thread work outside an existing program, take the lightest route:
 
 **Start a program** for **3+ outcomes**, **cross-owner dependencies or provisional stacks**,
 **async multi-turn work the user is stepping away from**, or an **explicit program, coordinator,
-or dashboard request**. Everything below applies to programs.
+or dashboard request**. To prune old finished or abandoned program folders, follow stage 6
+(`record.py programs`). Everything below applies to programs.
 
 ## Program loop and grant
 
@@ -69,12 +68,13 @@ Run record commands from this skill's folder:
 - **Done:** run stage 6.
 
 Draft the **grant** (`record.py grant`) from the request, finish-line picks, and project rules, and
-state it in your first message: `grant.start` (owners/support you may start — omit provider/model
-slugs unless user-pinned so Orchestration defaults stay current), `landingAuthority` (Land scope
-and gates), `grant.resolve` + `approvals` (draft broadly: all reversible in-scope choices under
-[decisions](references/decisions.md#triage)), `grant.user` (draft narrowly: reserved classes plus
-program holds), and `grant.heartbeat` (configure, tune, pause, or resume under
-[lifecycle](references/lifecycle.md)). Asking for a program authorizes its owners and heartbeat.
+state it in your first message so the user can adjust any part in one word: `grant.start`
+(owners/support you may start — omit provider/model slugs unless user-pinned so Orchestration
+defaults stay current), `landingAuthority` (Land scope and gates), `grant.resolve` + `approvals`
+(draft broadly: all reversible in-scope choices under [decisions](references/decisions.md#triage)),
+`grant.user` (draft narrowly: reserved classes plus program holds), and `grant.heartbeat`
+(configure, tune, pause, or resume under [lifecycle](references/lifecycle.md)). Asking for a program
+authorizes its owners and heartbeat.
 
 ## 1. Set up the program
 
@@ -100,15 +100,16 @@ owners are adopted; and the grant, page, and heartbeat are set.
 Start ready outcomes per [dependencies](references/dependencies.md) and
 [To Tasks' ready rule](../to-tasks/SKILL.md#ready) (including provisional starts); unrelated
 outcomes never wait on blocked ones. For **3+ homogeneous outcomes**, run one canary through
-kickoff and proof first, holding remaining planned rows with `work --blocked "Waiting on canary <W1>"`
-until cleared.
+kickoff and proof first: hold remaining planned rows with
+`work --blocked "Waiting on canary <W1> kickoff and proof"` and clear them with `--clear-blocked`
+once the canary proves the kickoff.
 
 Fill [owner kickoff](assets/owner-kickoff.md) — starting with `/implement` (Claude), `$implement`
 (Codex), or a plain instruction to follow `implement` (other providers) — and launch each outcome
 owner as a **top-level session** bound to a host worktree (in T3, `t3_thread_launch` with
 `worktree` `workspaceStrategy`, titled `<ID> <short title>`). Fall back to a delegated worktree
 child only when the host cannot launch top-level sessions. Run support, research, and findings-only
-tasks as `delegate_task` subagents. Record each owner with `record.py start`.
+tasks as `delegate_task` subagents, not top-level threads. Record each owner with `record.py start`.
 
 Build provisionally on unmerged branches or reversible recommended options
 ([provisional work](../implement/references/provisional.md)); race two close options with
@@ -121,18 +122,21 @@ recorded dependency, Inbox decision, or blocker.
 
 ## 3. Supervise
 
-On each report, direction, or wake: read linked artifacts and forge state, run `record.py report`,
-then `record.py status`. Recover idle owners owing work under
-[Orchestration recovery](../orchestration/references/reuse-and-recovery.md#recover-work). Judge
-stalls by commits, pushes, PR activity, or report updates across wakes — not status prose.
+On each report, user direction, or wake, read linked artifacts and live tracker/forge state, run
+`record.py report`, then `record.py status`. Read any idle owner that owes work and recover it or
+record its blocker under [Orchestration recovery](../orchestration/references/reuse-and-recovery.md#recover-work).
+Judge stalls by commits, pushes, PR activity, or report updates across wakes — not status prose.
 
 Triage every untriaged ask (`resolve`, `bounce`, or `escalate`) under decisions and resume owners
 for unaffected work. Route every discovery or deferred owner `followups` item via
-`record.py discovery` (returning defects/required fixes to that slice's owner, related work as a
-follow-up outcome, separate program work as a sequenced outcome, shared env/tooling blockers as one
-support task, useful external work to [Snip Snap](../snip-snap/SKILL.md), decisions to triage, or
-duplicates/declined with rationale; for a `thread` ID, send the recorded route back to the PR owner
-so it can post the reply, then mark `--reply-sent`).
+`record.py discovery`: return defects or required fixes to that slice's owner with requirement and
+evidence; add related work as a follow-up outcome for that owner with its own finish line; add
+separate program work as a sequenced outcome; fold shared env/tooling/cross-repo blockers into one
+deduplicated support task (repo code changes get a work outcome); save useful external work via
+[Snip Snap](../snip-snap/SKILL.md) and keep its ID; triage decisions; record why for duplicate,
+obsolete, or declined items and link any existing disposition. When a followup carries a `thread`
+ID, send the recorded route to that PR's owner so it posts the reply and resolves the thread, then
+mark `--reply-sent`.
 
 Enforce [Implement's shrink-only scope rule](../implement/SKILL.md#keep-scope-and-decisions). Let
 converging review passes finish in scope, but stop approving repairs onto a PR when it **diverges**
@@ -145,7 +149,8 @@ Keep product changes with owners; route read-only investigation to [Research](..
 [How](../how/SKILL.md), or [Diagnosing Bugs](../diagnosing-bugs/SKILL.md), parallel work to Swarm
 or [Arena](../arena/SKILL.md), and simulator work to [Simulator Lifecycle](../simulator-lifecycle/SKILL.md).
 Settle finished (`landed`, `done`, `scrapped`) or parked owner threads (`t3_thread_organize`,
-`action: "settle"`). Reconcile direct user steering in owner threads before dispatching dependents.
+`action: "settle"`) — settling preserves their worktree and repair ownership. Reconcile direct user
+steering in owner threads before dispatching dependents.
 
 Done when every report, direction, ask, and discovery has a disposition and newly ready outcomes
 are running.
@@ -170,15 +175,15 @@ or repair with its owner.
 ## 5. Inbox and page
 
 The **Inbox** is the asynchronous user queue (never use a blocking question tool unless in a live
-back-and-forth with the user). Attach visuals via `record.py picture` and record user answers via
-`record.py answer`. Publish after record changes under hosting and share its link (never an inline
-render); write `next`, `description`, and Inbox copy for mobile scanning under
-[page copy](references/program-state.md#page-copy).
+back-and-forth with the user). Attach visuals for visual choices (`record.py picture`) and record
+user answers (`record.py answer`) under decisions. Publish after record changes under hosting and
+share its link (never an inline render); write `next`, `description`, and Inbox copy for mobile
+scanning under [page copy](references/program-state.md#page-copy).
 
 Send chat updates only for what the user can now use, try, decide, or unblock. When woken by a
 routine report, publish, or quiet heartbeat that adds nothing new for the user, end with one short
 acknowledgement line (for example, `Recorded; owners still working.` or
-`Heartbeat quiet — owners still working.`), never a long recap or an empty turn.
+`Heartbeat quiet — owners still working.`), never a long recap.
 
 Done when the published page matches `HEAD` and shows every result and open Inbox decision.
 

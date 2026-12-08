@@ -47,7 +47,7 @@ Triage every incoming owner ask (`record.py report` ingests asks as `untriaged`,
    (private input or human-only steps like 2FA or physical-device checks), or `grant-user`
    (a program-specific hold recorded in `grant.user`). Escalated Inbox cards are validated for 2+
    options, 1 recommended option with `recommendation`, explicit `reversible` booleans on every
-   option, and `meanwhile` (fill missing fields with `escalate` flags or bounce first).
+   option, and `meanwhile` (fill missing options/fields with `escalate` flags or bounce first).
 
 Never use a blocking question tool for a program decision unless the user is in a live back-and-forth
 with you.
@@ -56,7 +56,7 @@ with you.
 
 Keep open Inbox items at or below **5** (`status` flags an `inbox cap` attention item above 5;
 resolve routine asks, bounce incomplete ones, and batch non-blocking picks rather than trickling
-cards). When revising an open or bounced single-outcome ask from its own report, have the owner
+cards). When revising an untriaged, open, or bounced single-outcome ask from its own report, have the owner
 submit a new ID with `supersedes: "<prior ID>"` so the old card withdraws atomically (clearing any
 bounce `hold` and preserving its phase if omitted) instead of reusing a bounced ID or churning
 duplicate cards; shared, coordinator-authored, or user-reopened gates stay with the coordinator. Each open decision asks **one** question

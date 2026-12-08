@@ -8,7 +8,9 @@ program's single coordination record, kept in its own git repo at
 git log is its history.
 
 **One writer:** owners write only `reports/<ID>.md`. Only the current coordinator writes
-`program.json`; `record.py` enforces `chief` on writes using `T3CODE_THREAD_ID` (or `--chief-id`).
+`program.json`; `record.py` enforces `chief` on writes, `status`, `--turn-end`, and `--heartbeat`
+using `T3CODE_THREAD_ID` (ambient env wins and refuses a conflicting `--chief-id`; outside T3 with
+no env, `--chief-id` enforces ownership, else unchecked).
 
 ## Record commands
 
@@ -27,9 +29,9 @@ to update `next` in the same commit; run `<command> --help` for full flags):
 | Owner report arrived | `report --work W1` |
 | User answered a decision | `answer --decision W6-D1 --option 1 --source "<msg>" [--remember "<rule>" --covers "<class>" --picks "<pick>" [--expires YYYY-MM-DD]]` (or `--text`, `--pasted` on stdin) |
 | Manage standing approvals | `approval --list` or `approval --add --source "<msg>" --text "<rule>" --covers "<class>" --picks "<pick>" [--expires YYYY-MM-DD]` or `approval --revoke <ID>` |
-| Attach pictures to an open decision | `picture --decision W6-D1 --shape before-after --image /abs/a.png --image /abs/b.png --caption "After"` (or `--option 2 --image /abs/shot.png`) |
+| Attach pictures to an untriaged or open decision | `picture --decision W6-D1 --shape before-after --image /abs/a.png --image /abs/b.png --caption "After"` (or `--option 2 --image /abs/shot.png`) |
 | Coordinator settled a decision under triage | `resolve --decision W6-D2 --option 1 --basis "<why reversible; approval ID or source>"` |
-| Escalate a reserved-class ask to the Inbox | `escalate --decision W6-D2 --class <destructive\|spend\|access\|outward\|product\|grant\|human-only\|grant-user> --why "<reason>" [--meanwhile "..."] [--recommendation "..."]` |
+| Escalate a reserved-class ask to the Inbox | `escalate --decision W6-D2 --class <destructive\|spend\|access\|outward\|product\|grant\|human-only\|grant-user> --why "<reason>" [--option "<label>" --effect "<text>" ...] [--meanwhile "..."] [--recommendation "..."]` |
 | Bounce an incomplete or self-serviceable ask | `bounce --decision W6-D2 --missing "<what the owner must check, fix, or do itself>" [--hold \| --unblock]` |
 | Reopen a settled decision | `reopen --decision W6-D2 --why "<reason>" [--block W1:landing]` |
 | Withdraw a decision | `withdraw --decision W6-D2 --why "<reason>"` |
@@ -98,7 +100,7 @@ type ReportBlock = {
   proof?: { assertion: string; verdict: "pass"|"fail"|"blocked"|"untested"; url?: string }[];
   shown?: { label: string; url: string; access?: string; image?: string }[]; // image: abs path
   asks?: { id: string; question: string; phase?: "start"|"access"|"proof"|"acceptance"|"landing";
-    supersedes?: string; // prior open or bounced single-outcome ask ID from this report to withdraw atomically
+    supersedes?: string; // prior untriaged, open, or bounced single-outcome ask ID from this report to withdraw atomically
     context?: string[]; pictures?: { shape?: "side-by-side"|"before-after"|"sequence";
       images: { image: string; caption?: string }[] };
     meanwhile?: string; recommendation?: string;
@@ -136,7 +138,8 @@ enforced by `record.py` and `render_dashboard.py`:
   no wait/blocker/halting decision, unapplied answers or bounces, unrouted open discoveries
   (`followups`), routed discoveries with a pending held deferred PR reply (`reply: "pending"`), or a
   reversible recommended decision halting startable work (provisional start). `status` also flags
-  `buried blocker` in `attention` whenever `work.blocked` is set without an open Inbox decision.
+  `buried blocker` in `attention` whenever non-planned `work.blocked` is set without an open or
+  untriaged decision covering it.
 - **Dead base:** an outcome that was `scrapped` or whose layers are all `closed` without landing.
   Active dependents resting on it require a halting scrap-or-rebase decision, resolved atomically
   with `record.py work --scrap` or `--rebase-onto` plus `--decision`.
