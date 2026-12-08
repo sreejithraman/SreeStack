@@ -1039,6 +1039,86 @@ class CommandTests(unittest.TestCase):
         work(held_ready, "W1")["owner"].pop("seen", None)
         self.assertIn("Held pending owner re-ask for W1-HOLD.", render(held_ready))
 
+        # Held bounce on ready non-land (pr-review) work never reports verdict="done" (idle -> runnable, unobserved -> waiting).
+        from render_dashboard import UNOBSERVED
+        pr_only = {
+            "title": "PR Only", "goal": "Goal", "chief": "c", "next": "n", "request": {"text": "r"},
+            "decisions": [{
+                "id": "P1-HOLD", "question": "Approve PR wording?", "date": "2026-11-02T17:00:00Z",
+                "source": "reports/P1.md", "status": "bounced", "hold": True,
+                "rationale": "2026-11-02T17:05:00Z: bounced: missing renders",
+                "blocks": [{"id": "P1", "phase": "acceptance"}],
+            }],
+            "work": [{
+                "id": "P1", "title": "PR outcome", "repo": "example/app", "kind": "outcome",
+                "finishLine": "pr-review", "state": "ready", "checkedAt": "2026-11-02T17:00:00Z",
+                "owner": {"name": "Owner P1", "session": "https://example.com/threads/p1", "start": "top-level", "route": "r"},
+                "layers": [{"id": "P1-L1", "branch": "p1", "status": "ready",
+                            "url": "https://example.com/app/pull/1", "head": "aaaaaaa", "base": "main"}],
+            }],
+        }
+        pr_idle = assess(pr_only, "2026-11-02T17:10:00Z", {"P1": {"status": "idle"}})
+        self.assertEqual(pr_idle["verdict"], "runnable")
+        self.assertIn("orphan", [e["kind"] for e in pr_idle["runnable"] if e["id"] == "P1"])
+        pr_unobs = assess(pr_only, "2026-11-02T17:10:00Z", {"P1": UNOBSERVED})
+        self.assertEqual(pr_unobs["verdict"], "waiting")
+
+        # Halting held bounce suppresses provisional start and shows in board blockers + Blocked base propagation.
+        halted_prog = {
+            "title": "Halted", "goal": "Goal", "chief": "c", "next": "n", "request": {"text": "r"},
+            "decisions": [
+                {
+                    "id": "H1-REV", "question": "Reversible choice?", "date": "2026-11-02T17:00:00Z",
+                    "source": "reports/H1.md", "status": "open", "weight": "quick",
+                    "options": [{"label": "A", "effect": "A", "recommended": True, "reversible": True},
+                                {"label": "B", "effect": "B"}],
+                    "blocks": [{"id": "H1", "phase": "start"}],
+                },
+                {
+                    "id": "H1-HOLD", "question": "Need creds?", "date": "2026-11-02T17:00:00Z",
+                    "source": "reports/H1.md", "status": "bounced", "hold": True,
+                    "rationale": "2026-11-02T17:05:00Z: bounced: include exact command",
+                    "blocks": [{"id": "H1", "phase": "access"}],
+                },
+            ],
+            "work": [
+                {
+                    "id": "H1", "title": "Base outcome", "repo": "example/app", "kind": "outcome",
+                    "finishLine": "land", "state": "planned", "checkedAt": "2026-11-02T17:00:00Z",
+                },
+            ],
+        }
+        halted_verdict = assess(halted_prog, "2026-11-02T17:10:00Z", {})
+        self.assertNotIn("provisional start", [e["kind"] for e in halted_verdict["runnable"]])
+
+        stacked_prog = {
+            "title": "Stacked", "goal": "Goal", "chief": "c", "next": "n", "request": {"text": "r"},
+            "decisions": [{
+                "id": "S1-HOLD", "question": "Need creds?", "date": "2026-11-02T17:00:00Z",
+                "source": "reports/S1.md", "status": "bounced", "hold": True,
+                "rationale": "2026-11-02T17:05:00Z: bounced: include exact command",
+                "blocks": [{"id": "S1", "phase": "access"}],
+            }],
+            "work": [
+                {
+                    "id": "S1", "title": "Base outcome", "repo": "example/app", "kind": "outcome",
+                    "finishLine": "land", "state": "building", "checkedAt": "2026-11-02T17:00:00Z",
+                    "owner": {"name": "Owner S1", "start": "top-level", "route": "r"},
+                    "layers": [{"id": "S1-L1", "branch": "s1", "status": "local"}],
+                },
+                {
+                    "id": "S2", "title": "Stacked outcome", "repo": "example/app", "kind": "outcome",
+                    "finishLine": "land", "state": "building", "checkedAt": "2026-11-02T17:00:00Z",
+                    "owner": {"name": "Owner S2", "start": "top-level", "route": "r"},
+                    "provisional": {"basis": "S1", "clears": "S1 lands", "on": ["S1"]},
+                    "layers": [{"id": "S2-L1", "branch": "s2", "status": "local", "base": "s1", "stackedOn": "S1-L1"}],
+                },
+            ],
+        }
+        stacked_html = render(stacked_prog)
+        self.assertIn("Held bounce · blocks access", stacked_html)
+        self.assertIn("Blocked base", stacked_html)
+
         # Validation enforces calendar-day YYYY-MM-DD on approvals[].expires and ISO timestamp on approvals[].revoked.
         base_approval = {
             "id": "A1", "date": "2026-11-02T17:00:00Z", "source": "User msg",

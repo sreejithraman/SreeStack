@@ -289,10 +289,17 @@ def validate_work(row, layers):
         raise ValueError(f"{path}: landed needs a Land finish line and every layer merged")
 
 
+def is_held_bounce(decision):
+    return decision["status"] == "bounced" and decision.get("hold") is True
+
+
+def is_blocking_decision(decision):
+    return decision["status"] == "open" or is_held_bounce(decision)
+
+
 def held(decisions):
     """IDs of work an open decision or held bounce holds at a phase that stops its work."""
-    return {entry["id"] for decision in decisions
-            if decision["status"] == "open" or (decision["status"] == "bounced" and decision.get("hold") is True)
+    return {entry["id"] for decision in decisions if is_blocking_decision(decision)
             for entry in decision.get("blocks", []) if entry["phase"] in HALTING}
 
 
@@ -430,7 +437,7 @@ def validate_decision(row, by_id):
         raise ValueError(f"{path}.weight must be quick or judgment")
     strings(row.get("context", []), f"{path}.context")
     blocked = set()
-    is_blocking = status == "open" or (status == "bounced" and row.get("hold") is True)
+    is_blocking = is_blocking_decision(row)
     for index, entry in enumerate(records(row.get("blocks", []), f"{path}.blocks")):
         known_keys(entry, f"{path}.blocks[{index}]", ("id", "phase"))
         identity = text(entry.get("id"), f"{path}.blocks[{index}].id")
@@ -592,8 +599,7 @@ def open_blocks(state, identity, phases=None):
 
 def held_bounces(state, identity, phases=None):
     """Bounced decisions that still hold this work until superseded by a new ask or withdrawn."""
-    return [decision["id"] for decision in state["decisions"]
-            if decision["status"] == "bounced" and decision.get("hold") is True
+    return [decision["id"] for decision in state["decisions"] if is_held_bounce(decision)
             for entry in decision.get("blocks", []) if entry["id"] == identity and (phases is None or entry["phase"] in phases)]
 
 
@@ -654,7 +660,8 @@ def orphaned(state, threads):
     found = []
     for row in state["work"]:
         proposed = row["state"] == "planned" and row.get("required") is False
-        at_pr_state = row["state"] == "ready" and effective_finish(row) != "land"  # stopped for the user
+        bounced = held_bounces(state, row["id"], None if row["state"] in {"shown", "ready"} else HALTING)
+        at_pr_state = row["state"] == "ready" and effective_finish(row) != "land" and not bounced  # stopped for the user
         if row["state"] in TERMINAL or proposed or at_pr_state:
             continue
         if (live(threads.get(row["id"])) or threads.get(row["id"]) is UNOBSERVED or row["id"] in waits or waits_on_need(state, row)
@@ -662,7 +669,6 @@ def orphaned(state, threads):
             continue
         thread = threads.get(row["id"])
         landing = pending_landing(state, row["id"])
-        bounced = held_bounces(state, row["id"], None if row["state"] in {"shown", "ready"} else HALTING)
         if bounced and row["state"] in {"planned", "shown", "ready"} and not landing:
             suffix = f" (owner {thread['status']})" if isinstance(thread, dict) else ""
             why = f"{row['state']}, held by bounced {', '.join(bounced)}{suffix}"
@@ -711,6 +717,7 @@ def reversible_halts(state):
             provisional = row.get("provisional", {})
             on_it = names(f"{provisional.get('basis', '')} {provisional.get('clears', '')}", decision["id"])
             startable = (row.get("required") is not False and not unsatisfied(state, row) and not row.get("blocked")
+                         and not held_bounces(state, row["id"], HALTING)
                          and all(reversible(other) for other in halts.get(row["id"], [])))
             if entry["phase"] in HALTING and row["state"] not in TERMINAL and startable and not on_it:
                 found.append(item("provisional start", row["id"],
@@ -793,7 +800,8 @@ def assess(state, at, threads, stale_hours=STALE_HOURS):
     for wait in state.get("waits", []):
         if wait.get("work", "program") in open_rows | {"program"}:
             waiting.append(item("wait", wait.get("work", "program"), f"{wait['on']} until {wait['event']}", wait["date"]))
-    done = all(at_stop(row) for row in state["work"]) and not waiting
+    has_held_bounce = any(is_held_bounce(decision) for decision in state["decisions"])
+    done = all(at_stop(row) for row in state["work"]) and not waiting and not has_held_bounce
     verdict = "runnable" if runnable else "working" if working else "done" if done else "waiting"
     rows = [[row["id"], row["state"], [[layer["id"], layer["status"], layer.get("head"), layer.get("base")]
                                        for layer in row.get("layers", [])]]
@@ -1140,6 +1148,8 @@ class Program:
             entry = next((entry for entry in decision.get("blocks", []) if entry["id"] == row["id"]), None)
             if decision["status"] == "open" and entry:
                 items.append((entry["phase"] in HALTING, f'Decision · blocks {entry["phase"]}', decision["id"], decision["question"]))
+            elif is_held_bounce(decision) and entry:
+                items.append((entry["phase"] in HALTING, f'Held bounce · blocks {entry["phase"]}', decision["id"], decision["question"]))
         items += [(True, STATES[self.by_id[identity]["state"]], identity, self.by_id[identity]["title"]) for identity in row.get("blockedBy", [])]
         if row.get("blocked"):
             items.append((True, "Other", "", row["blocked"]))
