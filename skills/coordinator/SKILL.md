@@ -113,7 +113,8 @@ tasks as `delegate_task` subagents. Record each owner with `record.py start`.
 Build provisionally on unmerged branches or reversible recommended options
 ([provisional work](../implement/references/provisional.md)); race two close options with
 [Swarm](../swarm/SKILL.md) when cheaper than waiting; deduplicate shared environment/tooling fixes
-into one support task.
+into one support task; put missing logins or secrets in the Inbox. After a recurring or costly
+failure, fix later kickoffs or the environment.
 
 Done when every ready outcome is running (or canary-gated) and every other outcome waits on a
 recorded dependency, Inbox decision, or blocker.
@@ -188,7 +189,7 @@ record `record.py grant --heartbeat "None (program done)"`. Keep acceptance evid
 resolved decisions, follow-ups, and remaining gaps (in
 [finding schema](../review-sweep/references/finding-schema.md)) in the record, set each retained
 owner's successor route and final one-line `next`, and verify the published page matches `HEAD`.
-Delete only transient staging files (`command-center.next.html` and temporary Sites archives in
+Only after the final record writes and publication, delete transient staging files (`command-center.next.html` and temporary Sites archives in
 `$TMPDIR`), keeping the program container intact until the user asks to prune. Lead the final
 handoff with open Inbox items if any, otherwise usable outcomes/links and coordinator-resolved
 decisions so the user can reopen them. Clean up owner worktrees, branches, processes, and

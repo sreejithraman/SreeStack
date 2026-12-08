@@ -1614,7 +1614,7 @@ def heartbeat_resume_cue(state, prev_running, cur_running):
     hb = (state.get("grant", {}).get("heartbeat") or "").strip()
     if not hb or automation_cleared(hb) or cur_running <= 0:
         return None
-    if prev_running == 0 or "pause" in hb.lower():
+    if prev_running == 0:
         return (
             f"heartbeat: running owners resumed ({cur_running}); if the heartbeat ({hb}) is paused, "
             f"re-enable it (enabled: true) and verify nextRunAt (see {ref('lifecycle.md', 'heartbeat')})"
