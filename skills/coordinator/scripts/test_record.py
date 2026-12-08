@@ -7,6 +7,7 @@ import io
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -1970,6 +1971,175 @@ class LifecycleMutationTests(RecordCase):
         # Coordinator resolves or escalates it instead.
         self.event("escalate", "--decision", "W6-B3", "--class", "product", "--why", "Needs user call after 2 bounces")
         self.assertEqual(decision(self.head(), "W6-B3")["status"], "open")
+
+    def test_write_ownership_enforcement_and_takeover(self):
+        chief_link = "[Prog](https://app.t3.codes/threads/env/thread%3Achief-1)"
+        self.commit(lambda s: s.update(chief=chief_link))
+
+        # Matching T3CODE_THREAD_ID allows writes; mismatched T3CODE_THREAD_ID refuses writes without modifying state.
+        ok_env = {**GIT_ENV, "T3CODE_THREAD_ID": "thread:chief-1"}
+        bad_env = {**GIT_ENV, "T3CODE_THREAD_ID": "thread:other-worker"}
+
+        ok_res = subprocess.run(
+            [sys.executable, str(SCRIPT), "wait", "--state", str(self.program.source),
+             "--on", "Owner", "--event", "Report", "--work", "W1"],
+            capture_output=True, text=True, env=ok_env,
+        )
+        self.assertEqual(ok_res.returncode, 0, ok_res.stderr)
+
+        before_commits = self.commits()
+        refused_res = subprocess.run(
+            [sys.executable, str(SCRIPT), "wait", "--state", str(self.program.source),
+             "--on", "Hijack", "--event", "Never", "--work", "W1"],
+            capture_output=True, text=True, env=bad_env,
+        )
+        self.assertEqual(refused_res.returncode, 1)
+        self.assertIn("not the program's coordinator (chief is thread:chief-1)", refused_res.stderr)
+        self.assertIn("references/coordinator-move.md#check-the-coordinator", refused_res.stderr)
+        self.assertEqual(self.commits(), before_commits)
+
+        # Explicit --chief-id also fences writes even without T3CODE_THREAD_ID.
+        self.refused("wait", "--chief-id", "thread:wrong", "--on", "Hijack", "--event", "Never", "--work", "W1",
+                     message="not the program's coordinator (chief is thread:chief-1)")
+
+        # Raw T3CODE_THREAD_ID with literal %3A matches double-encoded T3 URLs (like delegated task links).
+        raw_id = "thread:delegated-task:command%3Amcp%3Aabc"
+        encoded_link = "https://app.t3.codes/threads/env/thread%3Adelegated-task%3Acommand%253Amcp%253Aabc"
+        self.commit(lambda s: s.update(chief=encoded_link))
+        deleg_ok = subprocess.run(
+            [sys.executable, str(SCRIPT), "wait", "--state", str(self.program.source),
+             "--on", "Deleg", "--event", "Done", "--work", "W1"],
+            capture_output=True, text=True, env={**GIT_ENV, "T3CODE_THREAD_ID": raw_id},
+        )
+        self.assertEqual(deleg_ok.returncode, 0, deleg_ok.stderr)
+
+        # Normal move/land from a non-chief thread is refused; --takeover allows user-approved takeover on move and land --landing.
+        self.commit(lambda s: (
+            s.update(chief=chief_link),
+            s.setdefault("landings", []).append({
+                "id": "L2", "date": "2026-11-02T17:00:00Z", "chief": chief_link,
+                "lander": "Retry owner", "target": "main", "work": ["W1"],
+                "prs": [{"url": "https://example.com/exports/pull/42", "head": "4d1c9e2", "base": "main"}],
+                "state": "released",
+            }),
+        ))
+        land_no_takeover = subprocess.run(
+            [sys.executable, str(SCRIPT), "land", "--state", str(self.program.source),
+             "--landing", "L2", "--to", "cancelling", "--note", "Coordinator takeover"],
+            capture_output=True, text=True, env=bad_env,
+        )
+        self.assertEqual(land_no_takeover.returncode, 1)
+        self.assertIn("not the program's coordinator", land_no_takeover.stderr)
+
+        land_takeover = subprocess.run(
+            [sys.executable, str(SCRIPT), "land", "--state", str(self.program.source),
+             "--landing", "L2", "--to", "cancelling", "--note", "Coordinator takeover", "--takeover"],
+            capture_output=True, text=True, env=bad_env,
+        )
+        self.assertEqual(land_takeover.returncode, 0, land_takeover.stderr)
+        self.assertIn("references/landing.md#withdraw-a-release", land_takeover.stdout)
+
+        # --takeover on land --work is refused.
+        self.refused("land", "--work", "W1", "--takeover", message="--takeover on land applies only")
+
+        # Heartbeat also uses T3CODE_THREAD_ID automatically when --chief-id is omitted.
+        hb_other = subprocess.run(
+            [sys.executable, str(SCRIPT), "status", "--state", str(self.program.source),
+             "--heartbeat", "--stale-hours", "1000000"],
+            capture_output=True, text=True, env=bad_env,
+        )
+        self.assertEqual(hb_other.returncode, 0, hb_other.stderr)
+        self.assertIn("heartbeat: not-chief", hb_other.stdout)
+
+        # Move --takeover transfers ownership from an unavailable chief once landings are cleared.
+        self.commit(lambda s: s["landings"][-1].update(state="withdrawn", note="Confirmed stopped"))
+        move_ok = subprocess.run(
+            [sys.executable, str(SCRIPT), "move", "--state", str(self.program.source),
+             "--chief", "https://app.t3.codes/threads/env/thread%3Aother-worker", "--takeover"],
+            capture_output=True, text=True, env=bad_env,
+        )
+        self.assertEqual(move_ok.returncode, 0, move_ok.stderr)
+        self.assertIn("references/coordinator-move.md#move", move_ok.stdout)
+
+    def test_hosting_fragment_refusal_heartbeat_lifecycle_and_jit_pointers(self):
+        # 1) grant --hosting refuses #no_universal_links and page: behind points to hosting.md + prepare_sites.py.
+        self.refused(
+            "grant", "--hosting", "https://claude.ai/artifact/Demo#no_universal_links",
+            message="must not include #no_universal_links",
+        )
+        _, _, res_grant = self.event("grant", "--hosting", "https://claude.ai/artifact/Demo")
+        self.assertIn("references/hosting.md#render-and-publish", res_grant.stdout)
+        self.assertIn("prepare_sites.py --page", res_grant.stdout)
+        self.assertIn("references/hosting.md#prepare-sites-output", res_grant.stdout)
+
+        # 2) status --turn-end on done fails unless grant.heartbeat is cleared; pass emits reminder.
+        done_prog = program([outcome("A", "landed")])
+        done_prog["grant"] = {
+            "date": "2026-11-15", "source": "User", "start": "All", "resolve": "Reversible",
+            "user": "Merges", "heartbeat": "Every 10m, task T1",
+        }
+        self.program.write(done_prog, "2026-11-15T13:00:00Z")
+        self.serve(prs={"https://example.com/app/pull/A": {"state": "MERGED", "headRefOid": "aaaaaaa", "baseRefName": "main"}})
+        self.run_record("status", "--stale-hours", "1000000")
+        (self.program.folder / "command-center.next.html").replace(self.program.folder / "command-center.html")
+        te_fail = self.run_record("status", "--turn-end", "--stale-hours", "1000000")
+        self.assertEqual(te_fail.returncode, 1)
+        self.assertIn("program is done but grant.heartbeat is not cleared", te_fail.stdout)
+        self.assertIn("references/lifecycle.md#heartbeat", te_fail.stdout)
+
+        self.event("grant", "--heartbeat", "None (program done)")
+        staged = self.program.folder / "command-center.next.html"
+        if staged.exists():
+            staged.replace(self.program.folder / "command-center.html")
+        te_pass = self.run_record("status", "--turn-end", "--stale-hours", "1000000")
+        self.assertEqual(te_pass.returncode, 0, te_pass.stdout + te_pass.stderr)
+        self.assertIn("turn-end: pass. Reminder: show user-facing times in local time", te_pass.stdout)
+        self.assertIn("one-line acknowledgement", te_pass.stdout)
+
+        # 3) Running owners transitioning 0 -> >0 while heartbeat is active/paused prints re-enable cue (in status and start).
+        wait_prog = program([outcome("A", "building", blocked="Waiting on login"), outcome("B", "planned")])
+        wait_prog["grant"] = {
+            "date": "2026-11-15", "source": "User", "start": "All", "resolve": "Reversible",
+            "user": "Access", "heartbeat": "Every 10m, task T1",
+        }
+        self.program.write(wait_prog, "2026-11-15T13:00:00Z")
+        self.serve(threads={"thread:A": {"status": "idle"}})
+        wait_out = self.run_record("status", "--stale-hours", "1000000").stdout
+        self.assertIn("buried blocker: A:", wait_out)
+        self.assertIn("references/decisions.md#inbox-items", wait_out)
+        self.assertNotIn("Re-read", wait_out, "status must not print an unconditional SKILL.md re-read banner")
+
+        # Starting a new owner from 0 running prints the re-enable cue.
+        _, _, start_res = self.event("start", "--work", "B", "--owner", "Owner B", "--session", SESSION.format("B"))
+        self.assertIn("heartbeat: running owners resumed (1)", start_res.stdout)
+        self.assertIn("references/lifecycle.md#heartbeat", start_res.stdout)
+
+        # Owner resumes running (0 -> 1) -> status prints re-enable heartbeat cue once.
+        self.serve(threads={"thread:A": {"status": "running"}, "thread:B": {"status": "idle"}})
+        resumed_out = self.run_record("status", "--stale-hours", "1000000").stdout
+        self.assertIn("heartbeat: running owners resumed (1)", resumed_out)
+        self.assertIn("enabled: true", resumed_out)
+        self.assertIn("references/lifecycle.md#heartbeat", resumed_out)
+        # Subsequent status while still running (>0 -> >0) does not repeat the cue.
+        steady_out = self.run_record("status", "--stale-hours", "1000000").stdout
+        self.assertNotIn("running owners resumed", steady_out)
+
+        # 4) Verify every JIT reference anchor in ITEM_REFS and emitted ref() calls resolves to a real heading.
+        ref_dir = Path(__file__).resolve().parents[1] / "references"
+        for filename, anchor in set(record.ITEM_REFS.values()) | {
+            ("decisions.md", "triage"), ("decisions.md", "reopen"),
+            ("hosting.md", "render-and-publish"), ("hosting.md", "prepare-sites-output"),
+            ("landing.md", "name-one-lander"), ("landing.md", "withdraw-a-release"),
+            ("lifecycle.md", "heartbeat"), ("coordinator-move.md", "check-the-coordinator"),
+            ("coordinator-move.md", "move"), ("program-state.md", "owner-reports"),
+        }:
+            target = ref_dir / filename
+            self.assertTrue(target.is_file(), f"missing reference {target}")
+            headings = {
+                re.sub(r"[^a-z0-9 _-]", "", line.lstrip("#").strip().lower()).replace(" ", "-")
+                for line in target.read_text().splitlines() if line.startswith("#")
+            }
+            self.assertIn(anchor, headings, f"{filename} missing heading anchor #{anchor}")
 
     def test_standing_approvals_remember_list_and_revoke(self):
         # --remember requires --covers and --picks; companion flags without --remember (even empty) are refused.

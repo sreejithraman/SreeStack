@@ -20,7 +20,8 @@ from render_dashboard import ISO_TIME, content_name, need_card, needs_view, plac
 
 SCRIPT = Path(__file__).with_name("render_dashboard.py")
 EXAMPLE = SCRIPT.parents[1] / "assets" / "example-state.json"
-GIT_ENV = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1", "GIT_AUTHOR_NAME": "Test",
+GIT_ENV = {**{k: v for k, v in os.environ.items() if k != "T3CODE_THREAD_ID"},
+           "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1", "GIT_AUTHOR_NAME": "Test",
            "GIT_AUTHOR_EMAIL": "test@example.com", "GIT_COMMITTER_NAME": "Test", "GIT_COMMITTER_EMAIL": "test@example.com"}
 
 
@@ -1240,6 +1241,12 @@ class CommandTests(unittest.TestCase):
         })
         verdict_covered = assess(buried, "2026-11-02T17:10:00Z", {})
         self.assertNotIn(("buried blocker", "W1"), [(e["kind"], e["id"]) for e in verdict_covered["attention"]])
+
+        # Hosting rejects #no_universal_links fragment in program.json.
+        bad_hosting = copy.deepcopy(self.state)
+        bad_hosting["hosting"] = "https://claude.ai/artifact/ExampleCommandCenter#no_universal_links"
+        with self.assertRaisesRegex(ValueError, "must not include #no_universal_links"):
+            validate(bad_hosting)
 
 
 if __name__ == "__main__":

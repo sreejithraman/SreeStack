@@ -542,7 +542,12 @@ def validate(state):
     if "demo" in state and not isinstance(state["demo"], bool):
         raise ValueError("demo must be a boolean")
     if "hosting" in state:
-        url(state["hosting"], "hosting")
+        hosting_url = url(state["hosting"], "hosting")
+        if urlsplit(hosting_url).fragment.lower() == "no_universal_links":
+            raise ValueError(
+                "hosting must not include #no_universal_links; keep the bare URL in program.json "
+                "and append #no_universal_links only when sharing a Claude artifact link with the user"
+            )
     request = fields(known_keys(obj(state.get("request"), "request"), "request", ("text", "sources")), "request", ("text",))
     strings(request.get("sources", []), "request.sources")
     if "landingAuthority" in state:
