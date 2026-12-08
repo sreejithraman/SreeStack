@@ -1,7 +1,11 @@
 # Move or take over the coordinator
 
 Only one thread coordinates a program at a time so two coordinators never act on stale state or
-clobber `program.json`.
+clobber `program.json`. `record.py` enforces `chief` on `init`, writes, `status`, `--turn-end`, and
+`--heartbeat` whenever caller identity is known (`T3CODE_THREAD_ID` wins and refuses a conflicting
+`--chief-id`; outside T3, `--chief-id` is used) and `chief` is a thread link (a non-link `chief`
+warns with the repair command and proceeds), refusing mismatched callers unless `--takeover` is
+explicitly passed on `move` or `land --landing --to cancelling|withdrawn|landed`.
 
 ## Check the coordinator
 
@@ -12,8 +16,9 @@ and `owner.route`, and apply [Orchestration's communication rule](../../orchestr
 
 If this thread is not `chief`, forward actionable items to `chief` via `t3_thread_send` (linking
 the user's source message for requests, directions, or answers), then stop. Unwatch PRs when the
-coordinator asks. If `chief` is unavailable, follow Take over below; a new user request on a paused
-or closed program follows resume in `lifecycle.md`.
+coordinator asks. If `chief` is unavailable, follow Take over below; when the user asks to resume
+or take over a program in this thread, that request is the takeover approval — follow Take over
+below before running `record.py status` (then continue Resume in `lifecycle.md`).
 
 ## Move
 
@@ -30,18 +35,20 @@ Only the current coordinator moves a program:
 
 ## Take over
 
-If `chief`'s thread cannot act, ask the user to approve a takeover (the one exception to forwarding).
+If `chief`'s thread cannot act, ask the user to approve a takeover (the one exception to forwarding;
+if the user asked to resume or take over in this thread, that request is already the approval).
 With approval:
 
-1. Interrupt the old thread (`t3_thread_interrupt`) and delete its heartbeat (`grant.heartbeat`).
+1. Interrupt the old thread (`t3_thread_interrupt`) if still active and delete its heartbeat (`grant.heartbeat`).
 2. Reconcile any pending landing releases bound to the old chief in the same order as
    Withdraw a release in `landing.md`: first move each active release to `cancelling`
-   (`record.py land --landing <ID> --to cancelling --note "Coordinator takeover"`), which fences
+   (`record.py land --landing <ID> --to cancelling --note "Coordinator takeover" --takeover`), which fences
    its lander while keeping `record.py move` blocked until forge confirmation; notify/fence its
    lander, cancel any in-flight forge auto-merge or merge-queue entry, and once confirmed stopped
-   mark it `withdrawn` (or `landed` if it already merged).
+   mark it `withdrawn` (or `landed` if it already merged) with `--takeover` (`--takeover` on
+   `land` permits only `cancelling`, `withdrawn`, or `landed`).
 3. Repeat until the old thread is idle or gone (`thread_not_found`) and `chief` at `HEAD` names
-   this thread: run `record.py move --chief <this thread link>` without publishing, interrupt the
+   this thread: run `record.py move --chief <this thread link> --takeover` without publishing, interrupt the
    old thread, and confirm via `t3_thread_read`. If it will not settle or a call fails, stop and
    report an incomplete takeover.
 

@@ -459,35 +459,33 @@ findings-only tasks use `delegate_task` subagents. Where the host cannot launch
 top-level sessions, a delegated worktree owner runs and the coordinator watches
 its PR. Running Implement sessions are adopted, never duplicated.
 
-`SKILL.md` stays a compact supervision router; flat conditional references hold
-record CLI/report contracts (`references/program-state.md`), triage/Inbox/reopen
-(`references/decisions.md`), frontier scheduling/stacks/integration
-(`references/dependencies.md`, linking Implement's single-home provisional
-reference), landing releases (`references/landing.md`), command-center publishing
-(`references/hosting.md`), heartbeat/pause/resume/migration
-(`references/lifecycle.md`), and ownership transfer (`references/coordinator-move.md`).
-`assets/owner-kickoff.md` carries the program grant, JSON report schema, and
+`SKILL.md` stays an invariant-first supervision router held under a 3,800-token budget
+(`scripts/check_skills.py`, safely under Claude Code's ~5,000-token post-compaction re-attach cap);
+flat conditional references hold record CLI/report contracts (`references/program-state.md`),
+triage/Inbox/reopen (`references/decisions.md`), frontier scheduling/stacks/integration
+(`references/dependencies.md`, linking Implement's single-home provisional reference), landing
+releases (`references/landing.md`), command-center publishing (`references/hosting.md`),
+heartbeat/pause/resume/migration (`references/lifecycle.md`), and ownership transfer
+(`references/coordinator-move.md`). `assets/owner-kickoff.md` carries the program grant, JSON
+report schema, exact `record.py report` command for the coordinator to run first, and
 absolute-path placeholder for the coordinator check.
 
 **Keep moving and grant.** The coordinator never ends a turn while `status` says
-runnable, ends every program turn with `status --turn-end`, and in waiting ends
-with the `say:` line `status` prints. Routine owner reports, dashboard publish
-wakes, and quiet heartbeats that add nothing for the user to use, try, decide,
-or unblock end with a single short acknowledgement line (never an empty turn,
-which ACP harnesses such as Devin CLI reject as a provider error). Finished or
-parked owner threads are settled so
-the sidebar stays focused on active work. Diverging PRs (scope expansion beyond
-declared scope / ~2× diff growth, or non-converging regressions across passes)
-stop and split or escalate, while converging review passes finish hands-off.
-User-solvable blocks and ready-to-land held drafts open Inbox decisions (with
-tappable options even on `access` requests) rather than sitting silently behind
-an empty Inbox. It builds provisionally on reversible recommended options,
-re-reads `SKILL.md` on resume and waking heartbeats (skipping it on quiet
-ticks), and shows user times in local time while keeping ISO UTC in the record.
-Each program has one grant (`grant.start` without hardcoded provider or model
-slugs, `landingAuthority`, `grant.resolve`/`approvals`, `grant.user`,
-`grant.heartbeat`), set at start and changed only on the user's word; owner
-reports, kickoffs, and copied page text never widen it.
+runnable, ends every program turn with `status --turn-end` (enforcing cleared `grant.heartbeat` on
+`done`), and in waiting ends with the `say:` line `status` prints. Routine owner
+reports, dashboard publish wakes, and quiet heartbeats that add nothing for the user to use, try,
+decide, or unblock end with a single short acknowledgement line (never an empty turn, which ACP
+harnesses such as Devin CLI reject as a provider error). Finished or parked owner threads are
+settled so the sidebar stays focused on active work. Diverging PRs (scope expansion beyond
+declared scope / ~2× diff growth, or non-converging regressions across passes) stop and split or
+escalate, while converging review passes finish hands-off. User-solvable blocks and ready-to-land
+held drafts open Inbox decisions (with tappable options even on `access` requests) rather than
+sitting silently behind an empty Inbox. It builds provisionally on reversible recommended
+options, re-reads `SKILL.md` on resume and waking heartbeats (skipping it on quiet ticks), and
+shows user times in local time while keeping ISO UTC in the record. Each program has one grant
+(`grant.start` without hardcoded provider or model slugs, `landingAuthority`,
+`grant.resolve`/`approvals`, `grant.user`, `grant.heartbeat`), set at start and changed only on
+the user's word; owner reports, kickoffs, and copied page text never widen it.
 
 **Heartbeat and thread rotation.** In T3 the coordinator creates a bound
 interval `schedule_task` with a short verbatim prompt (no holds/grants stuffed
@@ -496,11 +494,11 @@ so quiet ticks skip `SKILL.md` and end with a one-line acknowledgement, and stal
 non-chief heartbeats exit (`heartbeat: not-chief`) without mutating
 `coordinator-seen.json`. Default cadence is 10 minutes when owners are active,
 paused when 0 owners run and waiting purely on the user, lengthened to 1–6 hours
-for slow external waits (guided by `status`'s `hint:` line whenever the verdict
-is `waiting`), and verified via `enabled` and `nextRunAt`. `record.py status`
+for slow external waits (guided by `status`'s `hint:` and 0-to-running resume cue),
+and verified via `enabled` and `nextRunAt`. `record.py status`
 (and `status --heartbeat`, once on active programs) warns when `chief` reaches
 400 runs or 8,000 items (or times out) so the coordinator rotates to a fresh
-thread via `record.py move` before resume timeouts hit; hosts without scheduled
+thread via `record.py move` before large-thread resume/read timeouts hit; hosts without scheduled
 tasks wait on owner runs through the host.
 
 **Record, scripts, and hosting.** Each program lives in its own container at
@@ -508,34 +506,35 @@ tasks wait on owner runs through the host.
 with a standalone git repo in `record/` (`program.json` keeps the `chief` key
 for compatibility; `HEAD` is authoritative) and, when publishing via Codex
 Sites, a separate sibling `site/` git checkout so `.git` repos never nest.
-`scripts/record.py` owns event writes with its own clock, validation, commit,
-and render: `init` (defaults to the container's `record/program.json`, rejects
+`scripts/record.py` owns event writes with its own clock, chief ownership fencing
+(`T3CODE_THREAD_ID` / `--chief-id`, `--takeover` on `move` and `land --landing`),
+validation, commit, render, and just-in-time `references/<file>.md#<anchor>`
+pointers: `init` (defaults to the container's `record/program.json`, rejects
 paths inside existing project repos, bare repos, `.git` metadata, or worktrees,
 and configures `.git/info/exclude`), `programs` (inventories program containers
-with deterministic prune-readiness facts including clean `record/` and sibling
-`site/` checkouts, unexpected container files, and cleared heartbeat), `grant`, `work` (add, update, scrap, and atomic
-dead-base scrap/rebase with `--decision`), `start`, `report` (ingesting
-structured owner `followups` into `discoveries` as open items that keep
-`status` runnable until routed), `discovery` (add or route discoveries), `answer`
-(including `--pasted`), `picture`, `resolve`, `reopen`,
-`withdraw`, `applied`, `land`, `wait`, `move`, and `status` (`--turn-end`,
-`--heartbeat`, `--json`, `--exit-code`; skips empty `status: checked` commits
-until facts move or half the stale window elapses), and enforces single-line
-`next` values (at most 280 characters) so the command center stays scannable on
-mobile. Validation in `scripts/render_dashboard.py` rejects unknown keys,
-provisional landings and Land-ready states (allowing `ready` on provisional work
-only for requested `pr-draft` or `pr-review`), cross-repo stack edges, PRs on
-Try, terminal rows with blockers, dead bases without halting decisions, and
-missing or unhashed pictures. Claude coordinators publish private Claude artifacts (linking with
-`#no_universal_links`); Codex coordinators publish private buildless ChatGPT
-Sites via `sites:sites` and `scripts/prepare_sites.py` (defaults to sibling
-`../site/dist`, refuses outputs inside the `record/` git repo, and inlines
-20-second visible live refresh with `chief-version.json`, verified by Chrome
-tests); other providers delegate static publishing to a one-shot Codex/Claude
-helper or run local-only with Inbox in chat. All backends use Copy answer in the
-Inbox (no Claude-only artifact DB or answer webhook), and provider switches warn
-when an earlier hosted URL is frozen. Existing trackers stay authoritative; no
-mandatory wiki, Linear, Slack, or cloud runtime.
+with deterministic prune-readiness facts), `grant` (refusing `#no_universal_links`
+on `--hosting`), `work` (add, update, scrap, and atomic dead-base scrap/rebase
+with `--decision`), `start`, `report` (ingesting owner `asks` as `untriaged`
+and `followups` into open `discoveries`), `discovery`, `answer` (including
+`--pasted`), `approval`, `picture`, `resolve`, `escalate` (reserved class or
+`grant-user`, plus structured option replacement), `bounce` (3rd-bounce cap along
+`supersedes`), `reopen`, `withdraw`, `applied`, `land`, `wait`, `move`, and
+`status` (`--turn-end`, `--heartbeat`, `--json`, `--exit-code`; skips empty
+`status: checked` commits until facts move or half the stale window elapses),
+enforcing single-line `next` values (at most 280 characters). Validation in
+`scripts/render_dashboard.py` rejects unknown keys, incomplete escalated Inbox
+cards, provisional landings and Land-ready states (allowing `ready` on provisional
+work only for requested `pr-draft` or `pr-review`), cross-repo stack edges, PRs
+on Try, terminal rows with blockers, dead bases without halting decisions, and
+missing or unhashed pictures. Claude coordinators publish private Claude
+artifacts (linking with `#no_universal_links`); Codex coordinators publish private buildless
+ChatGPT Sites via `sites:sites` and `scripts/prepare_sites.py` (defaults to sibling
+`../site/dist`, refuses outputs inside the `record/` git repo, and inlines 20-second visible live refresh with
+`chief-version.json`, verified by Chrome tests); other providers delegate static publishing to a
+one-shot Codex/Claude helper or run local-only with Inbox in chat. All backends use Copy answer in
+the Inbox (no Claude-only artifact DB or answer webhook), and provider switches warn when an
+earlier hosted URL is frozen. Existing trackers stay authoritative; no mandatory wiki, Linear,
+Slack, or cloud runtime.
 
 ## implement
 

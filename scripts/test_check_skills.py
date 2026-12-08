@@ -188,6 +188,20 @@ class MarkdownLinkChecks(unittest.TestCase):
             "docs/guide.md": "# Guide\n",
         })
 
+    def test_coordinator_skill_token_budget(self):
+        header = "---\nname: coordinator\ndescription: Coordinate work.\n---\n\n# Coordinator\n\n"
+        self.check({
+            "SOURCES.md": "\n## coordinator\n",
+            "skills/coordinator/SKILL.md": header + ("x" * 1000) + "\n",
+        })
+        oversized = header + ("x" * (3800 * 4 + 40)) + "\n"
+        result = self.check({
+            "SOURCES.md": "\n## coordinator\n",
+            "skills/coordinator/SKILL.md": oversized,
+        }, succeeds=False)
+        self.assertIn("skills/coordinator/SKILL.md: estimated", result.stderr)
+        self.assertIn("exceeds 3800-token re-attach budget", result.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

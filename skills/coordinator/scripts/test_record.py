@@ -1,3 +1,4 @@
+import ast
 import atexit
 import contextlib
 import copy
@@ -7,6 +8,7 @@ import io
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -149,13 +151,13 @@ class RecordCase(unittest.TestCase):
     def serve(self, prs=None, threads=None):
         self.fixtures.write_text(json.dumps({"prs": prs or {}, "threads": threads or {}}))
 
-    def run_record(self, *args, stdin=None):
-        env = {**GIT_ENV, "PATH": f"{self.bin}{os.pathsep}{os.environ['PATH']}", "T3CODE_CLI_PATH": str(self.bin / "t3"),
-               "RECORD_FIXTURES": str(self.fixtures)}
+    def run_record(self, *args, stdin=None, env=None):
+        run_env = {**GIT_ENV, "PATH": f"{self.bin}{os.pathsep}{os.environ['PATH']}", "T3CODE_CLI_PATH": str(self.bin / "t3"),
+                   "RECORD_FIXTURES": str(self.fixtures), **(env or {})}
         argv = [args[0], "--state", str(self.program.source), *args[1:]]
         out, err = io.StringIO(), io.StringIO()
         code = 0
-        with mock.patch.dict(os.environ, env, clear=True), \
+        with mock.patch.dict(os.environ, run_env, clear=True), \
                 mock.patch.object(sys, "stdin", io.StringIO(stdin or "")), \
                 contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             try:
@@ -271,7 +273,7 @@ class EventTests(RecordCase):
         resolved = decision(after, open_need["id"])
         self.assertEqual((resolved["status"], resolved["basis"]), ("resolved", "The brief settles it"))
         self.assertNotIn("answerSource", resolved)
-        self.refused("resolve", "--decision", open_need["id"], "--text", "Again", "--basis", "b", message="only an open decision")
+        self.refused("resolve", "--decision", open_need["id"], "--text", "Again", "--basis", "b", message="only an untriaged or open decision")
 
     def test_a_user_answer_over_the_coordinators_call_keeps_the_call_in_its_rationale(self):
         resolved = next(row for row in self.state["decisions"] if row["status"] == "resolved")
@@ -421,7 +423,7 @@ class ReportTests(RecordCase):
         self.assertEqual(row["evidence"], [{"label": "Interrupted export resumes once", "url": "https://example.com/run/8"}])
         self.assertEqual(row["acceptance"], "untested: Burst timing")
         need = decision(after, "W1-D9")
-        self.assertEqual((need["status"], need["source"], need["blocks"]), ("open", "reports/W1.md", [{"id": "W1", "phase": "landing"}]))
+        self.assertEqual((need["status"], need["source"], need["blocks"]), ("untriaged", "reports/W1.md", [{"id": "W1", "phase": "landing"}]))
         self.assertTrue(earlier <= utc(need["date"]) <= datetime.now(timezone.utc))
         self.assertEqual(after["waits"], self.state["waits"], "a wait the owner still reports keeps its first date")
         self.assertEqual(self.commits()[0], "W1 report: ready, asks W1-D9")
@@ -1039,19 +1041,15 @@ class VerdictCommandTests(RecordCase):
         self.assertEqual(self.heartbeat("--stale-hours", "1000000", "--chief-id", "https://app.t3.codes/threads/env/mcp%3Alaunch%3A717cda384adfa68b")[0], "quiet")
         self.assertEqual(self.heartbeat("--stale-hours", "1000000", "--chief-id", "mcp:launch:other")[0], "not-chief")
 
-        # Non-link chief with mismatched --chief-id fails closed (unverified-chief) without mutating seen state.
+        # Non-link prose chief warns with the repair command and proceeds normally (not refused).
         plain_state = program([outcome("A", "building")])
         plain_state["chief"] = "T3 thread 802fd57d (plain prose)"
         self.program.write(plain_state, "2026-11-15T13:00:00Z")
         self.serve(threads={"thread:A": {"status": "running"}})
-        seen_file = Path(subprocess.run(["git", "-C", str(self.program.folder), "rev-parse", "--absolute-git-dir"],
-                                        capture_output=True, text=True, check=True, env=GIT_ENV).stdout.strip()) / "coordinator-seen.json"
-        seen_before = seen_file.read_text()
-        tick_unverified, out_unverified = self.heartbeat("--stale-hours", "1000000", "--chief-id", "mcp:launch:717cda384adfa68b")
-        self.assertEqual(tick_unverified, "unverified-chief")
-        self.assertIn("if this thread is chief, record a T3 thread link via record.py move", out_unverified)
-        self.assertIn("otherwise delete this stale heartbeat task and end the turn with a one-line note without acting on the record.", out_unverified)
-        self.assertEqual(seen_file.read_text(), seen_before, "unverified-chief must not mutate coordinator-seen.json")
+        tick_prose, out_prose = self.heartbeat("--stale-hours", "1000000", "--chief-id", "mcp:launch:717cda384adfa68b")
+        self.assertEqual(tick_prose, "quiet")
+        self.assertIn("warning: chief is not a thread link", out_prose)
+        self.assertIn("record.py move --chief <this thread link> --takeover", out_prose)
 
         # itemCount >= 8000 triggers even with runCount < 400; OSError/ValueError return None; TimeoutExpired warns.
         self.assertIn("8500 items", check_chief_thread(state, lambda _id: {"runCount": 20, "itemCount": 8500}))
@@ -1250,16 +1248,22 @@ class PictureTests(RecordCase):
         before, after, option = (self.picture_file(f"{label}.png", f"\x89PNG {label}".encode()) for label in ("before", "after", "option"))
         names = {path: content_name(path.read_bytes(), ".png") for path in (before, after, option)}
         ReportTests.write_report(self, {"outcome": "W1", "state": "building", "asks": [{
-            "id": "W1-D9", "question": "Which empty state?", "pictures": {"shape": "before-after", "images": [
+            "id": "W1-D9", "question": "Which empty state?", "meanwhile": "W1 pauses visual polish.",
+            "recommendation": "Hint reduces empty-screen confusion.",
+            "pictures": {"shape": "before-after", "images": [
                 {"image": str(before)}, {"image": str(after), "caption": "With the hint"}]},
-            "options": [{"label": "Hint", "effect": "Shows a hint.", "image": str(option), "recommended": True},
-                        {"label": "Blank", "effect": "Stays blank."}]}]})
-        _, record, _ = self.event("report", "--work", "W1")
+            "options": [{"label": "Hint", "effect": "Shows a hint.", "image": str(option), "recommended": True, "reversible": True},
+                        {"label": "Blank", "effect": "Stays blank.", "reversible": True}]}]})
+        _, record, result = self.event("report", "--work", "W1")
         need = decision(record, "W1-D9")
+        self.assertEqual(need["status"], "untriaged")
         self.assertEqual(need["pictures"], {"shape": "before-after", "images": [
             {"image": names[before]}, {"image": names[after], "caption": "With the hint"}]})
         self.assertEqual(need["options"][0]["image"], names[option])
         self.assertEqual(self.committed_files(), sorted([*names.values(), "program.json"]))
+        self.assertIn("page: blocked by untriaged ask(s) W1-D9", result.stdout)
+        self.assertFalse((self.program.folder / "command-center.next.html").exists())
+        self.event("escalate", "--decision", "W1-D9", "--class", "product", "--why", "User-visible empty-state UX")
         page = (self.program.folder / "command-center.next.html").read_text()
         self.assertIn('class="pictures before-after"', page)
         for name in names.values():
@@ -1289,7 +1293,7 @@ class PictureTests(RecordCase):
         self.assertEqual(decision(record, "W5-T")["pictures"], {"images": [{"image": content_name(b"\x89PNG two", ".png")}]},
                          "a new set replaces the old one")
         self.refused("picture", "--decision", "W5-T", "--shape", "before-after", "--image", str(first), message="takes exactly 2 images")
-        self.refused("picture", "--decision", "W0-D1", "--image", str(first), message="pictures go on open decisions")
+        self.refused("picture", "--decision", "W0-D1", "--image", str(first), message="pictures go on untriaged or open decisions")
         self.refused("picture", "--decision", "W5-T", "--option", "1", "--image", str(first), "--image", str(second),
                      message="an option takes one picture")
         self.refused("picture", "--decision", "W5-T", "--image", str(self.program.folder.parent / "missing.png"), message="cannot read")
@@ -1714,7 +1718,8 @@ class LifecycleMutationTests(RecordCase):
         self.assertEqual(old_gate["status"], "withdrawn")
         self.assertNotIn("hold", old_gate)
         self.assertIn("superseded by W1-GATE2", old_gate["rationale"])
-        self.assertEqual(new_gate["status"], "open")
+        self.assertEqual(new_gate["status"], "untriaged")
+        self.assertEqual(new_gate["supersedes"], "W1-GATE")
         self.assertEqual(new_gate["blocks"], [{"id": "W1", "phase": "landing"}])
         self.refused("land", "--work", "W1", message="W1 is held by W1-GATE2")
 
@@ -1757,7 +1762,7 @@ class LifecycleMutationTests(RecordCase):
         self.assertNotIn("applied", decision(applied_after, "W6-D1"))
         self.assertNotIn("W6-D1", [entry["id"] for entry in assess(applied_after, "2026-11-02T17:35:00Z", {})["runnable"]])
 
-        self.refused("bounce", "--decision", "W6-D1", "--missing", "Again", message="only an open decision can be bounced")
+        self.refused("bounce", "--decision", "W6-D1", "--missing", "Again", message="only an untriaged or open decision can be bounced")
         self.refused("answer", "--decision", "W6-D1", "--option", "1", "--source", "User", message="was bounced")
         self.refused("resolve", "--decision", "W6-D1", "--option", "1", "--basis", "Rule", message="was bounced")
         self.refused("reopen", "--decision", "W6-D1", "--why", "Reopen bounced", message="only a resolved or answered decision")
@@ -1780,7 +1785,7 @@ class LifecycleMutationTests(RecordCase):
             }],
         })
         _, after_first, res_first = self.event("report", "--work", "W6")
-        self.assertEqual(decision(after_first, "W6-D2")["status"], "open")
+        self.assertEqual(decision(after_first, "W6-D2")["status"], "untriaged")
         self.assertIn("bounce", res_first.stdout)
 
         # Invalid supersedes (missing/withdrawn, cross-work, coordinator-authored, multi-work, or user-reopened) are refused.
@@ -1794,9 +1799,9 @@ class LifecycleMutationTests(RecordCase):
                 ],
             }],
         })
-        self.refused("report", "--work", "W6", message="must name an open or bounced decision")
+        self.refused("report", "--work", "W6", message="must name an untriaged, open, or bounced decision")
 
-        # Sibling owner W2 cannot supersede W6's open ask W6-D2.
+        # Sibling owner W2 cannot supersede W6's untriaged ask W6-D2.
         put_report("W2", {
             "outcome": "W2", "state": "building",
             "asks": [{
@@ -1807,15 +1812,15 @@ class LifecycleMutationTests(RecordCase):
                 ],
             }],
         })
-        self.refused("report", "--work", "W2", message="can only revise an open or bounced ask from reports/W2.md")
-        self.assertEqual(decision(self.head(), "W6-D2")["status"], "open")
+        self.refused("report", "--work", "W2", message="can only revise an untriaged, open, or bounced ask from reports/W2.md")
+        self.assertEqual(decision(self.head(), "W6-D2")["status"], "untriaged")
 
         # Coordinator-authored or multi-work asks cannot be superseded by a single owner report.
         put_report("W6", {
             "outcome": "W6", "state": "building",
             "asks": [{"id": "W6-HIJACK1", "supersedes": "W6-COORD", "question": "Try?", "phase": "proof"}],
         })
-        self.refused("report", "--work", "W6", message="can only revise an open or bounced ask from reports/W6.md")
+        self.refused("report", "--work", "W6", message="can only revise an untriaged, open, or bounced ask from reports/W6.md")
 
         put_report("W6", {
             "outcome": "W6", "state": "building",
@@ -1828,6 +1833,8 @@ class LifecycleMutationTests(RecordCase):
             "outcome": "W6", "state": "building",
             "asks": [{
                 "id": "W6-D3", "supersedes": "W6-D2", "question": "Refined question with evidence?",
+                "meanwhile": "W6 continues local tests.",
+                "recommendation": "Do A is reversible and matches convention.",
                 "options": [
                     {"label": "Do A", "effect": "Does A.", "recommended": True, "reversible": True},
                     {"label": "Do B", "effect": "Does B.", "reversible": True},
@@ -1837,11 +1844,13 @@ class LifecycleMutationTests(RecordCase):
         _, after_sup, res_sup = self.event("report", "--work", "W6")
         self.assertEqual(decision(after_sup, "W6-D2")["status"], "withdrawn")
         self.assertIn("superseded by W6-D3", decision(after_sup, "W6-D2")["rationale"])
-        self.assertEqual(decision(after_sup, "W6-D3")["status"], "open")
+        self.assertEqual(decision(after_sup, "W6-D3")["status"], "untriaged")
+        self.assertEqual(decision(after_sup, "W6-D3")["supersedes"], "W6-D2")
         self.assertEqual(decision(after_sup, "W6-D3")["blocks"], [{"id": "W6", "phase": "landing"}])
         self.assertIn("withdrew W6-D2", res_sup.stdout)
 
-        # A decision reopened by the user cannot be superseded by an owner report or bounced.
+        # Escalate W6-D3 before user answers it, then verify a reopened decision cannot be superseded or bounced.
+        self.event("escalate", "--decision", "W6-D3", "--class", "product", "--why", "User-visible choice")
         self.event("answer", "--decision", "W6-D3", "--option", "1", "--source", "User msg")
         self.event("applied", "--decision", "W6-D3")
         self.event("reopen", "--decision", "W6-D3", "--why", "User changed mind")
@@ -1851,6 +1860,440 @@ class LifecycleMutationTests(RecordCase):
             "asks": [{"id": "W6-D4", "supersedes": "W6-D3", "question": "Overwrite reopen?", "phase": "proof"}],
         })
         self.refused("report", "--work", "W6", message="was reopened by the user")
+
+    def test_untriaged_ask_enforces_triage_escalation_completeness_and_bounce_cap(self):
+        def put_report(work_id, block):
+            report_path = self.program.folder / "reports" / f"{work_id}.md"
+            report_path.parent.mkdir(parents=True, exist_ok=True)
+            report_path.write_text("```json\n" + json.dumps(block) + "\n```\n")
+
+        # 1) Owner ask is ingested as untriaged, blocks staging/turn-end, refuses user answer, and surfaces as runnable.
+        put_report("W6", {
+            "outcome": "W6", "state": "building",
+            "asks": [{
+                "id": "W6-A1", "question": "Spend $25/mo on external queue?", "phase": "proof",
+                "options": [
+                    {"label": "Use managed queue", "effect": "Costs $25/mo."},
+                    {"label": "Use local queue", "effect": "Free; local only."},
+                ],
+            }],
+        })
+        _, after_rep, res_rep = self.event("report", "--work", "W6")
+        self.assertEqual(decision(after_rep, "W6-A1")["status"], "untriaged")
+        self.assertIn("page: blocked by untriaged ask(s) W6-A1", res_rep.stdout)
+        self.assertFalse((self.program.folder / "command-center.next.html").exists())
+        self.refused("answer", "--decision", "W6-A1", "--option", "1", "--source", "User", message="is untriaged")
+
+        te = self.run_record("status", "--turn-end", "--stale-hours", "1000000", "--json")
+        self.assertEqual(te.returncode, 1)
+        payload = json.loads(te.stdout)
+        self.assertEqual(payload["verdict"], "runnable")
+        self.assertEqual(payload["page"], "blocked")
+        self.assertIn(("triage ask", "W6-A1"), [(e["kind"], e["id"]) for e in payload["runnable"]])
+
+        # 2) Escalating an incomplete ask fails closed; conflicting --reversible/--irreversible is refused;
+        # filling missing fields via escalate flags succeeds.
+        self.refused("escalate", "--decision", "W6-A1", "--class", "spend", "--why", "$25/mo vendor cost",
+                     message="exactly one recommended option")
+        self.refused("escalate", "--decision", "W6-A1", "--class", "spend", "--why", "$25/mo vendor cost",
+                     "--reversible", "1", "--irreversible", "1",
+                     message="cannot be both --reversible and --irreversible")
+        _, esc_after, esc_res = self.event(
+            "escalate", "--decision", "W6-A1", "--class", "spend", "--why", "$25/mo vendor cost",
+            "--recommended", "2", "--irreversible", "1", "--reversible", "2",
+            "--recommendation", "Local queue is free and sufficient for v1.",
+            "--meanwhile", "W6 continues unit tests.",
+        )
+        esc_row = decision(esc_after, "W6-A1")
+        self.assertEqual(esc_row["status"], "open")
+        self.assertEqual(esc_row["escalation"], {"class": "spend", "reason": "$25/mo vendor cost"})
+        self.assertIn("page: behind record", esc_res.stdout)
+        self.assertTrue((self.program.folder / "command-center.next.html").exists())
+        self.refused("escalate", "--decision", "W6-A1", "--class", "spend", "--why", "again",
+                     message="only an untriaged ask can be escalated")
+
+        # 3) --class grant-user requires grant.user in program record, and succeeds once grant.user is present.
+        self.commit(lambda s: s.pop("grant", None))
+        put_report("W6", {
+            "outcome": "W6", "state": "building",
+            "asks": [{
+                "id": "W6-GU1", "question": "Hold release?", "phase": "acceptance",
+                "meanwhile": "W6 waits.", "recommendation": "Hold until sign-off.",
+                "options": [
+                    {"label": "Hold", "effect": "Waits.", "recommended": True, "reversible": True},
+                    {"label": "Ship", "effect": "Ships.", "reversible": False},
+                ],
+            }],
+        })
+        self.event("report", "--work", "W6")
+        self.refused("escalate", "--decision", "W6-GU1", "--class", "grant-user", "--why", "Custom hold",
+                     message="requires grant.user")
+        self.event("grant", "--source", "User msg", "--start", "All", "--resolve", "Reversible",
+                   "--user", "Release sign-off hold")
+        _, gu_after, _ = self.event("escalate", "--decision", "W6-GU1", "--class", "grant-user",
+                                    "--why", "Release sign-off hold")
+        self.assertEqual(decision(gu_after, "W6-GU1")["status"], "open")
+        self.assertEqual(decision(gu_after, "W6-GU1")["escalation"]["class"], "grant-user")
+
+        # picture and withdraw work on untriaged asks.
+        img_file = self.program.folder / "raw-shot.png"
+        img_file.write_bytes(b"\x89PNG\r\n\x1a\nfake-png-bytes")
+        put_report("W6", {
+            "outcome": "W6", "state": "building",
+            "asks": [{"id": "W6-PW1", "question": "Visual pick?", "phase": "acceptance"}],
+        })
+        self.event("report", "--work", "W6")
+        _, pic_after, _ = self.event("picture", "--decision", "W6-PW1", "--image", str(img_file))
+        self.assertEqual(len(decision(pic_after, "W6-PW1")["pictures"]["images"]), 1)
+        _, wd_after, _ = self.event("withdraw", "--decision", "W6-PW1", "--why", "No longer needed")
+        self.assertEqual(decision(wd_after, "W6-PW1")["status"], "withdrawn")
+
+        # 4) 3rd-bounce cap along structured supersedes chain (ignoring unrelated rationale text),
+        # and F3: escalate --option/--effect resolves an optionless 3rd-attempt reserved ask without deadlock.
+        self.commit(lambda s: s["decisions"].append({
+            "id": "W6-NOISE", "question": "Unrelated?", "date": "2026-11-02T17:00:00Z",
+            "source": "reports/W6.md", "status": "withdrawn",
+            "rationale": "2026-11-02T17:01:00Z: bounced: old 2026-11-02T17:02:00Z: withdrawn: superseded by W6-B1",
+        }))
+        put_report("W6", {
+            "outcome": "W6", "state": "building",
+            "asks": [{"id": "W6-B1", "question": "Attempt 1?", "phase": "proof"}],
+        })
+        self.event("report", "--work", "W6")
+        self.event("bounce", "--decision", "W6-B1", "--missing", "Missing evidence 1")
+        self.event("applied", "--decision", "W6-B1")
+
+        # Non-bounced intermediate revision (W6-B2 -> superseded directly by W6-B2R) does not count as a bounce.
+        put_report("W6", {
+            "outcome": "W6", "state": "building",
+            "asks": [{"id": "W6-B2", "supersedes": "W6-B1", "question": "Attempt 2?", "phase": "proof"}],
+        })
+        self.event("report", "--work", "W6")
+        put_report("W6", {
+            "outcome": "W6", "state": "building",
+            "asks": [{"id": "W6-B2R", "supersedes": "W6-B2", "question": "Attempt 2 revised?", "phase": "proof"}],
+        })
+        self.event("report", "--work", "W6")
+        self.event("bounce", "--decision", "W6-B2R", "--missing", "Missing evidence 2")
+        self.event("applied", "--decision", "W6-B2R")
+
+        # Attempt 3 still has 0 options: 3rd bounce refused; escalate without options fails;
+        # escalate with --option/--effect pairs supplies complete options and unblocks staging.
+        put_report("W6", {
+            "outcome": "W6", "state": "building",
+            "asks": [{"id": "W6-B3", "supersedes": "W6-B2R", "question": "Sign into staging?", "phase": "access"}],
+        })
+        self.event("report", "--work", "W6")
+        self.refused("bounce", "--decision", "W6-B3", "--missing", "Missing evidence 3",
+                     message="already has 2 prior bounces in its supersedes chain (W6-B3 -> W6-B2R -> W6-B2 -> W6-B1)")
+        self.refused("escalate", "--decision", "W6-B3", "--class", "access", "--why", "Needs user sign-in",
+                     "--option", "Done — access is ready",
+                     message="each --option needs a following --effect")
+        _, b3_after, b3_res = self.event(
+            "escalate", "--decision", "W6-B3", "--class", "access", "--why", "Needs user sign-in",
+            "--option", "Done — access is ready", "--effect", "Unblocks W6 staging proof.",
+            "--option", "Defer W6", "--effect", "Pauses W6 until staging access is ready.",
+            "--recommended", "1", "--reversible", "1", "--reversible", "2",
+            "--recommendation", "Sign in now so W6 can finish proof.",
+            "--meanwhile", "Other outcomes continue.",
+        )
+        b3_row = decision(b3_after, "W6-B3")
+        self.assertEqual(b3_row["status"], "open")
+        self.assertEqual([o["label"] for o in b3_row["options"]], ["Done — access is ready", "Defer W6"])
+        self.assertIn("page: behind record", b3_res.stdout)
+
+    def test_write_ownership_enforcement_and_takeover(self):
+        chief_link = "[Prog](https://app.t3.codes/threads/env/thread%3Achief-1)"
+        self.commit(lambda s: s.update(chief=chief_link))
+
+        # Matching T3CODE_THREAD_ID allows writes; mismatched T3CODE_THREAD_ID refuses writes without modifying state.
+        ok_env = {**GIT_ENV, "T3CODE_THREAD_ID": "thread:chief-1"}
+        bad_env = {**GIT_ENV, "T3CODE_THREAD_ID": "thread:other-worker"}
+
+        ok_res = subprocess.run(
+            [sys.executable, str(SCRIPT), "wait", "--state", str(self.program.source),
+             "--on", "Owner", "--event", "Report", "--work", "W1"],
+            capture_output=True, text=True, env=ok_env,
+        )
+        self.assertEqual(ok_res.returncode, 0, ok_res.stderr)
+
+        before_commits = self.commits()
+        refused_res = subprocess.run(
+            [sys.executable, str(SCRIPT), "wait", "--state", str(self.program.source),
+             "--on", "Hijack", "--event", "Never", "--work", "W1"],
+            capture_output=True, text=True, env=bad_env,
+        )
+        self.assertEqual(refused_res.returncode, 1)
+        self.assertIn("not the program's coordinator (chief is thread:chief-1)", refused_res.stderr)
+        self.assertIn("references/coordinator-move.md#check-the-coordinator", refused_res.stderr)
+        self.assertEqual(self.commits(), before_commits)
+
+        # Explicit --chief-id also fences writes even without T3CODE_THREAD_ID.
+        self.refused("wait", "--chief-id", "thread:wrong", "--on", "Hijack", "--event", "Never", "--work", "W1",
+                     message="not the program's coordinator (chief is thread:chief-1)")
+
+        # F2: Spoofed --chief-id cannot override ambient T3CODE_THREAD_ID on writes, status, turn-end, or heartbeat.
+        for cmd in (
+            ["wait", "--state", str(self.program.source), "--chief-id", "thread:chief-1",
+             "--on", "Spoof", "--event", "Never", "--work", "W1"],
+            ["status", "--state", str(self.program.source), "--chief-id", "thread:chief-1"],
+            ["status", "--state", str(self.program.source), "--turn-end", "--chief-id", "thread:chief-1"],
+            ["status", "--state", str(self.program.source), "--heartbeat", "--chief-id", "thread:chief-1"],
+        ):
+            spoof = subprocess.run([sys.executable, str(SCRIPT), *cmd], capture_output=True, text=True, env=bad_env)
+            self.assertEqual(spoof.returncode, 1, cmd)
+            self.assertIn("does not match this thread's T3CODE_THREAD_ID", spoof.stderr)
+
+        # status and status --turn-end refuse mismatched T3CODE_THREAD_ID without --chief-id.
+        for flag in ([], ["--turn-end"]):
+            st_refused = subprocess.run(
+                [sys.executable, str(SCRIPT), "status", "--state", str(self.program.source), *flag],
+                capture_output=True, text=True, env=bad_env,
+            )
+            self.assertEqual(st_refused.returncode, 1)
+            self.assertIn("not the program's coordinator (chief is thread:chief-1)", st_refused.stderr)
+
+        # Non-link prose chief warns with the repair command and proceeds on writes and status; real move --takeover repairs it.
+        self.commit(lambda s: s.update(chief="Legacy coordinator prose"))
+        prose_write = self.run_record("wait", "--on", "Owner", "--event", "Report", "--work", "W1",
+                                      env={"T3CODE_THREAD_ID": "thread:chief-1"})
+        self.assertEqual(prose_write.returncode, 0, prose_write.stderr)
+        self.assertIn("warning: chief is not a thread link", prose_write.stderr)
+        self.assertIn("record.py move --chief <this thread link> --takeover", prose_write.stderr)
+        prose_status = self.run_record("status", "--stale-hours", "1000000",
+                                       env={"T3CODE_THREAD_ID": "thread:chief-1"})
+        self.assertEqual(prose_status.returncode, 0, prose_status.stderr)
+        self.assertIn("warning: chief is not a thread link", prose_status.stderr)
+        repair_move = self.run_record("move", "--chief", chief_link, "--takeover",
+                                      env={"T3CODE_THREAD_ID": "thread:chief-1"})
+        self.assertEqual(repair_move.returncode, 0, repair_move.stderr)
+        self.assertEqual(self.head()["chief"], chief_link)
+
+        # init with T3CODE_THREAD_ID refuses a mismatched --chief link, accepts matching link, and warns+proceeds on prose.
+        with tempfile.TemporaryDirectory() as tmp:
+            wrong_init_path = Path(tmp) / "wrong" / "program.json"
+            wrong_init = subprocess.run(
+                [sys.executable, str(SCRIPT), "init", "--state", str(wrong_init_path),
+                 "--title", "T", "--goal", "G", "--chief", "https://app.t3.codes/threads/env/thread%3Aother-worker",
+                 "--request", "R"],
+                capture_output=True, text=True, env=ok_env,
+            )
+            self.assertEqual(wrong_init.returncode, 1)
+            self.assertIn("not the program's coordinator (chief is thread:other-worker)", wrong_init.stderr)
+            self.assertFalse(wrong_init_path.exists())
+
+            ok_init_path = Path(tmp) / "ok" / "program.json"
+            ok_init = subprocess.run(
+                [sys.executable, str(SCRIPT), "init", "--state", str(ok_init_path),
+                 "--title", "T", "--goal", "G", "--chief", chief_link, "--request", "R"],
+                capture_output=True, text=True, env=ok_env,
+            )
+            self.assertEqual(ok_init.returncode, 0, ok_init.stderr)
+            self.assertEqual(ok_init.stderr, "")
+
+            prose_init_path = Path(tmp) / "prose" / "program.json"
+            prose_init = subprocess.run(
+                [sys.executable, str(SCRIPT), "init", "--state", str(prose_init_path),
+                 "--title", "T", "--goal", "G", "--chief", "Coordinator (this thread)", "--request", "R"],
+                capture_output=True, text=True, env=ok_env,
+            )
+            self.assertEqual(prose_init.returncode, 0, prose_init.stderr)
+            self.assertIn("warning: chief is not a thread link", prose_init.stderr)
+
+        # Raw T3CODE_THREAD_ID with literal %3A matches double-encoded T3 URLs (like delegated task links).
+        raw_id = "thread:delegated-task:command%3Amcp%3Aabc"
+        encoded_link = "https://app.t3.codes/threads/env/thread%3Adelegated-task%3Acommand%253Amcp%253Aabc"
+        self.commit(lambda s: s.update(chief=encoded_link))
+        deleg_ok = subprocess.run(
+            [sys.executable, str(SCRIPT), "wait", "--state", str(self.program.source),
+             "--on", "Deleg", "--event", "Done", "--work", "W1"],
+            capture_output=True, text=True, env={**GIT_ENV, "T3CODE_THREAD_ID": raw_id},
+        )
+        self.assertEqual(deleg_ok.returncode, 0, deleg_ok.stderr)
+
+        # Resume-from-new-thread takeover with a pending landing: status and move refuse until landing is fenced and withdrawn.
+        new_chief_env = {"T3CODE_THREAD_ID": "thread:other-worker"}
+        new_chief_link = "https://app.t3.codes/threads/env/thread%3Aother-worker"
+        self.commit(lambda s: (
+            s.update(chief=chief_link),
+            s.setdefault("landings", []).append({
+                "id": "L2", "date": "2026-11-02T17:00:00Z", "chief": chief_link,
+                "lander": "Retry owner", "target": "main", "work": ["W1"],
+                "prs": [{"url": "https://example.com/exports/pull/42", "head": "4d1c9e2", "base": "main"}],
+                "state": "released",
+            }),
+        ))
+        self.serve(prs={
+            "https://example.com/exports/pull/42": {
+                "state": "OPEN", "isDraft": False, "headRefOid": "4d1c9e2", "baseRefName": "main",
+                "autoMergeRequest": None, "isInMergeQueue": False,
+            },
+        })
+        self.assertEqual(self.run_record("status", "--stale-hours", "1000000", env=new_chief_env).returncode, 1)
+
+        # move --takeover refuses while L2 is still released.
+        move_blocked = self.run_record("move", "--chief", new_chief_link, "--takeover", env=new_chief_env)
+        self.assertEqual(move_blocked.returncode, 1)
+        self.assertIn("pending landing(s) L2", move_blocked.stderr)
+
+        # --takeover on land refuses --to submitted, missing --to, and --work.
+        land_submitted = self.run_record("land", "--landing", "L2", "--to", "submitted", "--takeover", env=new_chief_env)
+        self.assertEqual(land_submitted.returncode, 1)
+        self.assertIn("--to cancelling, withdrawn, or landed", land_submitted.stderr)
+        self.refused("land", "--landing", "L2", "--to", "submitted", "--takeover",
+                     message="--to cancelling, withdrawn, or landed")
+        self.refused("land", "--landing", "L2", "--takeover",
+                     message="--to cancelling, withdrawn, or landed")
+        self.refused("land", "--work", "W1", "--takeover",
+                     message="--to cancelling, withdrawn, or landed")
+
+        # Normal land without --takeover from a non-chief thread is refused.
+        land_no_takeover = self.run_record("land", "--landing", "L2", "--to", "cancelling",
+                                           "--note", "Coordinator takeover", env=new_chief_env)
+        self.assertEqual(land_no_takeover.returncode, 1)
+        self.assertIn("not the program's coordinator", land_no_takeover.stderr)
+
+        # Takeover sequence: fence to cancelling -> move still blocked -> withdraw on confirmed forge -> move -> status.
+        land_cancel = self.run_record("land", "--landing", "L2", "--to", "cancelling",
+                                      "--note", "Coordinator takeover", "--takeover", env=new_chief_env)
+        self.assertEqual(land_cancel.returncode, 0, land_cancel.stderr)
+        self.assertIn("references/landing.md#withdraw-a-release", land_cancel.stdout)
+
+        move_still_blocked = self.run_record("move", "--chief", new_chief_link, "--takeover", env=new_chief_env)
+        self.assertEqual(move_still_blocked.returncode, 1)
+        self.assertIn("pending landing(s) L2", move_still_blocked.stderr)
+
+        # Heartbeat from non-chief thread uses T3CODE_THREAD_ID automatically and exits not-chief.
+        hb_other = self.run_record("status", "--heartbeat", "--stale-hours", "1000000", env=new_chief_env)
+        self.assertEqual(hb_other.returncode, 0, hb_other.stderr)
+        self.assertIn("heartbeat: not-chief", hb_other.stdout)
+
+        land_withdraw = self.run_record("land", "--landing", "L2", "--to", "withdrawn",
+                                        "--note", "Confirmed stopped", "--takeover", env=new_chief_env)
+        self.assertEqual(land_withdraw.returncode, 0, land_withdraw.stderr)
+
+        move_ok = self.run_record("move", "--chief", new_chief_link, "--takeover", env=new_chief_env)
+        self.assertEqual(move_ok.returncode, 0, move_ok.stderr)
+        self.assertIn("references/coordinator-move.md#after-either", move_ok.stdout)
+        self.assertIn("force-publish", move_ok.stdout)
+        self.assertNotIn("do not publish from this thread", move_ok.stdout)
+        self.assertEqual(self.head()["chief"], new_chief_link)
+
+        resumed_status = self.run_record("status", "--stale-hours", "1000000", env=new_chief_env)
+        self.assertEqual(resumed_status.returncode, 0, resumed_status.stderr)
+
+    def test_hosting_fragment_refusal_heartbeat_lifecycle_and_jit_pointers(self):
+        # 1) init --hosting and grant --hosting refuse #no_universal_links (bare or angle-bracketed); legacy committed fragment loads and repairs.
+        with tempfile.TemporaryDirectory() as tmp:
+            for idx, bad_hosting in enumerate((
+                "https://claude.ai/artifact/Demo#no_universal_links",
+                "<https://claude.ai/artifact/Demo#no_universal_links>",
+            )):
+                bad_init = subprocess.run(
+                    [sys.executable, str(SCRIPT), "init", "--state", str(Path(tmp) / f"p{idx}.json"),
+                     "--title", "T", "--goal", "G", "--chief", "C", "--request", "R",
+                     "--hosting", bad_hosting],
+                    capture_output=True, text=True, env=GIT_ENV,
+                )
+                self.assertEqual(bad_init.returncode, 1)
+                self.assertIn("must not include #no_universal_links", bad_init.stderr)
+
+        for bad_hosting in (
+            "https://claude.ai/artifact/Demo#no_universal_links",
+            "<https://claude.ai/artifact/Demo#no_universal_links>",
+        ):
+            self.refused("grant", "--hosting", bad_hosting, message="must not include #no_universal_links")
+        self.commit(lambda s: s.update(hosting="https://claude.ai/artifact/Demo#no_universal_links"))
+        _, repaired, res_grant = self.event("grant", "--hosting", "https://claude.ai/artifact/Demo")
+        self.assertEqual(repaired["hosting"], "https://claude.ai/artifact/Demo")
+        self.assertIn("references/hosting.md#render-and-publish", res_grant.stdout)
+        self.assertIn("prepare_sites.py --page", res_grant.stdout)
+        self.assertIn("references/hosting.md#prepare-sites-output", res_grant.stdout)
+
+        # 2) status --turn-end on done fails unless grant.heartbeat is cleared; works on legacy grantless records too.
+        done_prog = program([outcome("A", "landed")])
+        self.program.write(done_prog, "2026-11-15T13:00:00Z")
+        self.serve(prs={"https://example.com/app/pull/A": {"state": "MERGED", "headRefOid": "aaaaaaa", "baseRefName": "main"}})
+        self.run_record("status", "--stale-hours", "1000000")
+        (self.program.folder / "command-center.next.html").replace(self.program.folder / "command-center.html")
+        te_fail = self.run_record("status", "--turn-end", "--stale-hours", "1000000")
+        self.assertEqual(te_fail.returncode, 1)
+        self.assertIn("program is done but grant.heartbeat is not cleared", te_fail.stdout)
+        self.assertIn("references/lifecycle.md#heartbeat", te_fail.stdout)
+
+        # Clearing heartbeat on a legacy grantless record succeeds via the printed command and passes turn-end.
+        self.event("grant", "--heartbeat", "None (program done)")
+        staged = self.program.folder / "command-center.next.html"
+        if staged.exists():
+            staged.replace(self.program.folder / "command-center.html")
+        te_pass = self.run_record("status", "--turn-end", "--stale-hours", "1000000")
+        self.assertEqual(te_pass.returncode, 0, te_pass.stdout + te_pass.stderr)
+        self.assertIn("turn-end: pass. Reminder: show user-facing times in local time", te_pass.stdout)
+        self.assertIn("one-line acknowledgement", te_pass.stdout)
+
+        # 3) Running owners transitioning 0 -> >0 prints re-enable cue once (F4 heartbeat does not swallow; F5 start records).
+        wait_prog = program([outcome("A", "building", blocked="Waiting on login"), outcome("B", "planned")])
+        wait_prog["grant"] = {
+            "date": "2026-11-15", "source": "User", "start": "All", "resolve": "Reversible",
+            "user": "Access", "heartbeat": "Every 10m, task T1",
+        }
+        self.program.write(wait_prog, "2026-11-15T13:00:00Z")
+        self.serve(threads={"thread:A": {"status": "idle"}})
+        wait_out = self.run_record("status", "--stale-hours", "1000000").stdout
+        self.assertIn("buried blocker: A:", wait_out)
+        self.assertIn("references/decisions.md#inbox-items", wait_out)
+        self.assertNotIn("Re-read", wait_out, "status must not print an unconditional SKILL.md re-read banner")
+
+        # F5: Starting a new owner from 0 running prints the cue AND records running=1 so next status does not repeat it.
+        _, _, start_res = self.event("start", "--work", "B", "--owner", "Owner B", "--session", SESSION.format("B"))
+        self.assertIn("heartbeat: running owners resumed (1)", start_res.stdout)
+        self.assertIn("references/lifecycle.md#heartbeat", start_res.stdout)
+
+        self.serve(threads={"thread:A": {"status": "running"}, "thread:B": {"status": "idle"}})
+        after_start_status = self.run_record("status", "--stale-hours", "1000000").stdout
+        self.assertNotIn("running owners resumed", after_start_status)
+
+        # F4: Return to 0 running, then heartbeat wakes on 0 -> 1 without swallowing running; following status emits cue once.
+        self.serve(threads={"thread:A": {"status": "idle"}, "thread:B": {"status": "idle"}})
+        self.run_record("status", "--stale-hours", "1000000")
+        self.serve(threads={"thread:A": {"status": "running"}, "thread:B": {"status": "idle"}})
+        hb_wake = self.run_record("status", "--heartbeat", "--stale-hours", "1000000")
+        self.assertIn("heartbeat: wake", hb_wake.stdout)
+        resumed_out = self.run_record("status", "--stale-hours", "1000000").stdout
+        self.assertIn("heartbeat: running owners resumed (1)", resumed_out)
+        self.assertIn("enabled: true", resumed_out)
+        self.assertIn("references/lifecycle.md#heartbeat", resumed_out)
+        steady_out = self.run_record("status", "--stale-hours", "1000000").stdout
+        self.assertNotIn("running owners resumed", steady_out)
+
+        # Intervening status preserves heartbeat digest/notes so a quiet heartbeat stays quiet.
+        hb_prog = program([outcome("A", "building")])
+        self.program.write(hb_prog, "2026-11-15T13:00:00Z")
+        self.serve(threads={"thread:A": {"status": "running"}})
+        self.run_record("status", "--heartbeat", "--stale-hours", "1000000")
+        self.run_record("status", "--stale-hours", "1000000")
+        hb_quiet = self.run_record("status", "--heartbeat", "--stale-hours", "1000000")
+        self.assertIn("heartbeat: quiet", hb_quiet.stdout)
+
+        # 4) F12: Derive every JIT reference anchor from record.py ref() calls + ITEM_REFS and verify headings exist.
+        ref_dir = Path(__file__).resolve().parents[1] / "references"
+        refs = set(record.ITEM_REFS.values())
+        tree = ast.parse(Path(record.__file__).read_text())
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "ref":
+                if node.args and isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str):
+                    anchor = node.args[1].value if len(node.args) > 1 and isinstance(node.args[1], ast.Constant) else None
+                    refs.add((node.args[0].value, anchor))
+        self.assertGreaterEqual(len(refs), 10)
+        for filename, anchor in refs:
+            target = ref_dir / filename
+            self.assertTrue(target.is_file(), f"missing reference {target}")
+            if anchor is not None:
+                headings = {
+                    re.sub(r"[^a-z0-9 _-]", "", line.lstrip("#").strip().lower()).replace(" ", "-")
+                    for line in target.read_text().splitlines() if line.startswith("#")
+                }
+                self.assertIn(anchor, headings, f"{filename} missing heading anchor #{anchor}")
 
     def test_standing_approvals_remember_list_and_revoke(self):
         # --remember requires --covers and --picks; companion flags without --remember (even empty) are refused.

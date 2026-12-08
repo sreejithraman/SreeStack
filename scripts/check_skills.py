@@ -72,6 +72,10 @@ def markdown_anchors(tokens, markdown):
 
 
 ROOT = Path(__file__).resolve().parents[1]
+# Skills that must stay safely under Claude Code's ~5,000-token per-skill post-compaction re-attach cap.
+SKILL_TOKEN_BUDGETS = {
+    "coordinator": 3800,
+}
 errors = []
 files = [ROOT / p for p in subprocess.check_output(
     ["git", "ls-files", "--cached", "--others", "--exclude-standard"],
@@ -90,6 +94,14 @@ for folder in skills:
         errors.append(f"skills/{folder.name}: missing SKILL.md")
         continue
     text = skill.read_text()
+    budget = SKILL_TOKEN_BUDGETS.get(folder.name)
+    if budget is not None:
+        estimated_tokens = len(text) / 4
+        if estimated_tokens > budget:
+            errors.append(
+                f"{skill.relative_to(ROOT)}: estimated {estimated_tokens:.0f} tokens ({len(text)} chars / 4) "
+                f"exceeds {budget}-token re-attach budget; move detail into code or references/"
+            )
     source_name = folder.name
     frontmatter = re.match(r"\A---\n(.*?)\n---(?:\n|$)", text, re.S)
     if not frontmatter:

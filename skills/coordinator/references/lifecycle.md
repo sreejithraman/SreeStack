@@ -12,15 +12,17 @@ owners are running and timing is unknown, and record a timing reason in `next` w
 unchanged waits.
 
 - **0 running owners, waiting purely on the user:** pause the heartbeat (`enabled: false`) so idle
-  ticks don't compact the thread — the user's reply resumes you immediately. `record.py status`
+  ticks do not burn turns — the user's reply resumes you immediately. `record.py status`
   prints a `hint:` whenever its verdict is `waiting`. On the first ordinary wake or Inbox answer
-  that restores running owners or external waits, explicitly re-enable the paused heartbeat
-  (`enabled: true`) and verify `enabled` and `nextRunAt`.
+  that restores running owners or external waits (`start` and `status` print a resume cue when
+  running owners move from 0 to >0), explicitly re-enable the paused heartbeat (`enabled: true`)
+  and verify `enabled` and `nextRunAt`.
 - **0 running owners, waiting only on slow external events** (upstream issue, teammate review):
   lengthen to 1–6 hours with the reason in `next`.
-- **Long-lived, heavily compacted coordinator thread:** move to a fresh thread via `record.py move`
-  under `coordinator-move.md` instead of letting context rot accumulate. `record.py status` (and
-  `status --heartbeat`, once) warns once `chief` reaches 400 runs or 8,000 items, or times out.
+- **Very large coordinator thread:** move to a fresh thread via `record.py move` under
+  `coordinator-move.md` because very large T3 threads time out on resume and read (compaction-proofing
+  lives in `record.py`). `record.py status` (and `status --heartbeat`, once) warns once `chief`
+  reaches 400 runs or 8,000 items, or times out.
 
 In T3, call `schedule_task` with an interval trigger, `bindToCurrentThread: true`, and this exact
 prompt verbatim — never stuff holds, grants, or model notes into it (`program.json` holds those):
@@ -50,15 +52,23 @@ Bring the record current and pause the heartbeat (`schedule_task` with `enabled:
 
 ## Resume
 
-1. Re-read `SKILL.md`, start from `next`, and run `record.py status`.
-2. Reconcile the record with current files, threads, and forge state, and force-publish the page
+1. Check `chief` in `HEAD:program.json`. If this thread is not `chief`, the user's resume request
+   is the takeover approval: follow Take over in `coordinator-move.md` (reconcile any pending
+   landings with `land --landing <ID> --to cancelling --takeover` per `landing.md` and confirm
+   them `withdrawn` or `landed`, then `move --chief <this thread link> --takeover`) before running
+   `record.py status`.
+2. Re-read `SKILL.md`, start from `next`, and run `record.py status`.
+3. Reconcile the record with current files, threads, and forge state, and force-publish the page
    under `hosting.md` before dispatching new work.
-3. Re-enable the paused heartbeat — or recreate it if deleted/missing, updating `grant.heartbeat` —
+4. Re-enable the paused heartbeat — or recreate it if deleted/missing, updating `grant.heartbeat` —
    and verify `enabled` and `nextRunAt` (upgrade any older heartbeat prompt to the template above).
 
 ## Chief-of-Staff migration
 
-For a program created under the older Chief of Staff skill: run `record.py status` from this skill's
-folder, record the grant (`record.py grant`) from what the user already authorized (citing those
-sources; the resuming message authorizes the heartbeat), set up the heartbeat, and republish the
-page so it shows the Inbox.
+For a program created under the older Chief of Staff skill: first take over if `chief` in
+`HEAD:program.json` is another thread link (as in Resume above, following Take over in
+`coordinator-move.md`; if `chief` is plain prose, `record.py` warns and proceeds, and you can
+record this thread's link with `move --chief <this thread link> --takeover`), then run
+`record.py status` from this skill's folder, record the grant (`record.py grant`) from what the
+user already authorized (citing those sources; the resuming message authorizes the heartbeat), set
+up the heartbeat, and republish the page so it shows the Inbox.

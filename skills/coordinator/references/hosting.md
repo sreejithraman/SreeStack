@@ -12,16 +12,15 @@ strands answers.
 When sharing a Claude artifact link with the user, append `#no_universal_links` so iOS opens it in
 the browser instead of the Claude app (per Claude's
 [app-site association](https://claude.ai/.well-known/apple-app-site-association)); keep `hosting`
-in `program.json` without the fragment.
+in `program.json` without the fragment (`record.py` refuses `#no_universal_links` in `--hosting`).
 
 ## Render and publish
 
 Every `record.py` write renders `HEAD` to `command-center.next.html` beside `command-center.html`
 and prints `page: behind record <commit>` (plus any `files/<hash>.<ext>` images to publish with it)
-when the page changed. Before publishing (including on resume, forced publish, or local-only mode),
-finish triaging any newly ingested owner asks with `resolve` or `bounce` so unscreened asks never
-reach the published Inbox. On resume, coordinator move, or same-thread provider switch, force
-publication even if unchanged so skill updates reach the hosted page.
+when the page changed; staging stays blocked (`page: blocked`) while any ask is `untriaged`. On
+resume, coordinator move, or same-thread provider switch, force publication even if
+unchanged so skill updates reach the hosted page.
 
 Reuse the selected backend's existing target. Switching backends needs no extra approval:
 

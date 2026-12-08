@@ -9,7 +9,8 @@ Scope needs no triage — enforce [Implement's scope rule](../../implement/SKILL
 Owners exhaust their own tools first and decide reversible local choices themselves; they never
 bypass the Inbox by asking the user directly in a worker thread.
 
-Triage every incoming owner ask into one of three outcomes:
+Triage every incoming owner ask (`record.py report` ingests asks as `untriaged`, keeping `status`
+`runnable` and blocking publishing and `status --turn-end` until triaged) into one of three outcomes:
 
 1. **Resolve by default (`record.py resolve`):** settle every reversible, in-scope engineering or
    operational choice within the current grant yourself—even when no spec or doc pre-answers it—and
@@ -33,15 +34,20 @@ Triage every incoming owner ask into one of three outcomes:
    explicitly `withdraw` it (pass `--unblock` only when a landing-phase or `ready`/`shown` ask was
    non-blocking/self-serviceable). Owner reports cannot clear a bounce `--hold` via `blocked: null`.
    Never bounce a routine non-reserved ask — resolve it directly instead. On a 3rd bounce for the
-   same issue (traceable via the `supersedes` chain) without a concrete prerequisite gap, resolve or
-   escalate it yourself.
-3. **Escalate to the Inbox ONLY for reserved classes** (destructive or hard-to-reverse actions—not
-   normal revertible code-only merges, dead-code cleanup, or soft-deletable items; spend;
-   unauthorized credential/access/security changes; outward-facing or public actions; user-visible
-   product, UX, or taste calls including Try choices; grant or program-contract changes—landing
-   authority, finish lines, merge-set composition beyond `landingAuthority`, priority between
-   outcomes, explicit holds, or scope changes; private input or human-only steps like 2FA or
-   physical-device checks; or anything `grant.user` reserves).
+   same issue (`record.py bounce` refuses after 2 prior bounces along a `supersedes` chain),
+   resolve or escalate it yourself.
+3. **Escalate to the Inbox (`record.py escalate --decision <ID> --class <class> --why "<reason>"`)
+   ONLY for reserved classes:**
+   `destructive` (destructive or hard-to-reverse actions—not normal revertible code-only merges,
+   dead-code cleanup, or soft-deletable items), `spend`, `access` (unauthorized
+   credential/access/security changes), `outward` (outward-facing or public actions), `product`
+   (user-visible product, UX, or taste calls including Try choices), `grant` (grant or
+   program-contract changes—landing authority, finish lines, merge-set composition beyond
+   `landingAuthority`, priority between outcomes, explicit holds, or scope changes), `human-only`
+   (private input or human-only steps like 2FA or physical-device checks), or `grant-user`
+   (a program-specific hold recorded in `grant.user`). Escalated Inbox cards are validated for 2+
+   options, 1 recommended option with `recommendation`, explicit `reversible` booleans on every
+   option, and `meanwhile` (fill missing options/fields with `escalate` flags or bounce first).
 
 Never use a blocking question tool for a program decision unless the user is in a live back-and-forth
 with you.
@@ -50,7 +56,7 @@ with you.
 
 Keep open Inbox items at or below **5** (`status` flags an `inbox cap` attention item above 5;
 resolve routine asks, bounce incomplete ones, and batch non-blocking picks rather than trickling
-cards). When revising an open or bounced single-outcome ask from its own report, have the owner
+cards). When revising an untriaged, open, or bounced single-outcome ask from its own report, have the owner
 submit a new ID with `supersedes: "<prior ID>"` so the old card withdraws atomically (clearing any
 bounce `hold` and preserving its phase if omitted) instead of reusing a bounced ID or churning
 duplicate cards; shared, coordinator-authored, or user-reopened gates stay with the coordinator. Each open decision asks **one** question
