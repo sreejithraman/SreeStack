@@ -1159,6 +1159,88 @@ class CommandTests(unittest.TestCase):
         self.assertEqual(over_cap["digest"], over_cap_later["digest"])
         self.assertNotEqual(at_cap["digest"], over_cap["digest"])
 
+    def test_untriaged_asks_escalated_card_completeness_and_buried_blockers(self):
+        from render_dashboard import assess, stage_page
+
+        # Untriaged asks surface as runnable (not waiting/Inbox), stay off rendered Inbox, and block stage_page.
+        state = copy.deepcopy(self.state)
+        state["decisions"].append({
+            "id": "W1-U1", "question": "Use SQLite or JSON?", "date": "2026-11-02T17:00:00Z",
+            "source": "reports/W1.md", "status": "untriaged",
+            "blocks": [{"id": "W1", "phase": "acceptance"}],
+        })
+        validate(state)
+        verdict = assess(state, "2026-11-02T17:10:00Z", {})
+        self.assertEqual(verdict["verdict"], "runnable")
+        self.assertIn(("triage ask", "W1-U1"), [(e["kind"], e["id"]) for e in verdict["runnable"]])
+        self.assertNotIn("W1-U1", [e["id"] for e in verdict["waiting"]])
+        html = render(state)
+        self.assertNotIn(f'id="decision-{"W1-U1".encode().hex()}"', html)
+        self.assertIn("Untriaged ask · blocks acceptance", html)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            prog = Program(Path(tmp))
+            prog.write(state, "2026-11-02T17:00:00Z")
+            stale_next = prog.folder / "command-center.next.html"
+            stale_next.write_text("stale")
+            with self.assertRaisesRegex(ValueError, "cannot stage page while untriaged ask"):
+                stage_page(prog.source, prog.folder / "command-center.html")
+            self.assertFalse(stale_next.exists())
+
+        # Escalated open Inbox cards enforce 2+ options, 1 recommended, reversible bool on every option, recommendation, meanwhile.
+        complete_escalated = {
+            "id": "W1-E1", "question": "Approve paid SMS tier?", "date": "2026-11-02T17:00:00Z",
+            "source": "reports/W1.md", "status": "open",
+            "escalation": {"class": "spend", "reason": "Adds $20/mo SMS spend"},
+            "recommendation": "Use SMS for reliable OTP delivery.",
+            "meanwhile": "W1 finishes non-SMS flows.",
+            "options": [
+                {"label": "Enable SMS ($20/mo)", "effect": "Costs $20/mo; cancel anytime.", "recommended": True, "reversible": False},
+                {"label": "Email only", "effect": "Free; no SMS.", "reversible": True},
+            ],
+            "blocks": [{"id": "W1", "phase": "acceptance"}],
+        }
+        valid_esc = copy.deepcopy(self.state)
+        valid_esc["decisions"].append(complete_escalated)
+        validate(valid_esc)
+
+        for label, mutate, pattern in (
+            ("fewer than 2 options", lambda d: d.update(options=[d["options"][0]]), "at least two options"),
+            ("no recommended option", lambda d: (d["options"][0].pop("recommended"), d.pop("recommendation")), "exactly one recommended"),
+            ("missing reversible flag", lambda d: d["options"][1].pop("reversible"), "explicit reversible boolean"),
+            ("missing recommendation", lambda d: d.pop("recommendation"), r"\.recommendation must be"),
+            ("missing meanwhile", lambda d: d.pop("meanwhile"), r"\.meanwhile must be"),
+            ("invalid escalation class", lambda d: d["escalation"].update(class_="nope") if False else d["escalation"].update({"class": "nope"}), r"\.escalation\.class must be"),
+            ("escalation on untriaged", lambda d: d.update(status="untriaged"), r"\.escalation applies only after escalation"),
+        ):
+            bad = copy.deepcopy(self.state)
+            entry = copy.deepcopy(complete_escalated)
+            mutate(entry)
+            bad["decisions"].append(entry)
+            with self.subTest(case=label), self.assertRaisesRegex(ValueError, pattern):
+                validate(bad)
+
+        # Supersedes must name an existing distinct decision and remain acyclic.
+        bad_sup = copy.deepcopy(self.state)
+        bad_sup["decisions"].append({
+            "id": "W1-S1", "question": "Q?", "date": "2026-11-02T17:00:00Z",
+            "source": "reports/W1.md", "status": "untriaged", "supersedes": "MISSING",
+        })
+        with self.assertRaisesRegex(ValueError, "must name another decision"):
+            validate(bad_sup)
+
+        # Buried blocker: work.blocked without an open Inbox decision raises an attention item, cleared when covered.
+        buried = copy.deepcopy(self.state)
+        work(buried, "W1")["blocked"] = "Needs App Store sign-in"
+        verdict_buried = assess(buried, "2026-11-02T17:10:00Z", {})
+        self.assertIn(("buried blocker", "W1"), [(e["kind"], e["id"]) for e in verdict_buried["attention"]])
+        buried["decisions"].append({
+            "id": "W1-LOGIN", "question": "Sign in to App Store?", "date": "2026-11-02T17:00:00Z",
+            "source": "Coordinator", "status": "open", "blocks": [{"id": "W1", "phase": "access"}],
+        })
+        verdict_covered = assess(buried, "2026-11-02T17:10:00Z", {})
+        self.assertNotIn(("buried blocker", "W1"), [(e["kind"], e["id"]) for e in verdict_covered["attention"]])
+
 
 if __name__ == "__main__":
     unittest.main()

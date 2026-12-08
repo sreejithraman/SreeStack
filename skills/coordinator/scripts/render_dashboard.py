@@ -35,18 +35,19 @@ DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
 ENTRY = ("date", "source", "text")
 START_MODES = ("top-level", "delegated", "adopted")
 LANDING_STATES = ("released", "submitted", "cancelling", "landed", "withdrawn")
-DECISION_STATES = ("open", "answered", "resolved", "bounced", "withdrawn")
+DECISION_STATES = ("untriaged", "open", "answered", "resolved", "bounced", "withdrawn")
+RESERVED_CLASSES = ("destructive", "spend", "access", "outward", "product", "grant", "human-only", "grant-user")
 DISCOVERY_STATUSES = ("open", "routed")
 DISCOVERY_IMPACTS = ("unrelated", "shared-contract", "requested-scope")
 DISCOVERY_REPLIES = ("pending", "sent")
 MAX_OPEN_DECISIONS = 5
-HISTORY = {"date", "source", "answerSource", "rationale", "applied"}  # Decision fields a copied answer never depends on.
+HISTORY = {"date", "source", "answerSource", "rationale", "applied", "escalation", "supersedes"}  # Decision fields a copied answer never depends on.
 PROGRAM_KEYS = ("title", "goal", "finishLine", "demo", "chief", "hosting", "next", "request", "grant", "corrections",
                 "requirements", "approvals", "directions", "landingAuthority", "decisions", "work", "revisits",
                 "discoveries", "landings", "waits")
 GRANT = ("date", "source", "start", "resolve", "user")
 APPROVAL_KEYS = ("id", "date", "source", "text", "covers", "picks", "expires", "revoked")
-DECISION_KEYS = ("id", "question", "date", "source", "status", "reopened", "context", "pictures", "meanwhile", "recommendation",
+DECISION_KEYS = ("id", "question", "date", "source", "status", "reopened", "supersedes", "escalation", "context", "pictures", "meanwhile", "recommendation",
                  "options", "weight", "blocks", "links", "answer", "answerSource", "basis", "rationale", "applied", "hold")
 OPTION_KEYS = ("label", "effect", "image", "recommended", "reversible")
 PICTURE_SHAPES = {"side-by-side": (2, 3), "before-after": (2, 2), "sequence": (2, 8)}  # shape: (fewest, most) images
@@ -62,6 +63,7 @@ IMAGE = re.compile(r"files/[0-9a-f]{16}(?:%s)" % "|".join(re.escape(suffix) for 
 ISO_TIME = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)")
 # Reopening and replacing answers append these audit entries to rationale.
 DECISION_HISTORY_ENTRY = re.compile(rf'{ISO_TIME.pattern}: (?:prior|replaced the earlier) (?:answered|resolved) answer "')
+BOUNCED_ENTRY = re.compile(rf'{ISO_TIME.pattern}: bounced: ')
 
 
 def text(value, path):
@@ -294,7 +296,12 @@ def is_held_bounce(decision):
 
 
 def is_blocking_decision(decision):
-    return decision["status"] == "open" or is_held_bounce(decision)
+    return decision["status"] in {"untriaged", "open"} or is_held_bounce(decision)
+
+
+def untriaged_decisions(state):
+    """IDs of owner asks ingested by report that have not been triaged yet."""
+    return [decision["id"] for decision in state["decisions"] if decision["status"] == "untriaged"]
 
 
 def held(decisions):
@@ -433,6 +440,16 @@ def validate_decision(row, by_id):
         raise ValueError(f"{path}.hold must be true and appears only on a bounced decision")
     if "reopened" in row and (type(row["reopened"]) is not int or row["reopened"] < 1):
         raise ValueError(f"{path}.reopened must be a positive integer")
+    if "reopened" in row and status == "untriaged":
+        raise ValueError(f"{path}.reopened cannot appear on an untriaged ask")
+    if "supersedes" in row:
+        text(row["supersedes"], f"{path}.supersedes")
+    if "escalation" in row:
+        if status == "untriaged":
+            raise ValueError(f"{path}.escalation applies only after escalation")
+        esc = known_keys(obj(row["escalation"], f"{path}.escalation"), f"{path}.escalation", ("class", "reason"))
+        one_of(esc.get("class"), RESERVED_CLASSES, f"{path}.escalation.class")
+        text(esc.get("reason"), f"{path}.escalation.reason")
     if row.get("weight", "judgment") not in {"quick", "judgment"}:
         raise ValueError(f"{path}.weight must be quick or judgment")
     strings(row.get("context", []), f"{path}.context")
@@ -469,6 +486,16 @@ def validate_decision(row, by_id):
         raise ValueError(f"{path}: mark the recommended option to attach its recommendation")
     if row.get("weight") == "quick" and (len(row.get("options", [])) < 2 or not recommended):
         raise ValueError(f"{path}: quick needs at least two options with one recommended")
+    if status == "open" and "escalation" in row:
+        opts = row.get("options", [])
+        if len(opts) < 2:
+            raise ValueError(f"{path}: escalated Inbox decisions need at least two options")
+        if recommended != 1:
+            raise ValueError(f"{path}: escalated Inbox decisions need exactly one recommended option")
+        if not all("reversible" in option for option in opts):
+            raise ValueError(f"{path}: escalated Inbox decisions need an explicit reversible boolean on every option")
+        text(row.get("recommendation"), f"{path}.recommendation")
+        text(row.get("meanwhile"), f"{path}.meanwhile")
     links(row.get("links", []), f"{path}.links")
 
 
@@ -533,6 +560,11 @@ def validate(state):
         validate_work(row, layers)
     for row in decisions:
         validate_decision(row, by_id)
+    decision_ids = {row["id"] for row in decisions}
+    for row in decisions:
+        if "supersedes" in row and (row["supersedes"] == row["id"] or row["supersedes"] not in decision_ids):
+            raise ValueError(f"decisions[{row['id']}].supersedes must name another decision")
+    check_cycles({row["id"]: [row["supersedes"]] if "supersedes" in row else [] for row in decisions}, "decision supersedes")
     validate_edges(work, by_id, layers, held(decisions))
     for row in state.get("revisits", []):
         known_keys(row, f"revisits[{row['id']}]", ("id", "title", "tradeoff", "revisit", "source"))
@@ -597,6 +629,12 @@ def open_blocks(state, identity, phases=None):
             for entry in decision.get("blocks", []) if entry["id"] == identity and (phases is None or entry["phase"] in phases)]
 
 
+def untriaged_blocks(state, identity, phases=None):
+    """Untriaged asks that hold this work until triaged."""
+    return [decision["id"] for decision in state["decisions"] if decision["status"] == "untriaged"
+            for entry in decision.get("blocks", []) if entry["id"] == identity and (phases is None or entry["phase"] in phases)]
+
+
 def held_bounces(state, identity, phases=None):
     """Bounced decisions that still hold this work until superseded by a new ask or withdrawn."""
     return [decision["id"] for decision in state["decisions"] if is_held_bounce(decision)
@@ -604,8 +642,8 @@ def held_bounces(state, identity, phases=None):
 
 
 def blocking_decisions(state, identity, phases=None):
-    """Open decisions and held bounces that currently gate this work."""
-    return open_blocks(state, identity, phases) + held_bounces(state, identity, phases)
+    """Untriaged asks, open decisions, and held bounces that currently gate this work."""
+    return untriaged_blocks(state, identity, phases) + open_blocks(state, identity, phases) + held_bounces(state, identity, phases)
 
 
 def waits_on_need(state, row):
@@ -665,6 +703,7 @@ def orphaned(state, threads):
         if row["state"] in TERMINAL or proposed or at_pr_state:
             continue
         if (live(threads.get(row["id"])) or threads.get(row["id"]) is UNOBSERVED or row["id"] in waits or waits_on_need(state, row)
+                or untriaged_blocks(state, row["id"], None if row["state"] in {"shown", "ready"} else HALTING)
                 or unsatisfied(state, row) or row.get("blocked")):
             continue
         thread = threads.get(row["id"])
@@ -763,6 +802,11 @@ def assess(state, at, threads, stale_hours=STALE_HOURS):
             attention.append(item("approval", identity, f"{row['owner']['name']} waits on an approval in its thread"))
         if row.get("blocked"):
             waiting.append(item("blocked", identity, row["blocked"]))
+            if not open_blocks(state, identity):
+                attention.append(item(
+                    "buried blocker", identity,
+                    "work.blocked is set with no open Inbox decision covering it; if only the user can lift it, open an Inbox decision instead",
+                ))
         if not at_stop(row) and (needs := unsatisfied(state, row)):
             waiting.append(item("dependency", identity, f"needs {', '.join(needs)}"))
         if (parse_time(at) - parse_time(row["checkedAt"])).total_seconds() > stale_hours * 3600:
@@ -773,7 +817,10 @@ def assess(state, at, threads, stale_hours=STALE_HOURS):
                  for identity, current, why, detail in orphaned(state, threads) if identity not in listed]
     open_decision_count = 0
     for decision in state["decisions"]:
-        if decision["status"] == "open":
+        if decision["status"] == "untriaged":
+            runnable.append(item("triage ask", decision["id"],
+                                 f"{decision['question']} (resolve, bounce, or escalate)", decision["date"]))
+        elif decision["status"] == "open":
             open_decision_count += 1
             waiting.append(item("need", decision["id"], decision["question"], decision["date"]))
         elif decision.get("applied") is False:
@@ -801,7 +848,8 @@ def assess(state, at, threads, stale_hours=STALE_HOURS):
         if wait.get("work", "program") in open_rows | {"program"}:
             waiting.append(item("wait", wait.get("work", "program"), f"{wait['on']} until {wait['event']}", wait["date"]))
     has_held_bounce = any(is_held_bounce(decision) for decision in state["decisions"])
-    done = all(at_stop(row) for row in state["work"]) and not waiting and not has_held_bounce
+    has_untriaged = any(decision["status"] == "untriaged" for decision in state["decisions"])
+    done = all(at_stop(row) for row in state["work"]) and not waiting and not has_held_bounce and not has_untriaged
     verdict = "runnable" if runnable else "working" if working else "done" if done else "waiting"
     rows = [[row["id"], row["state"], [[layer["id"], layer["status"], layer.get("head"), layer.get("base")]
                                        for layer in row.get("layers", [])]]
@@ -1148,6 +1196,8 @@ class Program:
             entry = next((entry for entry in decision.get("blocks", []) if entry["id"] == row["id"]), None)
             if decision["status"] == "open" and entry:
                 items.append((entry["phase"] in HALTING, f'Decision · blocks {entry["phase"]}', decision["id"], decision["question"]))
+            elif decision["status"] == "untriaged" and entry:
+                items.append((entry["phase"] in HALTING, f'Untriaged ask · blocks {entry["phase"]}', decision["id"], decision["question"]))
             elif is_held_bounce(decision) and entry:
                 items.append((entry["phase"] in HALTING, f'Held bounce · blocks {entry["phase"]}', decision["id"], decision["question"]))
         items += [(True, STATES[self.by_id[identity]["state"]], identity, self.by_id[identity]["title"]) for identity in row.get("blockedBy", [])]
@@ -1561,6 +1611,13 @@ def stage_page(state_file, page_file):
     if state_file.resolve() in (page_file.resolve(), staged.resolve()):
         raise ValueError(f"{page_file}: the page would overwrite the state file")
     state = validate(committed(state_file))
+    untriaged = untriaged_decisions(state)
+    if untriaged:
+        staged.unlink(missing_ok=True)
+        raise ValueError(
+            f"cannot stage page while untriaged ask(s) remain ({', '.join(untriaged)}); "
+            "triage with resolve, bounce, or escalate before publishing"
+        )
     stage_images(state_file, state, page_file.parent)
     page = render(state, git(state_file, "log", "-1", "--format=%h %cI").split())
 

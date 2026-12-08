@@ -271,7 +271,7 @@ class EventTests(RecordCase):
         resolved = decision(after, open_need["id"])
         self.assertEqual((resolved["status"], resolved["basis"]), ("resolved", "The brief settles it"))
         self.assertNotIn("answerSource", resolved)
-        self.refused("resolve", "--decision", open_need["id"], "--text", "Again", "--basis", "b", message="only an open decision")
+        self.refused("resolve", "--decision", open_need["id"], "--text", "Again", "--basis", "b", message="only an untriaged or open decision")
 
     def test_a_user_answer_over_the_coordinators_call_keeps_the_call_in_its_rationale(self):
         resolved = next(row for row in self.state["decisions"] if row["status"] == "resolved")
@@ -421,7 +421,7 @@ class ReportTests(RecordCase):
         self.assertEqual(row["evidence"], [{"label": "Interrupted export resumes once", "url": "https://example.com/run/8"}])
         self.assertEqual(row["acceptance"], "untested: Burst timing")
         need = decision(after, "W1-D9")
-        self.assertEqual((need["status"], need["source"], need["blocks"]), ("open", "reports/W1.md", [{"id": "W1", "phase": "landing"}]))
+        self.assertEqual((need["status"], need["source"], need["blocks"]), ("untriaged", "reports/W1.md", [{"id": "W1", "phase": "landing"}]))
         self.assertTrue(earlier <= utc(need["date"]) <= datetime.now(timezone.utc))
         self.assertEqual(after["waits"], self.state["waits"], "a wait the owner still reports keeps its first date")
         self.assertEqual(self.commits()[0], "W1 report: ready, asks W1-D9")
@@ -1250,16 +1250,22 @@ class PictureTests(RecordCase):
         before, after, option = (self.picture_file(f"{label}.png", f"\x89PNG {label}".encode()) for label in ("before", "after", "option"))
         names = {path: content_name(path.read_bytes(), ".png") for path in (before, after, option)}
         ReportTests.write_report(self, {"outcome": "W1", "state": "building", "asks": [{
-            "id": "W1-D9", "question": "Which empty state?", "pictures": {"shape": "before-after", "images": [
+            "id": "W1-D9", "question": "Which empty state?", "meanwhile": "W1 pauses visual polish.",
+            "recommendation": "Hint reduces empty-screen confusion.",
+            "pictures": {"shape": "before-after", "images": [
                 {"image": str(before)}, {"image": str(after), "caption": "With the hint"}]},
-            "options": [{"label": "Hint", "effect": "Shows a hint.", "image": str(option), "recommended": True},
-                        {"label": "Blank", "effect": "Stays blank."}]}]})
-        _, record, _ = self.event("report", "--work", "W1")
+            "options": [{"label": "Hint", "effect": "Shows a hint.", "image": str(option), "recommended": True, "reversible": True},
+                        {"label": "Blank", "effect": "Stays blank.", "reversible": True}]}]})
+        _, record, result = self.event("report", "--work", "W1")
         need = decision(record, "W1-D9")
+        self.assertEqual(need["status"], "untriaged")
         self.assertEqual(need["pictures"], {"shape": "before-after", "images": [
             {"image": names[before]}, {"image": names[after], "caption": "With the hint"}]})
         self.assertEqual(need["options"][0]["image"], names[option])
         self.assertEqual(self.committed_files(), sorted([*names.values(), "program.json"]))
+        self.assertIn("page: blocked by untriaged ask(s) W1-D9", result.stdout)
+        self.assertFalse((self.program.folder / "command-center.next.html").exists())
+        self.event("escalate", "--decision", "W1-D9", "--class", "product", "--why", "User-visible empty-state UX")
         page = (self.program.folder / "command-center.next.html").read_text()
         self.assertIn('class="pictures before-after"', page)
         for name in names.values():
@@ -1289,7 +1295,7 @@ class PictureTests(RecordCase):
         self.assertEqual(decision(record, "W5-T")["pictures"], {"images": [{"image": content_name(b"\x89PNG two", ".png")}]},
                          "a new set replaces the old one")
         self.refused("picture", "--decision", "W5-T", "--shape", "before-after", "--image", str(first), message="takes exactly 2 images")
-        self.refused("picture", "--decision", "W0-D1", "--image", str(first), message="pictures go on open decisions")
+        self.refused("picture", "--decision", "W0-D1", "--image", str(first), message="pictures go on untriaged or open decisions")
         self.refused("picture", "--decision", "W5-T", "--option", "1", "--image", str(first), "--image", str(second),
                      message="an option takes one picture")
         self.refused("picture", "--decision", "W5-T", "--image", str(self.program.folder.parent / "missing.png"), message="cannot read")
@@ -1714,7 +1720,8 @@ class LifecycleMutationTests(RecordCase):
         self.assertEqual(old_gate["status"], "withdrawn")
         self.assertNotIn("hold", old_gate)
         self.assertIn("superseded by W1-GATE2", old_gate["rationale"])
-        self.assertEqual(new_gate["status"], "open")
+        self.assertEqual(new_gate["status"], "untriaged")
+        self.assertEqual(new_gate["supersedes"], "W1-GATE")
         self.assertEqual(new_gate["blocks"], [{"id": "W1", "phase": "landing"}])
         self.refused("land", "--work", "W1", message="W1 is held by W1-GATE2")
 
@@ -1757,7 +1764,7 @@ class LifecycleMutationTests(RecordCase):
         self.assertNotIn("applied", decision(applied_after, "W6-D1"))
         self.assertNotIn("W6-D1", [entry["id"] for entry in assess(applied_after, "2026-11-02T17:35:00Z", {})["runnable"]])
 
-        self.refused("bounce", "--decision", "W6-D1", "--missing", "Again", message="only an open decision can be bounced")
+        self.refused("bounce", "--decision", "W6-D1", "--missing", "Again", message="only an untriaged or open decision can be bounced")
         self.refused("answer", "--decision", "W6-D1", "--option", "1", "--source", "User", message="was bounced")
         self.refused("resolve", "--decision", "W6-D1", "--option", "1", "--basis", "Rule", message="was bounced")
         self.refused("reopen", "--decision", "W6-D1", "--why", "Reopen bounced", message="only a resolved or answered decision")
@@ -1780,7 +1787,7 @@ class LifecycleMutationTests(RecordCase):
             }],
         })
         _, after_first, res_first = self.event("report", "--work", "W6")
-        self.assertEqual(decision(after_first, "W6-D2")["status"], "open")
+        self.assertEqual(decision(after_first, "W6-D2")["status"], "untriaged")
         self.assertIn("bounce", res_first.stdout)
 
         # Invalid supersedes (missing/withdrawn, cross-work, coordinator-authored, multi-work, or user-reopened) are refused.
@@ -1794,9 +1801,9 @@ class LifecycleMutationTests(RecordCase):
                 ],
             }],
         })
-        self.refused("report", "--work", "W6", message="must name an open or bounced decision")
+        self.refused("report", "--work", "W6", message="must name an untriaged, open, or bounced decision")
 
-        # Sibling owner W2 cannot supersede W6's open ask W6-D2.
+        # Sibling owner W2 cannot supersede W6's untriaged ask W6-D2.
         put_report("W2", {
             "outcome": "W2", "state": "building",
             "asks": [{
@@ -1807,15 +1814,15 @@ class LifecycleMutationTests(RecordCase):
                 ],
             }],
         })
-        self.refused("report", "--work", "W2", message="can only revise an open or bounced ask from reports/W2.md")
-        self.assertEqual(decision(self.head(), "W6-D2")["status"], "open")
+        self.refused("report", "--work", "W2", message="can only revise an untriaged, open, or bounced ask from reports/W2.md")
+        self.assertEqual(decision(self.head(), "W6-D2")["status"], "untriaged")
 
         # Coordinator-authored or multi-work asks cannot be superseded by a single owner report.
         put_report("W6", {
             "outcome": "W6", "state": "building",
             "asks": [{"id": "W6-HIJACK1", "supersedes": "W6-COORD", "question": "Try?", "phase": "proof"}],
         })
-        self.refused("report", "--work", "W6", message="can only revise an open or bounced ask from reports/W6.md")
+        self.refused("report", "--work", "W6", message="can only revise an untriaged, open, or bounced ask from reports/W6.md")
 
         put_report("W6", {
             "outcome": "W6", "state": "building",
@@ -1828,6 +1835,8 @@ class LifecycleMutationTests(RecordCase):
             "outcome": "W6", "state": "building",
             "asks": [{
                 "id": "W6-D3", "supersedes": "W6-D2", "question": "Refined question with evidence?",
+                "meanwhile": "W6 continues local tests.",
+                "recommendation": "Do A is reversible and matches convention.",
                 "options": [
                     {"label": "Do A", "effect": "Does A.", "recommended": True, "reversible": True},
                     {"label": "Do B", "effect": "Does B.", "reversible": True},
@@ -1837,11 +1846,13 @@ class LifecycleMutationTests(RecordCase):
         _, after_sup, res_sup = self.event("report", "--work", "W6")
         self.assertEqual(decision(after_sup, "W6-D2")["status"], "withdrawn")
         self.assertIn("superseded by W6-D3", decision(after_sup, "W6-D2")["rationale"])
-        self.assertEqual(decision(after_sup, "W6-D3")["status"], "open")
+        self.assertEqual(decision(after_sup, "W6-D3")["status"], "untriaged")
+        self.assertEqual(decision(after_sup, "W6-D3")["supersedes"], "W6-D2")
         self.assertEqual(decision(after_sup, "W6-D3")["blocks"], [{"id": "W6", "phase": "landing"}])
         self.assertIn("withdrew W6-D2", res_sup.stdout)
 
-        # A decision reopened by the user cannot be superseded by an owner report or bounced.
+        # Escalate W6-D3 before user answers it, then verify a reopened decision cannot be superseded or bounced.
+        self.event("escalate", "--decision", "W6-D3", "--class", "product", "--why", "User-visible choice")
         self.event("answer", "--decision", "W6-D3", "--option", "1", "--source", "User msg")
         self.event("applied", "--decision", "W6-D3")
         self.event("reopen", "--decision", "W6-D3", "--why", "User changed mind")
@@ -1851,6 +1862,114 @@ class LifecycleMutationTests(RecordCase):
             "asks": [{"id": "W6-D4", "supersedes": "W6-D3", "question": "Overwrite reopen?", "phase": "proof"}],
         })
         self.refused("report", "--work", "W6", message="was reopened by the user")
+
+    def test_untriaged_ask_enforces_triage_escalation_completeness_and_bounce_cap(self):
+        def put_report(work_id, block):
+            report_path = self.program.folder / "reports" / f"{work_id}.md"
+            report_path.parent.mkdir(parents=True, exist_ok=True)
+            report_path.write_text("```json\n" + json.dumps(block) + "\n```\n")
+
+        # 1) Owner ask is ingested as untriaged, blocks staging/turn-end, refuses user answer, and surfaces as runnable.
+        put_report("W6", {
+            "outcome": "W6", "state": "building",
+            "asks": [{
+                "id": "W6-A1", "question": "Spend $25/mo on external queue?", "phase": "proof",
+                "options": [
+                    {"label": "Use managed queue", "effect": "Costs $25/mo."},
+                    {"label": "Use local queue", "effect": "Free; local only."},
+                ],
+            }],
+        })
+        _, after_rep, res_rep = self.event("report", "--work", "W6")
+        self.assertEqual(decision(after_rep, "W6-A1")["status"], "untriaged")
+        self.assertIn("page: blocked by untriaged ask(s) W6-A1", res_rep.stdout)
+        self.assertFalse((self.program.folder / "command-center.next.html").exists())
+        self.refused("answer", "--decision", "W6-A1", "--option", "1", "--source", "User", message="is untriaged")
+
+        te = self.run_record("status", "--turn-end", "--stale-hours", "1000000", "--json")
+        self.assertEqual(te.returncode, 1)
+        payload = json.loads(te.stdout)
+        self.assertEqual(payload["verdict"], "runnable")
+        self.assertEqual(payload["page"], "blocked")
+        self.assertIn(("triage ask", "W6-A1"), [(e["kind"], e["id"]) for e in payload["runnable"]])
+
+        # 2) Escalating an incomplete ask fails closed; filling missing fields via escalate flags succeeds.
+        self.refused("escalate", "--decision", "W6-A1", "--class", "spend", "--why", "$25/mo vendor cost",
+                     message="exactly one recommended option")
+        _, esc_after, esc_res = self.event(
+            "escalate", "--decision", "W6-A1", "--class", "spend", "--why", "$25/mo vendor cost",
+            "--recommended", "2", "--irreversible", "1", "--reversible", "2",
+            "--recommendation", "Local queue is free and sufficient for v1.",
+            "--meanwhile", "W6 continues unit tests.",
+        )
+        esc_row = decision(esc_after, "W6-A1")
+        self.assertEqual(esc_row["status"], "open")
+        self.assertEqual(esc_row["escalation"], {"class": "spend", "reason": "$25/mo vendor cost"})
+        self.assertIn("page: behind record", esc_res.stdout)
+        self.assertTrue((self.program.folder / "command-center.next.html").exists())
+        self.refused("escalate", "--decision", "W6-A1", "--class", "spend", "--why", "again",
+                     message="only an untriaged ask can be escalated")
+
+        # 3) --class grant-user requires grant.user in program record.
+        self.commit(lambda s: s.pop("grant", None))
+        put_report("W6", {
+            "outcome": "W6", "state": "building",
+            "asks": [{
+                "id": "W6-GU1", "question": "Hold release?", "phase": "acceptance",
+                "meanwhile": "W6 waits.", "recommendation": "Hold until sign-off.",
+                "options": [
+                    {"label": "Hold", "effect": "Waits.", "recommended": True, "reversible": True},
+                    {"label": "Ship", "effect": "Ships.", "reversible": False},
+                ],
+            }],
+        })
+        self.event("report", "--work", "W6")
+        self.refused("escalate", "--decision", "W6-GU1", "--class", "grant-user", "--why", "Custom hold",
+                     message="requires grant.user")
+        self.event("resolve", "--decision", "W6-GU1", "--option", "1", "--basis", "Reversible local hold")
+        self.assertEqual(decision(self.head(), "W6-GU1")["status"], "resolved")
+        self.event("applied", "--decision", "W6-GU1")
+
+        # 4) 3rd-bounce cap along a supersedes chain: bounces 1 and 2 succeed; bounce 3 is refused.
+        put_report("W6", {
+            "outcome": "W6", "state": "building",
+            "asks": [{"id": "W6-B1", "question": "Attempt 1?", "phase": "proof"}],
+        })
+        self.event("report", "--work", "W6")
+        self.event("bounce", "--decision", "W6-B1", "--missing", "Missing evidence 1")
+        self.event("applied", "--decision", "W6-B1")
+
+        # Non-bounced intermediate revision (W6-B2 -> superseded directly by W6-B2R) does not count as a bounce.
+        put_report("W6", {
+            "outcome": "W6", "state": "building",
+            "asks": [{"id": "W6-B2", "supersedes": "W6-B1", "question": "Attempt 2?", "phase": "proof"}],
+        })
+        self.event("report", "--work", "W6")
+        put_report("W6", {
+            "outcome": "W6", "state": "building",
+            "asks": [{"id": "W6-B2R", "supersedes": "W6-B2", "question": "Attempt 2 revised?", "phase": "proof"}],
+        })
+        self.event("report", "--work", "W6")
+        self.event("bounce", "--decision", "W6-B2R", "--missing", "Missing evidence 2")
+        self.event("applied", "--decision", "W6-B2R")
+
+        put_report("W6", {
+            "outcome": "W6", "state": "building",
+            "asks": [{
+                "id": "W6-B3", "supersedes": "W6-B2R", "question": "Attempt 3?", "phase": "proof",
+                "meanwhile": "W6 pauses.", "recommendation": "Pick A.",
+                "options": [
+                    {"label": "A", "effect": "Does A.", "recommended": True, "reversible": True},
+                    {"label": "B", "effect": "Does B.", "reversible": True},
+                ],
+            }],
+        })
+        self.event("report", "--work", "W6")
+        self.refused("bounce", "--decision", "W6-B3", "--missing", "Missing evidence 3",
+                     message="already has 2 prior bounces in its supersedes chain (W6-B3 -> W6-B2R -> W6-B2 -> W6-B1)")
+        # Coordinator resolves or escalates it instead.
+        self.event("escalate", "--decision", "W6-B3", "--class", "product", "--why", "Needs user call after 2 bounces")
+        self.assertEqual(decision(self.head(), "W6-B3")["status"], "open")
 
     def test_standing_approvals_remember_list_and_revoke(self):
         # --remember requires --covers and --picks; companion flags without --remember (even empty) are refused.

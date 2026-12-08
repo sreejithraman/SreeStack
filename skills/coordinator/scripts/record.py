@@ -22,13 +22,13 @@ import subprocess
 import sys
 from urllib.parse import unquote, urlsplit
 
-from render_dashboard import (ACTIVE, APPROVAL_KEYS, DECISION_KEYS, DISCOVERY_IMPACTS, FINISH_LINES, GRANT, HALTING, IMAGE_SUFFIXES, LAYER_KEYS,
+from render_dashboard import (ACTIVE, APPROVAL_KEYS, BOUNCED_ENTRY, DECISION_KEYS, DISCOVERY_IMPACTS, FINISH_LINES, GRANT, HALTING, IMAGE_SUFFIXES, LAYER_KEYS,
                               LIVE_LAYERS, OWNER_KEYS, OPTION_KEYS, PENDING_LANDINGS, PHASES, PICTURE_SHAPES,
-                              PROGRAM_KEYS, READY_LAYERS, STALE_HOURS, STATES, TERMINAL, WORK_KEYS, assess,
+                              PROGRAM_KEYS, READY_LAYERS, RESERVED_CLASSES, STALE_HOURS, STATES, TERMINAL, WORK_KEYS, assess,
                               blocking_decisions, check_pictures, committed, content_name, dead_base, effective_finish,
                               fields, git, git_env, known_keys, layout, now, observation, open_blocks, page_files,
                               parse_time, pending_landing, place, quoted, recorded_threads, records, revision,
-                              stage_page, unsatisfied, validate)
+                              stage_page, unsatisfied, untriaged_decisions, validate)
 
 
 VERDICTS = ("pass", "fail", "blocked", "untested")
@@ -219,13 +219,45 @@ def reopen_decision(state, at, identity, why, blocks=None):
     return f"{identity} reopened", notes
 
 
+def bounce_chain(state, identity):
+    """Return (prior_bounces, chain_ids) walking supersedes ancestors (with rationale fallback)."""
+    by_id = {d["id"]: d for d in state["decisions"]}
+    superseded_by = {}
+    for d in state["decisions"]:
+        match = re.search(r"withdrawn: superseded by ([^\s]+)", d.get("rationale", ""))
+        if match:
+            superseded_by.setdefault(match[1], d["id"])
+    chain = [identity]
+    seen = {identity}
+    prior_bounces = 0
+    cur_id = identity
+    while True:
+        cur = by_id.get(cur_id)
+        parent_id = (cur.get("supersedes") if cur else None) or superseded_by.get(cur_id)
+        if not parent_id or parent_id in seen or parent_id not in by_id:
+            break
+        seen.add(parent_id)
+        chain.append(parent_id)
+        parent = by_id[parent_id]
+        if parent["status"] == "bounced" or BOUNCED_ENTRY.search(parent.get("rationale", "")):
+            prior_bounces += 1
+        cur_id = parent_id
+    return prior_bounces, chain
+
+
 def bounce_decision(state, at, identity, missing, hold=False, unblock=False):
     """Bounce an incomplete, premature, or self-serviceable ask back to its owner."""
     row = decision_row(state, identity)
-    if row["status"] != "open":
-        raise Refused(f"{identity} is {row['status']}; only an open decision can be bounced")
+    if row["status"] not in {"untriaged", "open"}:
+        raise Refused(f"{identity} is {row['status']}; only an untriaged or open decision can be bounced")
     if row.get("reopened"):
         raise Refused(f"{identity} was reopened by the user and stays with the user")
+    prior_bounces, chain = bounce_chain(state, identity)
+    if prior_bounces >= 2:
+        raise Refused(
+            f"{identity} already has {prior_bounces} prior bounces in its supersedes chain ({' -> '.join(chain)}); "
+            "on a 3rd bounce for the same issue, resolve or escalate it yourself"
+        )
     reason = missing.strip()
     if not reason:
         raise Refused("bounce needs --missing: what the owner must check, fix, or do itself")
@@ -244,6 +276,47 @@ def bounce_decision(state, at, identity, missing, hold=False, unblock=False):
         put(row, "hold", True, DECISION_KEYS)
     affected = ", ".join(entry["id"] for entry in row.get("blocks", [])) or "its owner"
     return f"{identity} bounced", [f"return {identity} to {affected} with what is missing ({reason}), then run applied"]
+
+
+def escalate_decision(state, at, identity, reserved_class, why, meanwhile=None, recommendation=None,
+                      weight=None, recommended=None, reversible_opts=None, irreversible_opts=None):
+    """Escalate an untriaged owner ask to the user's Inbox under a named reserved class or grant.user hold."""
+    row = decision_row(state, identity)
+    if row["status"] != "untriaged":
+        raise Refused(f"{identity} is {row['status']}; only an untriaged ask can be escalated")
+    if reserved_class not in RESERVED_CLASSES:
+        raise Refused(f"escalation class must be one of {', '.join(RESERVED_CLASSES)}")
+    reason = why.strip()
+    if not reason:
+        raise Refused("escalate needs --why: the reserved class reason or grant.user hold")
+    if reserved_class == "grant-user" and not (state.get("grant", {}).get("user") or "").strip():
+        raise Refused("--class grant-user requires grant.user in the program record; use a standard reserved class or record grant.user first")
+    options = row.get("options", [])
+    if recommended is not None:
+        if not 1 <= recommended <= len(options):
+            raise Refused(f"{identity} has no option {recommended}")
+        for idx, opt in enumerate(options, start=1):
+            if idx == recommended:
+                put(opt, "recommended", True, OPTION_KEYS)
+            else:
+                opt.pop("recommended", None)
+    rev_set = set(reversible_opts or [])
+    irrev_set = set(irreversible_opts or [])
+    if rev_set & irrev_set:
+        raise Refused("the same option cannot be both --reversible and --irreversible")
+    for idx in sorted(rev_set | irrev_set):
+        if not 1 <= idx <= len(options):
+            raise Refused(f"{identity} has no option {idx}")
+        put(options[idx - 1], "reversible", idx in rev_set, OPTION_KEYS)
+    if meanwhile is not None:
+        put(row, "meanwhile", meanwhile, DECISION_KEYS)
+    if recommendation is not None:
+        put(row, "recommendation", recommendation, DECISION_KEYS)
+    if weight is not None:
+        put(row, "weight", weight, DECISION_KEYS)
+    row["status"] = "open"
+    put(row, "escalation", {"class": reserved_class, "reason": reason}, DECISION_KEYS)
+    return f"{identity} escalated ({reserved_class})", []
 
 
 def withdraw_decision(state, at, identity, why, allow_bounced=False):
@@ -719,11 +792,12 @@ def report(state, at, work, block, source, files):
             notes.append(f"decision {ask.get('id')} is already recorded; left as it is")
             continue
         inherited_phase = None
+        supersedes_id = None
         if "supersedes" in ask:
             prior_id = ask["supersedes"]
             prior = next((decision for decision in state["decisions"] if decision["id"] == prior_id), None)
-            if prior is None or prior["status"] not in {"open", "bounced"}:
-                raise Refused(f"asks[{index}].supersedes {prior_id!r} must name an open or bounced decision")
+            if prior is None or prior["status"] not in {"untriaged", "open", "bounced"}:
+                raise Refused(f"asks[{index}].supersedes {prior_id!r} must name an untriaged, open, or bounced decision")
             if prior.get("reopened"):
                 raise Refused(
                     f"asks[{index}].supersedes {prior_id!r} was reopened by the user; "
@@ -733,17 +807,20 @@ def report(state, at, work, block, source, files):
             work_blocks = [entry for entry in prior_blocks if entry["id"] == work]
             other_blocks = [entry["id"] for entry in prior_blocks if entry["id"] != work]
             if prior.get("source") != source or not work_blocks:
-                raise Refused(f"asks[{index}].supersedes {prior_id!r} can only revise an open or bounced ask from {source}")
+                raise Refused(f"asks[{index}].supersedes {prior_id!r} can only revise an untriaged, open, or bounced ask from {source}")
             if other_blocks:
                 raise Refused(
                     f"asks[{index}].supersedes {prior_id!r} also blocks {', '.join(other_blocks)}; "
                     "reconcile shared gates with coordinator withdraw"
                 )
             inherited_phase = work_blocks[0]["phase"]
+            supersedes_id = prior_id
             withdraw_decision(state, at, prior_id, f"superseded by {ask.get('id')}", allow_bounced=True)
             notes.append(f"withdrew {prior_id} (superseded by {ask.get('id')})")
         ask_pictures(ask, index, files)
-        decision = {"id": ask.get("id"), "question": ask.get("question"), "date": at, "source": source, "status": "open"}
+        decision = {"id": ask.get("id"), "question": ask.get("question"), "date": at, "source": source, "status": "untriaged"}
+        if supersedes_id is not None:
+            decision["supersedes"] = supersedes_id
         decision |= {key: ask[key] for key in ("context", "pictures", "meanwhile", "recommendation", "options", "weight")
                      if key in ask}
         decision["blocks"] = [{"id": work, "phase": ask["phase"] if "phase" in ask else (inherited_phase or "acceptance")}]
@@ -756,7 +833,11 @@ def report(state, at, work, block, source, files):
     message = f"{work} report: {block['state']}"
     if asked:
         message += f", asks {', '.join(asked)}"
-        notes.append(f"triage {', '.join(asked)}: resolve routine reversible asks with `resolve`, bounce incomplete or self-serviceable asks with `bounce`, or leave reserved-class asks open for the user")
+        notes.append(
+            f"triage {', '.join(asked)} before publishing: resolve routine reversible asks with `resolve`, "
+            "bounce incomplete or self-serviceable asks with `bounce`, or escalate reserved-class asks with "
+            "`escalate --class <class> --why ...`"
+        )
     if followed:
         message += f", followups {', '.join(followed)}"
         if to_route:
@@ -776,9 +857,11 @@ def settle(state, at, identity, answer, status, source=None, basis=None):
     row = decision_row(state, identity)
     if row["status"] in {"bounced", "withdrawn"}:
         raise Refused(f"{identity} was {row['status']}")
-    if status == "resolved" and row["status"] != "open":
-        raise Refused(f"{identity} is {row['status']}; only an open decision can be resolved")
-    if row["status"] != "open":
+    if status == "resolved" and row["status"] not in {"untriaged", "open"}:
+        raise Refused(f"{identity} is {row['status']}; only an untriaged or open decision can be resolved")
+    if status == "answered" and row["status"] == "untriaged":
+        raise Refused(f"{identity} is untriaged; triage it with resolve, bounce, or escalate before recording a user answer")
+    if row["status"] not in {"untriaged", "open"}:
         earlier = f"{at}: replaced the earlier {row['status']} answer {json.dumps(row['answer'], ensure_ascii=False)}"
         earlier += f" (basis: {row.pop('basis')})." if "basis" in row else f" (source: {row.pop('answerSource')})."
         put(row, "rationale", f"{row['rationale']} {earlier}" if row.get("rationale") else earlier, DECISION_KEYS)
@@ -851,10 +934,10 @@ def answer_pasted(state, at, text, source):
 
 
 def set_pictures(state, identity, images, option=None, shape=None):
-    """Give an open decision its pictures, or one option its picture; images are (files/ name, caption) pairs."""
+    """Give an untriaged or open decision its pictures, or one option its picture; images are (files/ name, caption) pairs."""
     row = decision_row(state, identity)
-    if row["status"] != "open":
-        raise Refused(f"{identity} is {row['status']}; pictures go on open decisions")
+    if row["status"] not in {"untriaged", "open"}:
+        raise Refused(f"{identity} is {row['status']}; pictures go on untriaged or open decisions")
     if option is not None:
         if len(images) != 1 or images[0][1] or shape:
             raise Refused("an option takes one picture, captioned by the option's label, and no shape")
@@ -1663,14 +1746,23 @@ class Record:
 
     def render(self):
         """Stage HEAD's page and say whether the published page is behind it."""
+        staged = self.page.with_name(f"{self.page.stem}.next{self.page.suffix}")
         try:
+            state = validate(committed(self.file))
+            untriaged = untriaged_decisions(state)
+            if untriaged:
+                staged.unlink(missing_ok=True)
+                print(
+                    f"page: blocked by untriaged ask(s) {', '.join(untriaged)}; "
+                    "triage with resolve, bounce, or escalate before publishing."
+                )
+                return False
             head = self.git("rev-parse", "--short", "HEAD").strip()
             behind = stage_page(self.file, self.page)
         except (OSError, ValueError) as error:
             print(f"page: render failed after the record was saved: {error}. Retry with render_dashboard.py --page.")
             return False
         if behind:
-            staged = self.page.with_name(f"{self.page.stem}.next{self.page.suffix}")
             files = page_files(staged.read_text())
             beside = f" with {', '.join(files)} from beside it" if files else ""
             print(f"page: behind record {head}. Publish {staged}{beside}, then move it over {self.page}.")
@@ -1817,6 +1909,20 @@ def arguments():
     choice.add_argument("--option", type=int)
     choice.add_argument("--text")
 
+    command = commands.add_parser("escalate", parents=[shared], help="Escalate an untriaged owner ask to the user's Inbox")
+    command.add_argument("--decision", required=True)
+    command.add_argument("--class", dest="reserved_class", required=True, choices=RESERVED_CLASSES,
+                         help="Reserved class or grant-user hold that requires the user's decision")
+    command.add_argument("--why", required=True, help="Why this reserved class or grant.user hold applies")
+    command.add_argument("--meanwhile", help="Set or update what continues while open")
+    command.add_argument("--recommendation", help="Set or update the recommendation rationale")
+    command.add_argument("--weight", choices=("quick", "judgment"), help="Set or update Inbox card weight")
+    command.add_argument("--recommended", type=int, help="Mark option N (1-based) as recommended")
+    command.add_argument("--reversible", dest="reversible_opts", type=int, action="append",
+                         help="Mark option N (1-based) reversible: true; repeatable")
+    command.add_argument("--irreversible", dest="irreversible_opts", type=int, action="append",
+                         help="Mark option N (1-based) reversible: false; repeatable")
+
     command = commands.add_parser("bounce", parents=[shared], help="Bounce an incomplete, premature, or self-serviceable ask back to its owner")
     command.add_argument("--decision", required=True)
     command.add_argument("--missing", required=True, help="What the owner must check, fix, or do itself before re-asking")
@@ -1938,6 +2044,10 @@ def event(args, state, at, files):
         row = decision_row(state, args.decision)
         return settle(state, at, args.decision, option_label(row, args.option) if args.option else args.text,
                       "resolved", basis=args.basis)
+    if args.command == "escalate":
+        return escalate_decision(state, at, args.decision, args.reserved_class, args.why,
+                                 args.meanwhile, args.recommendation, args.weight, args.recommended,
+                                 args.reversible_opts, args.irreversible_opts)
     if args.command == "applied":
         return applied(state, args.decision)
     if args.command == "land":
@@ -1980,8 +2090,9 @@ def check_status(args, record, read_pr, read_thread):
         moved = [row["id"] for row in state["work"] if row["id"] in threads and seen_moved(row, threads[row["id"]], at)]
         if moved:
             print(f"unrecorded: the owner state of {', '.join(moved)} moved since status recorded it; run status and publish")
-        result |= {"uncommitted": dirty, "unrecorded": moved, "notes": [],
-                   "page": "current" if record.render() else "behind"}
+        page_current = record.render()
+        page_status = "current" if page_current else ("blocked" if untriaged_decisions(state) else "behind")
+        result |= {"uncommitted": dirty, "unrecorded": moved, "notes": [], "page": page_status}
         result["passes"] = result["page"] == "current" and not dirty and not moved and result["verdict"] != "runnable"
         if result["passes"]:
             record.remember(result["digest"])
