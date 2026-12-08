@@ -115,10 +115,11 @@ decision requests.
   for a second opinion, or [replace the owner](references/reuse-and-recovery.md#replace-an-owner)
   only on repeated failure.
 - **Decision request:** return apart from the progress report with an ID, the exact question and
-  source, affected work, options with any recommendation, and what continues meanwhile. Forward it
-  to the user (or the caller's async Inbox when one exists) meaning intact. It stays open until the
-  person answers or withdraws it, or a workflow authorizes settling it; silence, progress, and
-  recommendations settle nothing.
+  source, affected work, options with one recommendation and risk/rollback when relevant, and what
+  continues meanwhile. Never bypass a session caller's Inbox by asking the user directly in a child
+  thread. Forward unresolved requests to the user (or the caller's async Inbox when one exists)
+  meaning intact. It stays open until the person answers or withdraws it, or a workflow authorizes
+  settling or bouncing it; silence, progress, and recommendations settle nothing.
 
 ## Accept
 

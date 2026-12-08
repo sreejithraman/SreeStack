@@ -25,12 +25,14 @@ to update `next` in the same commit; run `<command> --help` for full flags):
 | Add, update, scrap, or rebase a work row | `work --id W1 [--add --title "<t>" --repo "<r>" --finish-line land] [--blocked-by W0] [--provisional-basis "..." --provisional-clears "..." --provisional-on W0] [--scrap \| --rebase-onto main [--stack-on L1]] [--decision D1 --option 1 --answer-source "<msg>"]` |
 | Owner started or adopted | `start --work W1 --owner "Retry owner" --session <thread link> [--mode top-level\|delegated\|adopted] [--replace]` |
 | Owner report arrived | `report --work W1` |
-| User answered a decision | `answer --decision W6-D1 --option 1 --source "<msg>"` (or `--text`, `--pasted` on stdin) |
+| User answered a decision | `answer --decision W6-D1 --option 1 --source "<msg>" [--remember "<rule>" --covers "<class>" --picks "<pick>" [--expires YYYY-MM-DD]]` (or `--text`, `--pasted` on stdin) |
+| Manage standing approvals | `approval --list` or `approval --add --source "<msg>" --text "<rule>" --covers "<class>" --picks "<pick>" [--expires YYYY-MM-DD]` or `approval --revoke <ID>` |
 | Attach pictures to an open decision | `picture --decision W6-D1 --shape before-after --image /abs/a.png --image /abs/b.png --caption "After"` (or `--option 2 --image /abs/shot.png`) |
-| Coordinator settled a decision under triage | `resolve --decision W6-D2 --option 1 --basis "<source; why reversible>"` |
+| Coordinator settled a decision under triage | `resolve --decision W6-D2 --option 1 --basis "<why reversible; approval ID or source>"` |
+| Bounce an incomplete or self-serviceable ask | `bounce --decision W6-D2 --missing "<what the owner must check, fix, or do itself>" [--hold \| --unblock]` |
 | Reopen a settled decision | `reopen --decision W6-D2 --why "<reason>" [--block W1:landing]` |
 | Withdraw a decision | `withdraw --decision W6-D2 --why "<reason>"` |
-| Passed answer to affected owners | `applied --decision W6-D1` |
+| Passed answers or bounces to affected owners | `applied --decision W6-D1` |
 | Release or update a landing | `land --work W1` or `land --landing L2 --to submitted\|cancelling\|landed\|withdrawn [--note "<why>"]` |
 | Record or clear a wait | `wait --on "<what>" --event "<ends it>" [--work W1] [--clear]` |
 | Add or route a discovery / deferred follow-up | `discovery --id W1-F1 --route "<work ID \| snip ID \| issue \| declined>" [--reply-sent]` (or `--add ...`, or `--id W1-F1 --reply-sent`) |
@@ -38,7 +40,7 @@ to update `next` in the same commit; run `<command> --help` for full flags):
 | Check forge/threads and verdict | `status` (also `--heartbeat`, `--turn-end`, `--json`, `--exit-code`) |
 
 Each write command stamps ISO UTC times from its own clock, validates through `render_dashboard.py`,
-commits, and stages `command-center.next.html` (`programs` is read-only; `status` updates
+commits, and stages `command-center.next.html` (`programs` and `approval --list` are read-only; `status` updates
 observations and `seen` state as needed; `move` commits `chief` without staging a page). A refusal
 changes nothing. If it refuses over an uncommitted `program.json` change, show the printed diff to
 the user and settle it before building on it (`render_dashboard.py --check` + commit to keep, or
@@ -66,7 +68,7 @@ compaction scratchpad:
 
 ## Rare hand edits
 
-For fields with no CLI flag yet (`corrections`, `requirements`, `approvals`, `directions`,
+For fields with no CLI flag yet (`corrections`, `requirements`, `directions`,
 `revisits`, `tickets`, `owner.resources`/`handled`/`tasks`), edit `program.json` in
 place — never regenerate the whole file — using `date -u +%Y-%m-%dT%H:%M:%SZ` for timestamps:
 
@@ -95,6 +97,7 @@ type ReportBlock = {
   proof?: { assertion: string; verdict: "pass"|"fail"|"blocked"|"untested"; url?: string }[];
   shown?: { label: string; url: string; access?: string; image?: string }[]; // image: abs path
   asks?: { id: string; question: string; phase?: "start"|"access"|"proof"|"acceptance"|"landing";
+    supersedes?: string; // prior open or bounced single-outcome ask ID from this report to withdraw atomically
     context?: string[]; pictures?: { shape?: "side-by-side"|"before-after"|"sequence";
       images: { image: string; caption?: string }[] };
     meanwhile?: string; recommendation?: string;
@@ -127,7 +130,7 @@ enforced by `record.py` and `render_dashboard.py`:
 - **Halting vs. non-halting phases:** `start`, `access`, and `proof` halt work; `acceptance` and
   `landing` let building/proof continue (and cover a shown Try or ready stop).
 - **Runnable triggers:** unstarted ready rows, idle owners with no wait/blocker/halting decision,
-  unapplied answers, unrouted open discoveries (`followups`), routed discoveries with a pending
+  unapplied answers or bounces, unrouted open discoveries (`followups`), routed discoveries with a pending
   held deferred PR reply (`reply: "pending"`), or a reversible recommended decision halting
   startable work (provisional start).
 - **Dead base:** an outcome that was `scrapped` or whose layers are all `closed` without landing.

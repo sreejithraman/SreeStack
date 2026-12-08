@@ -1656,6 +1656,266 @@ class LifecycleMutationTests(RecordCase):
         self.assertIn("withdrawn: Superseded by W9", row["rationale"])
         self.refused("withdraw", "--decision", resolved["id"], "--why", "Again", message="already withdrawn")
 
+    def test_bounce_preserves_coordinator_owned_gate_across_states_and_reasks(self):
+        # 1) Bouncing a landing-phase gate on in-review work fails closed unless --hold or --unblock is explicit.
+        def in_review_with_gate(state):
+            state["decisions"].append({
+                "id": "W1-GATE", "question": "Approve landing?", "date": "2026-11-02T17:00:00Z",
+                "source": "reports/W1.md", "status": "open", "blocks": [{"id": "W1", "phase": "landing"}],
+            })
+            state["decisions"].append({
+                "id": "W1-NOTE", "question": "Optional polish?", "date": "2026-11-02T17:00:00Z",
+                "source": "reports/W1.md", "status": "open", "blocks": [{"id": "W1", "phase": "acceptance"}],
+            })
+
+        self.commit(in_review_with_gate)
+        self.refused("bounce", "--decision", "W1-GATE", "--missing", "Attach before/after renders",
+                     message="gates landing or ready/shown work (W1)")
+        _, held_after, _ = self.event("bounce", "--decision", "W1-GATE", "--missing", "Attach before/after renders", "--hold")
+        self.assertIs(decision(held_after, "W1-GATE")["hold"], True)
+        self.assertNotIn("blocked", work(held_after, "W1"))
+        self.event("applied", "--decision", "W1-GATE")
+
+        # 2) Owner reports ready with blocked:null (and ready layers) — bounce --hold stays in effect and blocks land.
+        report_path = self.program.folder / "reports" / "W1.md"
+        report_path.parent.mkdir(parents=True, exist_ok=True)
+        w1_layers = [dict(layer, status="ready") for layer in work(self.head(), "W1")["layers"]]
+        report_path.write_text("```json\n" + json.dumps({
+            "outcome": "W1", "state": "ready", "layers": w1_layers, "blocked": None,
+        }) + "\n```\n")
+        self.event("report", "--work", "W1")
+        # Now W1 is ready, so bouncing W1-NOTE (acceptance phase) also fails closed without --hold/--unblock.
+        self.refused("bounce", "--decision", "W1-NOTE", "--missing", "Non-blocking polish",
+                     message="gates landing or ready/shown work (W1)")
+        self.event("bounce", "--decision", "W1-NOTE", "--missing", "Non-blocking polish", "--unblock")
+        self.event("applied", "--decision", "W1-NOTE")
+        self.refused("land", "--work", "W1", message="W1 is held by W1-GATE")
+
+        # 3) Re-submitting the bounced ID directly is refused; re-submitting a new ID with supersedes links and replaces it.
+        report_path.write_text("```json\n" + json.dumps({
+            "outcome": "W1", "state": "ready", "layers": w1_layers,
+            "asks": [{"id": "W1-GATE", "question": "Retry same ID?", "phase": "landing"}],
+        }) + "\n```\n")
+        self.refused("report", "--work", "W1", message="was bounced; submit a new id with supersedes: 'W1-GATE'")
+
+        report_path.write_text("```json\n" + json.dumps({
+            "outcome": "W1", "state": "ready", "layers": w1_layers,
+            "asks": [{
+                "id": "W1-GATE2", "supersedes": "W1-GATE", "question": "Approve landing with renders?",
+                "options": [
+                    {"label": "Land W1", "effect": "Merges W1.", "recommended": True},
+                    {"label": "Hold", "effect": "Keeps PR open."},
+                ],
+            }],
+        }) + "\n```\n")
+        _, sup_after, _ = self.event("report", "--work", "W1")
+        old_gate = decision(sup_after, "W1-GATE")
+        new_gate = decision(sup_after, "W1-GATE2")
+        self.assertEqual(old_gate["status"], "withdrawn")
+        self.assertNotIn("hold", old_gate)
+        self.assertIn("superseded by W1-GATE2", old_gate["rationale"])
+        self.assertEqual(new_gate["status"], "open")
+        self.assertEqual(new_gate["blocks"], [{"id": "W1", "phase": "landing"}])
+        self.refused("land", "--work", "W1", message="W1 is held by W1-GATE2")
+
+        # 4) Coordinator can also bounce with --hold and explicitly withdraw the held bounce to release the gate.
+        self.event("bounce", "--decision", "W1-GATE2", "--missing", "No longer needed", "--hold")
+        _, withdrawn_after, _ = self.event("withdraw", "--decision", "W1-GATE2", "--why", "Gate cleared by user")
+        self.assertEqual(decision(withdrawn_after, "W1-GATE2")["status"], "withdrawn")
+        self.assertNotIn("hold", decision(withdrawn_after, "W1-GATE2"))
+        _, _, _ = self.event("land", "--work", "W1")
+
+    def test_bounce_and_supersedes_keep_inbox_clean(self):
+        # Add coordinator-authored and multi-work asks up front before recording event commits.
+        def add_guarded_decisions(state):
+            state["decisions"].append({
+                "id": "W6-COORD", "question": "Coordinator gate?", "date": "2026-11-02T17:00:00Z",
+                "source": "Coordinator note", "status": "open", "blocks": [{"id": "W6", "phase": "landing"}],
+            })
+            state["decisions"].append({
+                "id": "W6-SHARED", "question": "Shared gate?", "date": "2026-11-02T17:00:00Z",
+                "source": "reports/W6.md", "status": "open",
+                "blocks": [{"id": "W6", "phase": "landing"}, {"id": "W2", "phase": "landing"}],
+            })
+
+        self.commit(add_guarded_decisions)
+
+        # Bounce an open ask back to its owner; applied=False keeps it runnable and fails turn-end until applied.
+        _, after, result = self.event("bounce", "--decision", "W6-D1", "--missing", "Check OpenAPI spec and use browse first")
+        bounced = decision(after, "W6-D1")
+        self.assertEqual(bounced["status"], "bounced")
+        self.assertIs(bounced["applied"], False)
+        self.assertIn("bounced: Check OpenAPI spec and use browse first", bounced["rationale"])
+        self.assertIn("return W6-D1 to W6", result.stdout)
+        self.assertIn("pass your bounce to W6", " ".join(entry["text"] for entry in assess(after, "2026-11-02T17:30:00Z", {})["runnable"]))
+        (self.program.folder / "command-center.next.html").replace(self.program.folder / "command-center.html")
+        turn_end_pending = self.run_record("status", "--turn-end", "--stale-hours", "1000000")
+        self.assertNotEqual(turn_end_pending.returncode, 0)
+        self.assertIn("W6-D1", turn_end_pending.stdout + turn_end_pending.stderr)
+
+        _, applied_after, _ = self.event("applied", "--decision", "W6-D1")
+        self.assertNotIn("applied", decision(applied_after, "W6-D1"))
+        self.assertNotIn("W6-D1", [entry["id"] for entry in assess(applied_after, "2026-11-02T17:35:00Z", {})["runnable"]])
+
+        self.refused("bounce", "--decision", "W6-D1", "--missing", "Again", message="only an open decision can be bounced")
+        self.refused("answer", "--decision", "W6-D1", "--option", "1", "--source", "User", message="was bounced")
+        self.refused("resolve", "--decision", "W6-D1", "--option", "1", "--basis", "Rule", message="was bounced")
+        self.refused("reopen", "--decision", "W6-D1", "--why", "Reopen bounced", message="only a resolved or answered decision")
+        self.refused("withdraw", "--decision", "W6-D1", "--why", "Already closed", message="already bounced")
+
+        # Owner submits a new ask, then supersedes it atomically in a follow-up report.
+        def put_report(work_id, block):
+            report_path = self.program.folder / "reports" / f"{work_id}.md"
+            report_path.parent.mkdir(parents=True, exist_ok=True)
+            report_path.write_text("```json\n" + json.dumps(block) + "\n```\n")
+
+        put_report("W6", {
+            "outcome": "W6", "state": "building",
+            "asks": [{
+                "id": "W6-D2", "question": "First draft question?", "phase": "landing",
+                "options": [
+                    {"label": "Do A", "effect": "Does A.", "recommended": True, "reversible": True},
+                    {"label": "Do B", "effect": "Does B.", "reversible": True},
+                ],
+            }],
+        })
+        _, after_first, res_first = self.event("report", "--work", "W6")
+        self.assertEqual(decision(after_first, "W6-D2")["status"], "open")
+        self.assertIn("bounce", res_first.stdout)
+
+        # Invalid supersedes (missing/withdrawn, cross-work, coordinator-authored, multi-work, or user-reopened) are refused.
+        put_report("W6", {
+            "outcome": "W6", "state": "building",
+            "asks": [{
+                "id": "W6-D3", "supersedes": "W6-NOPE", "question": "Bad supersede?", "phase": "proof",
+                "options": [
+                    {"label": "Do A", "effect": "Does A.", "recommended": True, "reversible": True},
+                    {"label": "Do B", "effect": "Does B.", "reversible": True},
+                ],
+            }],
+        })
+        self.refused("report", "--work", "W6", message="must name an open or bounced decision")
+
+        # Sibling owner W2 cannot supersede W6's open ask W6-D2.
+        put_report("W2", {
+            "outcome": "W2", "state": "building",
+            "asks": [{
+                "id": "W2-D9", "supersedes": "W6-D2", "question": "Cross-work hijack?", "phase": "proof",
+                "options": [
+                    {"label": "Do A", "effect": "Does A.", "recommended": True},
+                    {"label": "Do B", "effect": "Does B."},
+                ],
+            }],
+        })
+        self.refused("report", "--work", "W2", message="can only revise an open or bounced ask from reports/W2.md")
+        self.assertEqual(decision(self.head(), "W6-D2")["status"], "open")
+
+        # Coordinator-authored or multi-work asks cannot be superseded by a single owner report.
+        put_report("W6", {
+            "outcome": "W6", "state": "building",
+            "asks": [{"id": "W6-HIJACK1", "supersedes": "W6-COORD", "question": "Try?", "phase": "proof"}],
+        })
+        self.refused("report", "--work", "W6", message="can only revise an open or bounced ask from reports/W6.md")
+
+        put_report("W6", {
+            "outcome": "W6", "state": "building",
+            "asks": [{"id": "W6-HIJACK2", "supersedes": "W6-SHARED", "question": "Try shared?", "phase": "proof"}],
+        })
+        self.refused("report", "--work", "W6", message="also blocks W2")
+
+        # Valid supersedes withdraws W6-D2 and records W6-D3 atomically, preserving W6-D2's landing phase when omitted.
+        put_report("W6", {
+            "outcome": "W6", "state": "building",
+            "asks": [{
+                "id": "W6-D3", "supersedes": "W6-D2", "question": "Refined question with evidence?",
+                "options": [
+                    {"label": "Do A", "effect": "Does A.", "recommended": True, "reversible": True},
+                    {"label": "Do B", "effect": "Does B.", "reversible": True},
+                ],
+            }],
+        })
+        _, after_sup, res_sup = self.event("report", "--work", "W6")
+        self.assertEqual(decision(after_sup, "W6-D2")["status"], "withdrawn")
+        self.assertIn("superseded by W6-D3", decision(after_sup, "W6-D2")["rationale"])
+        self.assertEqual(decision(after_sup, "W6-D3")["status"], "open")
+        self.assertEqual(decision(after_sup, "W6-D3")["blocks"], [{"id": "W6", "phase": "landing"}])
+        self.assertIn("withdrew W6-D2", res_sup.stdout)
+
+        # A decision reopened by the user cannot be superseded by an owner report or bounced.
+        self.event("answer", "--decision", "W6-D3", "--option", "1", "--source", "User msg")
+        self.event("applied", "--decision", "W6-D3")
+        self.event("reopen", "--decision", "W6-D3", "--why", "User changed mind")
+        self.refused("bounce", "--decision", "W6-D3", "--missing", "Try bounce", message="was reopened by the user")
+        put_report("W6", {
+            "outcome": "W6", "state": "building",
+            "asks": [{"id": "W6-D4", "supersedes": "W6-D3", "question": "Overwrite reopen?", "phase": "proof"}],
+        })
+        self.refused("report", "--work", "W6", message="was reopened by the user")
+
+    def test_standing_approvals_remember_list_and_revoke(self):
+        # --remember requires --covers and --picks; companion flags without --remember (even empty) are refused.
+        self.refused("answer", "--decision", "W6-D1", "--option", "1", "--source", "User msg",
+                     "--remember", "Rule without covers", message="requires --covers and --picks")
+        self.refused("answer", "--decision", "W6-D1", "--option", "1", "--source", "User msg",
+                     "--covers", "", message="require --remember")
+
+        # Empty explicit ID and timestamp-formatted --expires are refused.
+        self.refused("approval", "--add", "--id", "   ", "--source", "User", "--text", "Rule",
+                     "--covers", "scope", "--picks", "pick", message="non-empty string")
+        self.refused("approval", "--add", "--source", "User", "--text", "Rule",
+                     "--covers", "scope", "--picks", "pick", "--expires", "2099-12-31T23:59:59Z",
+                     message="calendar date YYYY-MM-DD")
+
+        # Answer + remember records the standing approval in program.json in the same commit with auto-ID A1.
+        _, after, res = self.event(
+            "answer", "--decision", "W6-D1", "--option", "1", "--source", "User msg: always use browse",
+            "--remember", "Owners drive signed-in Chrome via browse and hand off only for 2FA",
+            "--covers", "console clicks", "--picks", "Use browse on signed-in Chrome",
+            "--expires", "2099-12-31",
+        )
+        self.assertIn("recorded standing approval A1", res.stdout)
+        self.assertTrue(any(row["id"] == "A1" and row["covers"] == "console clicks" for row in after["approvals"]))
+
+        # Duplicate explicit ID is refused.
+        self.refused("approval", "--add", "--id", "A1", "--source", "User", "--text", "Dup",
+                     "--covers", "dup", "--picks", "dup", message="duplicate")
+
+        # Add A2 (active) and an expired approval via CLI and verify --list prints active text only.
+        self.event(
+            "approval", "--add", "--source", "User msg 2", "--text", "Second rule",
+            "--covers", "second", "--picks", "second",
+        )
+        self.event(
+            "approval", "--add", "--id", "A-EXP", "--source", "Old msg", "--text", "Expired rule",
+            "--covers", "old", "--picks", "old", "--expires", "2020-01-01",
+        )
+        listed = subprocess.run([
+            sys.executable, str(SCRIPT), "approval", "--list", "--state", str(self.program.source),
+        ], check=True, capture_output=True, text=True)
+        self.assertIn("A1: covers=console clicks | picks=Use browse on signed-in Chrome", listed.stdout)
+        self.assertIn("A2: covers=second | picks=second", listed.stdout)
+        self.assertNotIn("A-EXP", listed.stdout)
+
+        # Revoke marks A1 with a revoked timestamp (retained in program.json), hides it from --list,
+        # refuses double-revoke, and never reuses A1 when allocating the next auto-ID (A3).
+        _, after_rev, _ = self.event("approval", "--revoke", "A1")
+        revoked_a1 = next(row for row in after_rev["approvals"] if row["id"] == "A1")
+        self.assertIn("revoked", revoked_a1)
+        self.refused("approval", "--revoke", "A1", message="already revoked")
+        self.refused("approval", "--revoke", "A-NOPE", message="no approval A-NOPE")
+
+        listed_after = subprocess.run([
+            sys.executable, str(SCRIPT), "approval", "--list", "--state", str(self.program.source),
+        ], check=True, capture_output=True, text=True)
+        self.assertNotIn("A1:", listed_after.stdout)
+        self.assertIn("A2:", listed_after.stdout)
+
+        _, after_next, _ = self.event(
+            "approval", "--add", "--source", "User msg 3", "--text", "Third rule",
+            "--covers", "third", "--picks", "third",
+        )
+        self.assertTrue(any(row["id"] == "A3" for row in after_next["approvals"]))
+
     def test_move_transfers_chief_and_live_owner_routes_without_publish_prompt(self):
         new_chief = SESSION.format("new-chief")
         _, after, result = self.event("move", "--chief", new_chief)

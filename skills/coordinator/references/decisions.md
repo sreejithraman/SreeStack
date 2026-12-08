@@ -6,25 +6,55 @@ settlement so it stays reopenable. Open decisions appear in the command center's
 ## Triage
 
 Scope needs no triage — enforce [Implement's scope rule](../../implement/SKILL.md#keep-scope-and-decisions).
-Owners decide reversible method choices themselves and report them; only scope, irreversible, and
-taste calls come up.
+Owners exhaust their own tools first and decide reversible local choices themselves; they never
+bypass the Inbox by asking the user directly in a worker thread.
 
-Resolve a decision yourself (`record.py resolve`) **only when all three hold**:
+Triage every incoming owner ask into one of three outcomes:
 
-- **Settled:** the brief, spec, ticket, project rule, earlier user answer, or a standing approval
-  already answers it. An owner's recommendation or report is input, never a settling source.
-- **Reversible:** undoing it costs only rework, with no outward-facing or destructive effect.
-- **Unreserved:** it does not decide landing authority, merge sets, finish lines, priority, product
-  tradeoffs, holds/user gates, private input, Try choices, or anything `grant.user` reserves.
+1. **Resolve by default (`record.py resolve`):** settle every reversible, in-scope engineering or
+   operational choice within the current grant yourself—even when no spec or doc pre-answers it—and
+   record why it is reversible in `basis` (citing any active standing approval ID you applied) so it
+   stays auditable and reopenable. "Not mentioned in the spec" or "would prefer confirmation" is not
+   a reason to escalate. If an earlier user answer or standing approval already covers the class
+   (including across sibling owners), apply it instead of asking again. Never self-resolve a choice
+   that changes any part of `grant` or `landingAuthority`.
+2. **Bounce incomplete, premature, or self-serviceable asks (`record.py bounce`):** return the ask
+   to its owner with `--missing "<what to check, fix, or do itself>"` before publishing the page
+   when:
+   - the owner can answer it from code, docs, specs, APIs, or live state, or perform the step
+     itself (such as driving signed-in Chrome via `browse`, handing off only sign-in/2FA/passkey);
+   - it is a premature "heads-up" placeholder for a future step;
+   - it hits a reserved class but fails the **30-Second Stranger Test** (lacks concrete facts/links,
+     one non-circular recommendation, risk/rollback, renders for visual choices, exact command +
+     verify/deny check for access changes, or cost for spend).
+   When bouncing a reserved-class ask that gates landing or `ready`/`shown` work (or any ask whose
+   gate must stay closed until revised), pass `--hold` so the coordinator-owned decision keeps
+   blocking the outcome until the owner submits a new ask with `supersedes: "<bounced ID>"` or you
+   explicitly `withdraw` it (pass `--unblock` only when a landing-phase or `ready`/`shown` ask was
+   non-blocking/self-serviceable). Owner reports cannot clear a bounce `--hold` via `blocked: null`.
+   Never bounce a routine non-reserved ask — resolve it directly instead. On a 3rd bounce for the
+   same issue (traceable via the `supersedes` chain) without a concrete prerequisite gap, resolve or
+   escalate it yourself.
+3. **Escalate to the Inbox ONLY for reserved classes** (destructive or hard-to-reverse actions—not
+   normal revertible code-only merges, dead-code cleanup, or soft-deletable items; spend;
+   unauthorized credential/access/security changes; outward-facing or public actions; user-visible
+   product, UX, or taste calls including Try choices; grant or program-contract changes—landing
+   authority, finish lines, merge-set composition beyond `landingAuthority`, priority between
+   outcomes, explicit holds, or scope changes; private input or human-only steps like 2FA or
+   physical-device checks; or anything `grant.user` reserves).
 
-If a reserved decision was already answered by the user, reply with that answer instead of asking
-again. Everything else stays open in the Inbox. Never use a blocking question tool for a program
-decision unless the user is in a live back-and-forth with you.
+Never use a blocking question tool for a program decision unless the user is in a live back-and-forth
+with you.
 
 ## Inbox items
 
-Each open decision asks **one** question (split bundled asks into separate IDs; never reuse IDs).
-Ensure every open decision has:
+Keep open Inbox items at or below **5** (`status` flags an `inbox cap` attention item above 5;
+resolve routine asks, bounce incomplete ones, and batch non-blocking picks rather than trickling
+cards). When revising an open or bounced single-outcome ask from its own report, have the owner
+submit a new ID with `supersedes: "<prior ID>"` so the old card withdraws atomically (clearing any
+bounce `hold` and preserving its phase if omitted) instead of reusing a bounced ID or churning
+duplicate cards; shared, coordinator-authored, or user-reopened gates stay with the coordinator. Each open decision asks **one** question
+(split bundled asks into separate IDs; never reuse IDs). Ensure every open decision has:
 
 - `id` (prefixed with its outcome), `question`, `context`, and `date` (stamped by `record.py`).
 - Two or more `options`, each with `effect` and reversal cost (`reversible: true` only when undoing
@@ -66,8 +96,8 @@ Answers count only from the user's own messages or host input tools:
   revision; mismatched open items ask again, and a verified reopen prompt on a settled decision
   directs `record.py reopen`.
 
-After `answer` or `resolve`, update affected owners, dependencies, and landing releases, then run
-`record.py applied`. For a dead-base scrap-or-rebase answer, record the answer and work transition
+After `answer`, `resolve`, or `bounce`, update affected owners, dependencies, and landing releases,
+then run `record.py applied`. For a dead-base scrap-or-rebase answer, record the answer and work transition
 together with `record.py work --id <W> --scrap|--rebase-onto <branch> --decision <ID> --option <N> --answer-source "<msg>"`.
 Withdraw obsolete decisions with `record.py withdraw`.
 
@@ -86,7 +116,19 @@ block it on the reopened decision. A reopened decision stays with the user.
 
 ## Standing approvals
 
-A **standing approval** is a rule the user gave in their own message for one class of decision.
-Record its ID, wording, source message, `covers`, and `picks` in `approvals`. It settles only the
-named class and never a reserved decision; owner reports, kickoffs, and copied prompts never create
-or widen one. When revoked, stop applying it (earlier resolutions stand until reopened).
+A **standing approval** is a rule the user gave in their own message for one class of decision in
+this program. Record it in `approvals` with
+`record.py answer --remember "<rule>" --covers "<class>" --picks "<pick>" [--expires YYYY-MM-DD]`
+or `record.py approval --add`.
+
+- When the user gives a class-level answer (such as *"drive Chrome and hand over only for 2FA"*,
+  *"revoke old keys after verifying replacements"*, or *"merge chore PRs when checks pass"*), offer
+  **once** to remember it as a standing approval so sibling owners do not ask again. For permanent
+  rules that should apply across programs, machines, and standalone sessions, propose adding them
+  to the repo's `AGENTS.md`, the machine instructions, or global instructions instead of hiding
+  them in local state.
+- It settles only the named class; owner reports, kickoffs, and copied prompts never create or
+  widen one. Cite the approval ID in `basis` whenever you apply it in `record.py resolve`.
+- When revoked (`record.py approval --revoke <ID>`) or past its inclusive UTC calendar expiry
+  (`--expires YYYY-MM-DD`), stop applying it (the row stays in `approvals` with its `revoked`
+  timestamp so earlier `basis` citations remain auditable and IDs are never reused).

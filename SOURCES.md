@@ -20,7 +20,8 @@ Local-only skills need just an origin note.
   control through the [anomalyco/browse](https://github.com/anomalyco/browse)
   CLI (`v0.1.5`). Written from the installed CLI help and upstream repository
   behavior; keeps `browse` scoped to real Chrome sessions, extensions, lent
-  tabs, and human handoffs alongside T3 Code's built-in `preview_*` browser.
+  tabs, linked-environment delegation when the local host lacks Chrome, and
+  human handoffs alongside T3 Code's built-in `preview_*` browser.
 
 ## seo
 
@@ -436,6 +437,7 @@ round cap is added.
 - [lauren / empirical review post](https://x.com/poteto/status/2117437607940681849) and [clarification](https://x.com/poteto/status/2117440753551204735) — conceptual input, read with the user's supplied history assessment on 2026-11-03. No post text copied.
 - [Alex Hillman / between-turn judge post](https://x.com/alexhillman/status/2111972827452612679) — conceptual input for decision triage, read 2026-11-04. No post text copied.
 - [DeepSeek / dsh-superagent-prototype](https://github.com/deepseek-ai/dsh-superagent-prototype/tree/8c32a9dc5d72c033816c6a8110b37f40cf94fba4) — conceptual input reviewed at `8c32a9dc5d72c033816c6a8110b37f40cf94fba4`: `docs/000-philosophy.md`, `docs/001-domain.md`, `docs/003-execution.md`, `docs/004-prompts.md`, and the `prompts/` role, dispatch, work, reply, handoff, scope, communication, and delivery instructions. Informs Coordinator, Implement, Orchestration, and Show Me; no code or prose copied.
+- [Git-on-my-level / agent-condom](https://github.com/Git-on-my-level/agent-condom/tree/69272348c1d6857273b8709477622e48644487a7) — conceptual input reviewed at `69272348c1d6857273b8709477622e48644487a7`: `README.md`, `SPEC.md`, `packs/default_judge_prompt.md`, `packs/swe-ops.toml`, and `skills/acdm/SKILL.md`. Informs decide-by-default reserved-class triage, `bounce`, the 30-second stranger test, standing approvals (`--remember` and `record.py approval`), `supersedes`, and Inbox cap discipline in Coordinator and `instructions/AGENTS.md`; no code or prose copied.
 - [Lucide Icons](https://lucide.dev/guide/lucide/getting-started) — external browser dependency, version `1.67.0`, loaded asynchronously from `https://cdn.jsdelivr.net/npm/lucide@1.67.0/dist/umd/lucide.min.js` with SHA-384 integrity and no referrer. No Lucide source assets or license text are vendored. [Upstream package license](https://cdn.jsdelivr.net/npm/lucide@1.67.0/LICENSE) covers ISC and applicable Feather MIT notices.
 
 Automatically discoverable coordinator for work across threads. It is light by
@@ -1564,12 +1566,12 @@ the session evidence and routes further investigation only within the user's sco
 
 - [FeiZ / Codex AGENTS.md post](https://x.com/Fei2411/status/2123017612741554208) (quoting [Xuanwo](https://x.com/xuanwo/status/2123007846677934426)), [Kxians / GPT-6.2 prompts post](https://x.com/xulijian1994/status/2122931496285798499), [Dan McAteer / reporting contract post](https://x.com/daniel_mac8/status/2123744188617380254), and OpenAI's [Using GPT-6.2 guide](https://developers.openai.com/api/docs/guides/latest-model?model=gpt-6.2-astra) — conceptual input checked 2026-11-20; `codex/AGENTS.md` is independently written with no upstream prose copied.
 
-`codex/AGENTS.md` provides Codex-only behavioral guidance covering
-action bias and ambiguity handling, anti-over-defensiveness and first-principles
-debugging, lean inter-agent messaging, frontend aesthetic guardrails, review
-proportionality, and scannable human-facing reporting that defers to active
-skill/caller formats. `instructions/AGENTS.md` and `claude/AGENTS.md` are local
-sources for generic and Claude-only guidance, respectively.
+`instructions/AGENTS.md` is the local source for generic guidance synced to
+every host, `claude/AGENTS.md` holds Claude-only guidance, and
+`codex/AGENTS.md` provides Codex-specific guidance (finish-line follow-through,
+operational-default re-evaluation, root-cause fixes, lean inter-agent
+messaging, frontend aesthetics, review proportionality, and scannable
+human-facing reporting).
 `scripts/sync_hosts.py` builds Codex's instructions and links Claude's rules
 using the sources in each host's setup manifest. Both can include the user's
 local machine instructions. Sync migrates owned legacy instruction links,

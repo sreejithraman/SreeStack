@@ -40,13 +40,23 @@ browse status
 If `browse status` reports `Extension: connected` (or `browse status --json`
 shows a connected browser), proceed—ignore `Agents: none has browse. Run
 'browse install'.`, because this setup intentionally uses the CLI without
-per-provider MCP registration. If `browse` is missing, tell the user to install
-it with `curl -fsSL https://opencode.ai/browse/install | bash -s -- --agent
-none` and add the Chrome Web Store extension it opens. If the extension is not
-connected or paired, pass the exact next step from `browse status` (or
-`nextStep` from `browse status --json`) and stop—do not retry-loop. Never run
-`browse install`, `update`, `uninstall`, `set hostname`, or `settings` changes
-unless the user asks.
+per-provider MCP registration. Otherwise, follow this order:
+
+1. **Try a linked environment when delegation is allowed.** If `browse` is
+   missing or the extension is not connected on this host, check whether a
+   linked environment has the user's signed-in Chrome and delegate the `browse`
+   step there before asking the user to click through a web console manually.
+   If your assignment disallows delegation, return the browser gap to your
+   caller instead of stopping with manual console steps for the user.
+2. **Otherwise report the exact local blocker and stop** (do not retry-loop):
+   if `browse` is missing, tell the user to install it with
+   `curl -fsSL https://opencode.ai/browse/install | bash -s -- --agent none`
+   and add the Chrome Web Store extension it opens; if the extension is not
+   connected or paired, pass the exact next step from `browse status` (or
+   `nextStep` from `browse status --json`).
+
+Never run `browse install`, `update`, `uninstall`, `set hostname`, or
+`settings` changes unless the user asks.
 
 ## Run the loop: inspect, act, verify
 

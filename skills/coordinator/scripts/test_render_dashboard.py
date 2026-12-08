@@ -975,6 +975,190 @@ class CommandTests(unittest.TestCase):
         self.assertEqual(self.program.run("--revision", "W6-D1").stdout.strip(), committed)
         self.assertIn("no decision", self.program.run("--revision", "W9-D1").stderr)
 
+    def test_bounced_decision_and_inbox_cap_attention(self):
+        from render_dashboard import MAX_OPEN_DECISIONS, assess
+        card_dom_id = f'id="decision-{"W6-D1".encode().hex()}"'
+        before_html = render(self.state)
+        self.assertIn(card_dom_id, before_html)
+        self.assertIn("Decision W6-D1", before_html)
+
+        bounced = decision(self.state, "W6-D1")
+        bounced.update(status="bounced", rationale="2026-11-02T17:05:00Z: bounced: missing renders")
+        html = render(self.state)
+        self.assertNotIn(card_dom_id, html)
+        self.assertNotIn("Decision W6-D1", html)
+        self.assertNotIn("W6-D1", [entry["id"] for entry in assess(self.state, "2026-11-02T17:10:00Z", {})["waiting"]])
+
+        # Validation rejects bounced decisions without rationale or with applied=True.
+        no_rationale = copy.deepcopy(self.state)
+        decision(no_rationale, "W6-D1").pop("rationale")
+        with self.assertRaisesRegex(ValueError, "rationale"):
+            validate(no_rationale)
+
+        applied_true = copy.deepcopy(self.state)
+        decision(applied_true, "W6-D1")["applied"] = True
+        with self.assertRaisesRegex(ValueError, "applied"):
+            validate(applied_true)
+
+        # Validation enforces hold=True only on bounced decisions and forbids held bounces on terminal work.
+        bad_hold_val = copy.deepcopy(self.state)
+        decision(bad_hold_val, "W6-D1")["hold"] = False
+        with self.assertRaisesRegex(ValueError, r"\.hold"):
+            validate(bad_hold_val)
+
+        hold_on_open = example()
+        decision(hold_on_open, "W6-D1")["hold"] = True
+        with self.assertRaisesRegex(ValueError, r"\.hold"):
+            validate(hold_on_open)
+
+        held_on_terminal = copy.deepcopy(self.state)
+        decision(held_on_terminal, "W6-D1").update(hold=True, blocks=[{"id": "W0", "phase": "landing"}])
+        with self.assertRaisesRegex(ValueError, "cannot block terminal work"):
+            validate(held_on_terminal)
+
+        # A held bounce stays out of the user's Inbox/waiting list, blocks release, and renders a non-user now_line.
+        held_ready = copy.deepcopy(self.state)
+        held_ready["waits"] = [w for w in held_ready.get("waits", []) if w.get("work") != "W1"]
+        work(held_ready, "W1")["state"] = "ready"
+        for layer in work(held_ready, "W1")["layers"]:
+            layer["status"] = "ready"
+        held_ready["decisions"].append({
+            "id": "W1-HOLD", "question": "Approve landing?", "date": "2026-11-02T17:00:00Z",
+            "source": "reports/W1.md", "status": "bounced", "hold": True,
+            "rationale": "2026-11-02T17:05:00Z: bounced: missing renders",
+            "blocks": [{"id": "W1", "phase": "landing"}],
+        })
+        held_verdict = assess(held_ready, "2026-11-02T17:10:00Z", {"W1": {"status": "idle"}})
+        self.assertNotIn("release", [e["kind"] for e in held_verdict["runnable"] if e["id"] == "W1"])
+        self.assertIn("orphan", [e["kind"] for e in held_verdict["runnable"] if e["id"] == "W1"])
+        self.assertNotIn("W1-HOLD", [e["id"] for e in held_verdict["waiting"]])
+        held_html = render(held_ready)
+        self.assertNotIn(f'id="decision-{"W1-HOLD".encode().hex()}"', held_html)
+        self.assertIn("held by bounced W1-HOLD", held_html)
+        self.assertNotIn("Waits on your answer to W1-HOLD", held_html)
+        work(held_ready, "W1")["owner"].pop("seen", None)
+        self.assertIn("Held pending owner re-ask for W1-HOLD.", render(held_ready))
+
+        # Held bounce on ready non-land (pr-review) work never reports verdict="done" (idle -> runnable, unobserved -> waiting).
+        from render_dashboard import UNOBSERVED
+        pr_only = {
+            "title": "PR Only", "goal": "Goal", "chief": "c", "next": "n", "request": {"text": "r"},
+            "decisions": [{
+                "id": "P1-HOLD", "question": "Approve PR wording?", "date": "2026-11-02T17:00:00Z",
+                "source": "reports/P1.md", "status": "bounced", "hold": True,
+                "rationale": "2026-11-02T17:05:00Z: bounced: missing renders",
+                "blocks": [{"id": "P1", "phase": "acceptance"}],
+            }],
+            "work": [{
+                "id": "P1", "title": "PR outcome", "repo": "example/app", "kind": "outcome",
+                "finishLine": "pr-review", "state": "ready", "checkedAt": "2026-11-02T17:00:00Z",
+                "owner": {"name": "Owner P1", "session": "https://example.com/threads/p1", "start": "top-level", "route": "r"},
+                "layers": [{"id": "P1-L1", "branch": "p1", "status": "ready",
+                            "url": "https://example.com/app/pull/1", "head": "aaaaaaa", "base": "main"}],
+            }],
+        }
+        pr_idle = assess(pr_only, "2026-11-02T17:10:00Z", {"P1": {"status": "idle"}})
+        self.assertEqual(pr_idle["verdict"], "runnable")
+        self.assertIn("orphan", [e["kind"] for e in pr_idle["runnable"] if e["id"] == "P1"])
+        pr_unobs = assess(pr_only, "2026-11-02T17:10:00Z", {"P1": UNOBSERVED})
+        self.assertEqual(pr_unobs["verdict"], "waiting")
+
+        # Halting held bounce suppresses provisional start and shows in board blockers + Blocked base propagation.
+        halted_prog = {
+            "title": "Halted", "goal": "Goal", "chief": "c", "next": "n", "request": {"text": "r"},
+            "decisions": [
+                {
+                    "id": "H1-REV", "question": "Reversible choice?", "date": "2026-11-02T17:00:00Z",
+                    "source": "reports/H1.md", "status": "open", "weight": "quick",
+                    "options": [{"label": "A", "effect": "A", "recommended": True, "reversible": True},
+                                {"label": "B", "effect": "B"}],
+                    "blocks": [{"id": "H1", "phase": "start"}],
+                },
+                {
+                    "id": "H1-HOLD", "question": "Need creds?", "date": "2026-11-02T17:00:00Z",
+                    "source": "reports/H1.md", "status": "bounced", "hold": True,
+                    "rationale": "2026-11-02T17:05:00Z: bounced: include exact command",
+                    "blocks": [{"id": "H1", "phase": "access"}],
+                },
+            ],
+            "work": [
+                {
+                    "id": "H1", "title": "Base outcome", "repo": "example/app", "kind": "outcome",
+                    "finishLine": "land", "state": "planned", "checkedAt": "2026-11-02T17:00:00Z",
+                },
+            ],
+        }
+        halted_verdict = assess(halted_prog, "2026-11-02T17:10:00Z", {})
+        self.assertNotIn("provisional start", [e["kind"] for e in halted_verdict["runnable"]])
+
+        stacked_prog = {
+            "title": "Stacked", "goal": "Goal", "chief": "c", "next": "n", "request": {"text": "r"},
+            "decisions": [{
+                "id": "S1-HOLD", "question": "Need creds?", "date": "2026-11-02T17:00:00Z",
+                "source": "reports/S1.md", "status": "bounced", "hold": True,
+                "rationale": "2026-11-02T17:05:00Z: bounced: include exact command",
+                "blocks": [{"id": "S1", "phase": "access"}],
+            }],
+            "work": [
+                {
+                    "id": "S1", "title": "Base outcome", "repo": "example/app", "kind": "outcome",
+                    "finishLine": "land", "state": "building", "checkedAt": "2026-11-02T17:00:00Z",
+                    "owner": {"name": "Owner S1", "start": "top-level", "route": "r"},
+                    "layers": [{"id": "S1-L1", "branch": "s1", "status": "local"}],
+                },
+                {
+                    "id": "S2", "title": "Stacked outcome", "repo": "example/app", "kind": "outcome",
+                    "finishLine": "land", "state": "building", "checkedAt": "2026-11-02T17:00:00Z",
+                    "owner": {"name": "Owner S2", "start": "top-level", "route": "r"},
+                    "provisional": {"basis": "S1", "clears": "S1 lands", "on": ["S1"]},
+                    "layers": [{"id": "S2-L1", "branch": "s2", "status": "local", "base": "s1", "stackedOn": "S1-L1"}],
+                },
+            ],
+        }
+        stacked_html = render(stacked_prog)
+        self.assertIn("Held bounce · blocks access", stacked_html)
+        self.assertIn("Blocked base", stacked_html)
+
+        # Validation enforces calendar-day YYYY-MM-DD on approvals[].expires and ISO timestamp on approvals[].revoked.
+        base_approval = {
+            "id": "A1", "date": "2026-11-02T17:00:00Z", "source": "User msg",
+            "text": "Standing rule", "covers": "console clicks", "picks": "Use browse",
+        }
+        for bad_expires in ("2026-11-02T17:00:00Z", "2026-02-30", "tomorrow", ""):
+            bad = copy.deepcopy(self.state)
+            bad["approvals"] = [{**base_approval, "expires": bad_expires}]
+            with self.subTest(bad_expires=bad_expires), self.assertRaisesRegex(ValueError, r"approvals\[0\]\.expires"):
+                validate(bad)
+        for bad_revoked in ("2026-11-02", "not-a-timestamp", ""):
+            bad = copy.deepcopy(self.state)
+            bad["approvals"] = [{**base_approval, "revoked": bad_revoked}]
+            with self.subTest(bad_revoked=bad_revoked), self.assertRaisesRegex(ValueError, r"approvals\[0\]\.revoked"):
+                validate(bad)
+        valid_approval = copy.deepcopy(self.state)
+        valid_approval["approvals"] = [{**base_approval, "expires": "2026-12-31", "revoked": "2026-11-03T09:00:00Z"}]
+        validate(valid_approval)
+
+        # Exceeding MAX_OPEN_DECISIONS raises an inbox cap attention item with a stable digest.
+        self.state["decisions"] = [
+            {
+                "id": f"W1-D{i}", "question": f"Open question {i}?", "date": "2026-11-02T17:00:00Z",
+                "source": "reports/W1.md", "status": "open", "blocks": [{"id": "W1", "phase": "acceptance"}],
+            }
+            for i in range(1, MAX_OPEN_DECISIONS + 1)
+        ]
+        at_cap = assess(self.state, "2026-11-02T17:10:00Z", {})
+        self.assertNotIn("inbox cap", [entry["kind"] for entry in at_cap["attention"]])
+
+        self.state["decisions"].append({
+            "id": f"W1-D{MAX_OPEN_DECISIONS + 1}", "question": "One too many?", "date": "2026-11-02T17:00:00Z",
+            "source": "reports/W1.md", "status": "open", "blocks": [{"id": "W1", "phase": "acceptance"}],
+        })
+        over_cap = assess(self.state, "2026-11-02T17:10:00Z", {})
+        over_cap_later = assess(self.state, "2026-11-02T19:45:00Z", {})
+        self.assertIn("inbox cap", [entry["kind"] for entry in over_cap["attention"]])
+        self.assertEqual(over_cap["digest"], over_cap_later["digest"])
+        self.assertNotEqual(at_cap["digest"], over_cap["digest"])
+
 
 if __name__ == "__main__":
     unittest.main()

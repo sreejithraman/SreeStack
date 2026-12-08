@@ -35,17 +35,19 @@ DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
 ENTRY = ("date", "source", "text")
 START_MODES = ("top-level", "delegated", "adopted")
 LANDING_STATES = ("released", "submitted", "cancelling", "landed", "withdrawn")
-DECISION_STATES = ("open", "answered", "resolved", "withdrawn")
+DECISION_STATES = ("open", "answered", "resolved", "bounced", "withdrawn")
 DISCOVERY_STATUSES = ("open", "routed")
 DISCOVERY_IMPACTS = ("unrelated", "shared-contract", "requested-scope")
 DISCOVERY_REPLIES = ("pending", "sent")
+MAX_OPEN_DECISIONS = 5
 HISTORY = {"date", "source", "answerSource", "rationale", "applied"}  # Decision fields a copied answer never depends on.
 PROGRAM_KEYS = ("title", "goal", "finishLine", "demo", "chief", "hosting", "next", "request", "grant", "corrections",
                 "requirements", "approvals", "directions", "landingAuthority", "decisions", "work", "revisits",
                 "discoveries", "landings", "waits")
 GRANT = ("date", "source", "start", "resolve", "user")
+APPROVAL_KEYS = ("id", "date", "source", "text", "covers", "picks", "expires", "revoked")
 DECISION_KEYS = ("id", "question", "date", "source", "status", "reopened", "context", "pictures", "meanwhile", "recommendation",
-                 "options", "weight", "blocks", "links", "answer", "answerSource", "basis", "rationale", "applied")
+                 "options", "weight", "blocks", "links", "answer", "answerSource", "basis", "rationale", "applied", "hold")
 OPTION_KEYS = ("label", "effect", "image", "recommended", "reversible")
 PICTURE_SHAPES = {"side-by-side": (2, 3), "before-after": (2, 2), "sequence": (2, 8)}  # shape: (fewest, most) images
 WORK_KEYS = ("id", "title", "repo", "kind", "state", "description", "scope", "sources", "tickets", "finishLine",
@@ -76,6 +78,16 @@ def timestamp(value, path):
         datetime.fromisoformat(value.replace("Z", "+00:00"))
     except ValueError:
         raise ValueError(f"{path} must be an ISO timestamp with a timezone, such as 2026-11-02T17:00:00Z") from None
+
+
+def calendar_day(value, path):
+    if not isinstance(value, str) or not DAY.fullmatch(value):
+        raise ValueError(f"{path} must be a calendar date YYYY-MM-DD, such as 2026-11-02")
+    try:
+        datetime.strptime(value, "%Y-%m-%d")
+    except ValueError:
+        raise ValueError(f"{path} must be a valid calendar date YYYY-MM-DD, such as 2026-11-02") from None
+    return value
 
 
 def date(value, path):
@@ -277,9 +289,17 @@ def validate_work(row, layers):
         raise ValueError(f"{path}: landed needs a Land finish line and every layer merged")
 
 
+def is_held_bounce(decision):
+    return decision["status"] == "bounced" and decision.get("hold") is True
+
+
+def is_blocking_decision(decision):
+    return decision["status"] == "open" or is_held_bounce(decision)
+
+
 def held(decisions):
-    """IDs of work an open decision holds at a phase that stops its work."""
-    return {entry["id"] for decision in decisions if decision["status"] == "open"
+    """IDs of work an open decision or held bounce holds at a phase that stops its work."""
+    return {entry["id"] for decision in decisions if is_blocking_decision(decision)
             for entry in decision.get("blocks", []) if entry["phase"] in HALTING}
 
 
@@ -405,16 +425,19 @@ def validate_decision(row, by_id):
             text(row.get(key), f"{path}.{key}")
         elif key in row:
             raise ValueError(f"{path}.{key} applies only to {owner} decisions")
-    if status == "withdrawn":
+    if status in {"bounced", "withdrawn"}:
         text(row.get("rationale"), f"{path}.rationale")
-    if "applied" in row and (row["applied"] is not False or status not in {"answered", "resolved"}):
-        raise ValueError(f"{path}.applied is false on an answer not yet passed to its owners, and absent otherwise")
+    if "applied" in row and (row["applied"] is not False or status not in {"answered", "resolved", "bounced"}):
+        raise ValueError(f"{path}.applied is false on an answer or bounce not yet passed to its owners, and absent otherwise")
+    if "hold" in row and (row["hold"] is not True or status != "bounced"):
+        raise ValueError(f"{path}.hold must be true and appears only on a bounced decision")
     if "reopened" in row and (type(row["reopened"]) is not int or row["reopened"] < 1):
         raise ValueError(f"{path}.reopened must be a positive integer")
     if row.get("weight", "judgment") not in {"quick", "judgment"}:
         raise ValueError(f"{path}.weight must be quick or judgment")
     strings(row.get("context", []), f"{path}.context")
     blocked = set()
+    is_blocking = is_blocking_decision(row)
     for index, entry in enumerate(records(row.get("blocks", []), f"{path}.blocks")):
         known_keys(entry, f"{path}.blocks[{index}]", ("id", "phase"))
         identity = text(entry.get("id"), f"{path}.blocks[{index}].id")
@@ -424,9 +447,9 @@ def validate_decision(row, by_id):
         if identity in blocked:
             raise ValueError(f"{path}.blocks names {identity} twice; record the earliest phase it blocks")
         blocked.add(identity)
-        if status == "open" and by_id[identity]["state"] in TERMINAL:
-            raise ValueError(f"{path}: an open decision cannot block terminal work")
-        if status == "open" and phase == "start" and by_id[identity]["state"] != "planned":
+        if is_blocking and by_id[identity]["state"] in TERMINAL:
+            raise ValueError(f"{path}: a blocking decision cannot block terminal work")
+        if is_blocking and phase == "start" and by_id[identity]["state"] != "planned":
             raise ValueError(f"{path}: {identity} has started; record the phase this decision blocks now")
     if "pictures" in row:
         validate_pictures(row["pictures"], f"{path}.pictures")
@@ -516,13 +539,18 @@ def validate(state):
         fields(row, f"revisits[{row['id']}]", ("title", "tradeoff", "revisit"), ("source",))
     for name, required, optional in (
         ("corrections", ENTRY, ()), ("requirements", ENTRY, ()),
-        ("approvals", (*ENTRY, "id", "covers", "picks"), ()), ("directions", ENTRY, ("until",)),
+        ("approvals", (*ENTRY, "id", "covers", "picks"), ("expires", "revoked")), ("directions", ENTRY, ("until",)),
         ("waits", ("date", "on", "event"), ("work",)),
         ("discoveries", ("date", "origin", "text", "route"), ("id", "work", "impact", "evidence", "thread", "reply", "status")),
     ):
         for index, row in enumerate(records(state.get(name, []), name)):
             known_keys(row, f"{name}[{index}]", (*required, *optional))
             fields(row, f"{name}[{index}]", required, optional)
+            if name == "approvals":
+                if "expires" in row:
+                    calendar_day(row["expires"], f"{name}[{index}].expires")
+                if "revoked" in row:
+                    timestamp(row["revoked"], f"{name}[{index}].revoked")
             if "work" in row:
                 known(row["work"], f"{name}[{index}].work", by_id)
             if name == "discoveries":
@@ -567,6 +595,17 @@ def open_blocks(state, identity, phases=None):
     """Open decisions that hold this work, at any phase or only the given ones."""
     return [decision["id"] for decision in state["decisions"] if decision["status"] == "open"
             for entry in decision.get("blocks", []) if entry["id"] == identity and (phases is None or entry["phase"] in phases)]
+
+
+def held_bounces(state, identity, phases=None):
+    """Bounced decisions that still hold this work until superseded by a new ask or withdrawn."""
+    return [decision["id"] for decision in state["decisions"] if is_held_bounce(decision)
+            for entry in decision.get("blocks", []) if entry["id"] == identity and (phases is None or entry["phase"] in phases)]
+
+
+def blocking_decisions(state, identity, phases=None):
+    """Open decisions and held bounces that currently gate this work."""
+    return open_blocks(state, identity, phases) + held_bounces(state, identity, phases)
 
 
 def waits_on_need(state, row):
@@ -621,7 +660,8 @@ def orphaned(state, threads):
     found = []
     for row in state["work"]:
         proposed = row["state"] == "planned" and row.get("required") is False
-        at_pr_state = row["state"] == "ready" and effective_finish(row) != "land"  # stopped for the user
+        bounced = held_bounces(state, row["id"], None if row["state"] in {"shown", "ready"} else HALTING)
+        at_pr_state = row["state"] == "ready" and effective_finish(row) != "land" and not bounced  # stopped for the user
         if row["state"] in TERMINAL or proposed or at_pr_state:
             continue
         if (live(threads.get(row["id"])) or threads.get(row["id"]) is UNOBSERVED or row["id"] in waits or waits_on_need(state, row)
@@ -629,10 +669,14 @@ def orphaned(state, threads):
             continue
         thread = threads.get(row["id"])
         landing = pending_landing(state, row["id"])
-        why = ("not started" if row["state"] == "planned"
-               else "ready with no landing release" if row["state"] == "ready" and not landing
-               else "owner thread could not be read" if isinstance(thread, str) else f"owner {thread['status']}" if thread
-               else "owner has no session to read" if "owner" in row else "no owner")
+        if bounced and row["state"] in {"planned", "shown", "ready"} and not landing:
+            suffix = f" (owner {thread['status']})" if isinstance(thread, dict) else ""
+            why = f"{row['state']}, held by bounced {', '.join(bounced)}{suffix}"
+        else:
+            why = ("not started" if row["state"] == "planned"
+                   else "ready with no landing release" if row["state"] == "ready" and not landing
+                   else "owner thread could not be read" if isinstance(thread, str) else f"owner {thread['status']}" if thread
+                   else "owner has no session to read" if "owner" in row else "no owner")
         if landing:
             why += f" with landing {landing['id']} {landing['state']}"
         found.append((row["id"], row["state"], why, thread if isinstance(thread, str) else None))
@@ -673,6 +717,7 @@ def reversible_halts(state):
             provisional = row.get("provisional", {})
             on_it = names(f"{provisional.get('basis', '')} {provisional.get('clears', '')}", decision["id"])
             startable = (row.get("required") is not False and not unsatisfied(state, row) and not row.get("blocked")
+                         and not held_bounces(state, row["id"], HALTING)
                          and all(reversible(other) for other in halts.get(row["id"], [])))
             if entry["phase"] in HALTING and row["state"] not in TERMINAL and startable and not on_it:
                 found.append(item("provisional start", row["id"],
@@ -699,9 +744,9 @@ def assess(state, at, threads, stale_hours=STALE_HOURS):
         if live(thread):
             working.append(item("running", identity, f"{row['owner']['name']} is working", detail=thread["status"]))
         if (current == "planned" and row.get("required") is not False and not unsatisfied(state, row)
-                and not row.get("blocked") and not open_blocks(state, identity, HALTING)):
+                and not row.get("blocked") and not blocking_decisions(state, identity, HALTING)):
             runnable.append(item("start", identity, row["title"]))
-        if (current == "ready" and effective_finish(row) == "land" and not open_blocks(state, identity)
+        if (current == "ready" and effective_finish(row) == "land" and not blocking_decisions(state, identity)
                 and not unsatisfied(state, row) and not row.get("blocked") and not pending_landing(state, identity)):
             runnable.append(item("release", identity, row["title"]))
         owes = current in {"building", "in-review"} or (current == "ready" and pending_landing(state, identity))
@@ -726,12 +771,20 @@ def assess(state, at, threads, stale_hours=STALE_HOURS):
     listed = {entry["id"] for entry in runnable}
     runnable += [item("orphan", identity, f"({current}) {why}", detail=detail)
                  for identity, current, why, detail in orphaned(state, threads) if identity not in listed]
+    open_decision_count = 0
     for decision in state["decisions"]:
         if decision["status"] == "open":
+            open_decision_count += 1
             waiting.append(item("need", decision["id"], decision["question"], decision["date"]))
         elif decision.get("applied") is False:
             affected = ", ".join(entry["id"] for entry in decision.get("blocks", [])) or "the owners it affects"
-            runnable.append(item("apply answer", decision["id"], f"pass {'the user' + chr(39) + 's answer' if decision['status'] == 'answered' else 'your call'} to {affected}, then run applied"))
+            label = {"answered": "the user's answer", "resolved": "your call", "bounced": "your bounce"}[decision["status"]]
+            runnable.append(item("apply answer", decision["id"], f"pass {label} to {affected}, then run applied"))
+    if open_decision_count > MAX_OPEN_DECISIONS:
+        attention.append(item(
+            "inbox cap", "Inbox",
+            f"{open_decision_count} open decisions exceed {MAX_OPEN_DECISIONS}; resolve routine asks, bounce incomplete ones, or batch non-blocking picks",
+        ))
     for discovery in state.get("discoveries", []):
         if discovery.get("status") == "open":
             impact = f"[{discovery['impact']}] " if discovery.get("impact") else ""
@@ -747,7 +800,8 @@ def assess(state, at, threads, stale_hours=STALE_HOURS):
     for wait in state.get("waits", []):
         if wait.get("work", "program") in open_rows | {"program"}:
             waiting.append(item("wait", wait.get("work", "program"), f"{wait['on']} until {wait['event']}", wait["date"]))
-    done = all(at_stop(row) for row in state["work"]) and not waiting
+    has_held_bounce = any(is_held_bounce(decision) for decision in state["decisions"])
+    done = all(at_stop(row) for row in state["work"]) and not waiting and not has_held_bounce
     verdict = "runnable" if runnable else "working" if working else "done" if done else "waiting"
     rows = [[row["id"], row["state"], [[layer["id"], layer["status"], layer.get("head"), layer.get("base")]
                                        for layer in row.get("layers", [])]]
@@ -1094,6 +1148,8 @@ class Program:
             entry = next((entry for entry in decision.get("blocks", []) if entry["id"] == row["id"]), None)
             if decision["status"] == "open" and entry:
                 items.append((entry["phase"] in HALTING, f'Decision · blocks {entry["phase"]}', decision["id"], decision["question"]))
+            elif is_held_bounce(decision) and entry:
+                items.append((entry["phase"] in HALTING, f'Held bounce · blocks {entry["phase"]}', decision["id"], decision["question"]))
         items += [(True, STATES[self.by_id[identity]["state"]], identity, self.by_id[identity]["title"]) for identity in row.get("blockedBy", [])]
         if row.get("blocked"):
             items.append((True, "Other", "", row["blocked"]))
@@ -1231,6 +1287,8 @@ def now_sentence(row, state, found):
             return f"{kinds[kind]['text']}."
     if later:
         return f"Waits on your answer to {', '.join(later)}."
+    if bounced_holds := held_bounces(state, row["id"]):
+        return f"Held pending owner re-ask for {', '.join(bounced_holds)}."
     if "release" in kinds:
         return "Ready to land once the coordinator releases it."
     if landing:
