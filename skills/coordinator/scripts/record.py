@@ -24,11 +24,11 @@ from urllib.parse import unquote, urlsplit
 
 from render_dashboard import (ACTIVE, APPROVAL_KEYS, BOUNCED_ENTRY, DECISION_KEYS, DISCOVERY_IMPACTS, FINISH_LINES, GRANT, HALTING, IMAGE_SUFFIXES, LAYER_KEYS,
                               LIVE_LAYERS, OWNER_KEYS, OPTION_KEYS, PENDING_LANDINGS, PHASES, PICTURE_SHAPES,
-                              PROGRAM_KEYS, READY_LAYERS, RESERVED_CLASSES, STALE_HOURS, STATES, TERMINAL, WORK_KEYS, assess,
-                              blocking_decisions, check_pictures, committed, content_name, dead_base, effective_finish,
-                              fields, git, git_env, known_keys, layout, now, observation, open_blocks, page_files,
-                              parse_time, pending_landing, place, quoted, recorded_threads, records, revision,
-                              stage_page, unsatisfied, untriaged_decisions, validate)
+                              PROGRAM_KEYS, READY_LAYERS, RESERVED_CLASSES, STALE_HOURS, STATES, TERMINAL, WORK_KEYS,
+                              UntriagedAsks, assess, blocking_decisions, check_pictures, committed, content_name,
+                              dead_base, effective_finish, fields, git, git_env, known_keys, layout, now, observation,
+                              page_files, parse_time, pending_landing, place, quoted, recorded_threads, records,
+                              revision, stage_page, unsatisfied, validate)
 
 
 VERDICTS = ("pass", "fail", "blocked", "untested")
@@ -111,6 +111,15 @@ def set_next(state, value):
         state["next"] = check_next(value)
 
 
+def check_hosting(value):
+    if urlsplit(value).fragment.lower() == "no_universal_links":
+        raise Refused(
+            "hosting must not include #no_universal_links; keep the bare URL in program.json "
+            "and append #no_universal_links only when sharing a Claude artifact link with the user"
+        )
+    return value
+
+
 def build_init_state(title, goal, chief, request_text, next_action=None, request_sources=None, finish_line=None, hosting=None):
     """Build a fresh, validated program record."""
     request = {"text": request_text}
@@ -121,7 +130,7 @@ def build_init_state(title, goal, chief, request_text, next_action=None, request
         state["finishLine"] = finish_line
     state["chief"] = chief
     if hosting:
-        state["hosting"] = hosting
+        state["hosting"] = check_hosting(hosting)
     state["next"] = check_next(next_action) if next_action is not None else "Start ready outcomes"
     state["request"] = request
     state["decisions"] = []
@@ -157,7 +166,7 @@ def update_grant(state, at, source=None, start_rule=None, resolve_rule=None, use
         put(state, "landingAuthority", {"date": at, "source": source, "text": landing_rule}, PROGRAM_KEYS)
         parts.append("landingAuthority")
     if hosting is not None:
-        put(state, "hosting", hosting, PROGRAM_KEYS)
+        put(state, "hosting", check_hosting(hosting), PROGRAM_KEYS)
         parts.append("hosting")
     if finish_line is not None:
         put(state, "finishLine", finish_line, PROGRAM_KEYS)
@@ -228,28 +237,14 @@ def reopen_decision(state, at, identity, why, blocks=None):
 
 
 def bounce_chain(state, identity):
-    """Return (prior_bounces, chain_ids) walking supersedes ancestors (with rationale fallback)."""
+    """Return (prior_bounces, chain_ids) walking structured supersedes ancestors."""
     by_id = {d["id"]: d for d in state["decisions"]}
-    superseded_by = {}
-    for d in state["decisions"]:
-        match = re.search(r"withdrawn: superseded by ([^\s]+)", d.get("rationale", ""))
-        if match:
-            superseded_by.setdefault(match[1], d["id"])
-    chain = [identity]
-    seen = {identity}
-    prior_bounces = 0
-    cur_id = identity
-    while True:
-        cur = by_id.get(cur_id)
-        parent_id = (cur.get("supersedes") if cur else None) or superseded_by.get(cur_id)
-        if not parent_id or parent_id in seen or parent_id not in by_id:
-            break
-        seen.add(parent_id)
-        chain.append(parent_id)
-        parent = by_id[parent_id]
+    row, chain, prior_bounces = by_id[identity], [identity], 0
+    while parent := by_id.get(row.get("supersedes")):
+        chain.append(parent["id"])
         if parent["status"] == "bounced" or BOUNCED_ENTRY.search(parent.get("rationale", "")):
             prior_bounces += 1
-        cur_id = parent_id
+        row = parent
     return prior_bounces, chain
 
 
@@ -287,18 +282,21 @@ def bounce_decision(state, at, identity, missing, hold=False, unblock=False):
 
 
 def escalate_decision(state, at, identity, reserved_class, why, meanwhile=None, recommendation=None,
-                      weight=None, recommended=None, reversible_opts=None, irreversible_opts=None):
+                      weight=None, recommended=None, reversible_opts=None, irreversible_opts=None,
+                      replacement_options=None):
     """Escalate an untriaged owner ask to the user's Inbox under a named reserved class or grant.user hold."""
     row = decision_row(state, identity)
     if row["status"] != "untriaged":
         raise Refused(f"{identity} is {row['status']}; only an untriaged ask can be escalated")
-    if reserved_class not in RESERVED_CLASSES:
-        raise Refused(f"escalation class must be one of {', '.join(RESERVED_CLASSES)}")
     reason = why.strip()
     if not reason:
         raise Refused("escalate needs --why: the reserved class reason or grant.user hold")
     if reserved_class == "grant-user" and not (state.get("grant", {}).get("user") or "").strip():
         raise Refused("--class grant-user requires grant.user in the program record; use a standard reserved class or record grant.user first")
+    if replacement_options is not None:
+        if any(effect is None for _, effect in replacement_options):
+            raise Refused("each --option needs a following --effect")
+        put(row, "options", [{"label": label, "effect": effect} for label, effect in replacement_options], DECISION_KEYS)
     options = row.get("options", [])
     if recommended is not None:
         if not 1 <= recommended <= len(options):
@@ -804,7 +802,6 @@ def report(state, at, work, block, source, files):
             notes.append(f"decision {ask.get('id')} is already recorded; left as it is")
             continue
         inherited_phase = None
-        supersedes_id = None
         if "supersedes" in ask:
             prior_id = ask["supersedes"]
             prior = next((decision for decision in state["decisions"] if decision["id"] == prior_id), None)
@@ -826,14 +823,11 @@ def report(state, at, work, block, source, files):
                     "reconcile shared gates with coordinator withdraw"
                 )
             inherited_phase = work_blocks[0]["phase"]
-            supersedes_id = prior_id
             withdraw_decision(state, at, prior_id, f"superseded by {ask.get('id')}", allow_bounced=True)
             notes.append(f"withdrew {prior_id} (superseded by {ask.get('id')})")
         ask_pictures(ask, index, files)
         decision = {"id": ask.get("id"), "question": ask.get("question"), "date": at, "source": source, "status": "untriaged"}
-        if supersedes_id is not None:
-            decision["supersedes"] = supersedes_id
-        decision |= {key: ask[key] for key in ("context", "pictures", "meanwhile", "recommendation", "options", "weight")
+        decision |= {key: ask[key] for key in ("context", "pictures", "meanwhile", "recommendation", "options", "weight", "supersedes")
                      if key in ask}
         decision["blocks"] = [{"id": work, "phase": ask["phase"] if "phase" in ask else (inherited_phase or "acceptance")}]
         if "links" in ask:
@@ -1346,31 +1340,41 @@ def chief_matches(caller, committed_chief):
 
 
 def caller_chief_id(explicit=None):
-    """Determine calling thread ID from explicit --chief-id or ambient T3CODE_THREAD_ID."""
-    if explicit:
-        return normalize_chief_id(explicit)
-    env_id = os.environ.get("T3CODE_THREAD_ID", "").strip()
-    return env_id or None
+    """Resolve calling thread ID: ambient T3CODE_THREAD_ID wins; refuse when --chief-id conflicts."""
+    env_id = os.environ.get("T3CODE_THREAD_ID", "").strip() or None
+    arg_id = normalize_chief_id(explicit) if explicit else None
+    if env_id and arg_id and not (chief_matches(env_id, arg_id) or chief_matches(arg_id, env_id)):
+        raise Refused(f"--chief-id ({arg_id}) does not match this thread's T3CODE_THREAD_ID ({env_id})")
+    return env_id or arg_id
+
+
+def chief_ownership(state, chief_id_arg=None):
+    """Check calling thread against committed chief; return (status, caller, expected)."""
+    caller = caller_chief_id(chief_id_arg)
+    if not caller:
+        return "ok", None, None
+    committed_chief = chief_thread_id(state.get("chief"))
+    if committed_chief:
+        return ("ok" if chief_matches(caller, committed_chief) else "not-chief"), caller, committed_chief
+    raw_chief = state.get("chief", "").strip()
+    return ("ok" if caller == raw_chief else "unverified-chief"), caller, raw_chief
 
 
 def check_chief_ownership(state, chief_id_arg=None, takeover=False):
-    """Refuse writes when a known calling thread (via --chief-id or T3CODE_THREAD_ID) is not chief."""
+    """Refuse writes or status when the calling thread is not chief (unless takeover)."""
     if takeover:
+        caller_chief_id(chief_id_arg)
         return
-    caller = caller_chief_id(chief_id_arg)
-    if not caller:
-        return
-    committed_chief = chief_thread_id(state.get("chief"))
-    if committed_chief:
-        if not chief_matches(caller, committed_chief):
-            raise Refused(
-                f"this thread ({caller}) is not the program's coordinator (chief is {committed_chief}); "
-                f"forward actionable items to chief under {ref('coordinator-move.md', 'check-the-coordinator')} "
-                "(or pass --takeover on move/land after explicit user takeover approval)"
-            )
-    elif caller != state.get("chief", "").strip():
+    outcome, caller, expected = chief_ownership(state, chief_id_arg)
+    if outcome == "not-chief":
         raise Refused(
-            f"committed chief is not a thread link ({state.get('chief')!r}); if this thread is chief, "
+            f"this thread ({caller}) is not the program's coordinator (chief is {expected}); "
+            f"forward actionable items to chief under {ref('coordinator-move.md', 'check-the-coordinator')} "
+            "(or pass --takeover on move/land after explicit user takeover approval)"
+        )
+    if outcome == "unverified-chief":
+        raise Refused(
+            f"committed chief is not a thread link ({expected!r}); if this thread is chief, "
             f"record a T3 thread link via `record.py move --chief <thread link> --takeover` "
             f"(see {ref('coordinator-move.md', 'check-the-coordinator')})"
         )
@@ -1612,14 +1616,12 @@ ITEM_REFS = {
 def heartbeat_resume_cue(state, prev_running, cur_running):
     """Return a re-enable cue when running owners go from 0 to >0 while a heartbeat is configured or paused."""
     hb = (state.get("grant", {}).get("heartbeat") or "").strip()
-    if not hb or automation_cleared(hb) or cur_running <= 0:
+    if not hb or automation_cleared(hb) or cur_running <= 0 or prev_running != 0:
         return None
-    if prev_running == 0:
-        return (
-            f"heartbeat: running owners resumed ({cur_running}); if the heartbeat ({hb}) is paused, "
-            f"re-enable it (enabled: true) and verify nextRunAt (see {ref('lifecycle.md', 'heartbeat')})"
-        )
-    return None
+    return (
+        f"heartbeat: running owners resumed ({cur_running}); if the heartbeat ({hb}) is paused, "
+        f"re-enable it (enabled: true) and verify nextRunAt (see {ref('lifecycle.md', 'heartbeat')})"
+    )
 
 
 def show(assessment, state=None):
@@ -1747,11 +1749,12 @@ class Record:
         }
         self.seen_file().write_text(json.dumps(seen) + "\n")
 
-    def remember_running(self, count):
-        """Update only the last observed running-owner count without touching heartbeat digest/notes."""
+    def track_running(self, state, cur_running):
+        """Record running-owner count and return a resume cue on 0 -> >0 transitions."""
         prior = self.seen()
-        seen = {"digest": prior["digest"], "notes": prior["notes"], "running": count}
-        self.seen_file().write_text(json.dumps(seen) + "\n")
+        cue = heartbeat_resume_cue(state, prior["running"], cur_running)
+        self.remember(prior["digest"], running=cur_running)
+        return cue
 
     def load(self):
         """The committed program. An uncommitted change stops the command with its diff."""
@@ -1845,23 +1848,20 @@ class Record:
         print(f"committed: {message}")
 
     def render(self):
-        """Stage HEAD's page and say whether the published page is behind it."""
+        """Stage HEAD's page and return 'current', 'behind', or 'blocked'."""
         staged = self.page.with_name(f"{self.page.stem}.next{self.page.suffix}")
         try:
-            state = validate(committed(self.file))
-            untriaged = untriaged_decisions(state)
-            if untriaged:
-                staged.unlink(missing_ok=True)
-                print(
-                    f"page: blocked by untriaged ask(s) {', '.join(untriaged)}; "
-                    f"triage with resolve, bounce, or escalate before publishing (see {ref('decisions.md', 'triage')})."
-                )
-                return False
-            head = self.git("rev-parse", "--short", "HEAD").strip()
             behind = stage_page(self.file, self.page)
+            head = self.git("rev-parse", "--short", "HEAD").strip()
+        except UntriagedAsks as error:
+            print(
+                f"page: blocked by untriaged ask(s) {', '.join(error.ids)}; "
+                f"triage with resolve, bounce, or escalate before publishing (see {ref('decisions.md', 'triage')})."
+            )
+            return "blocked"
         except (OSError, ValueError) as error:
             print(f"page: render failed after the record was saved: {error}. Retry with render_dashboard.py --page.")
-            return False
+            return "behind"
         if behind:
             files = page_files(staged.read_text())
             beside = f" with {', '.join(files)} from beside it" if files else ""
@@ -1871,9 +1871,9 @@ class Record:
                 f"(see {ref('hosting.md', 'render-and-publish')}; for Codex Sites run "
                 f"`python3 {prep} --page {staged}` under {ref('hosting.md', 'prepare-sites-output')})."
             )
-            return False
+            return "behind"
         print(f"page: published page matches record {head}")
-        return True
+        return "current"
 
 
 class PictureArgument(argparse.Action):
@@ -1888,6 +1888,20 @@ class PictureArgument(argparse.Action):
         else:
             images[-1][1] = value
         setattr(namespace, self.dest, images)
+
+
+class OptionArgument(argparse.Action):
+    """--option adds a replacement option label and --effect gives its effect, in order."""
+
+    def __call__(self, parser, namespace, value, option_string=None):
+        options = list(getattr(namespace, self.dest) or [])
+        if option_string == "--option":
+            options.append([value, None])
+        elif not options or options[-1][1] is not None:
+            parser.error("--effect follows the --option it describes")
+        else:
+            options[-1][1] = value
+        setattr(namespace, self.dest, options)
 
 
 def arguments():
@@ -2000,7 +2014,7 @@ def arguments():
     command.add_argument("--picks", help="Default choice this approval settles")
     command.add_argument("--expires", help="Optional expiry date YYYY-MM-DD (inclusive UTC day)")
 
-    command = commands.add_parser("picture", parents=[shared], help="Set an open decision's pictures, or one option's")
+    command = commands.add_parser("picture", parents=[shared], help="Set an untriaged or open decision's pictures, or one option's")
     command.add_argument("--decision", required=True)
     command.add_argument("--image", dest="images", action=PictureArgument, required=True,
                          help="An absolute path to a picture; repeat it, in order, for several")
@@ -2020,6 +2034,10 @@ def arguments():
     command.add_argument("--class", dest="reserved_class", required=True, choices=RESERVED_CLASSES,
                          help="Reserved class or grant-user hold that requires the user's decision")
     command.add_argument("--why", required=True, help="Why this reserved class or grant.user hold applies")
+    command.add_argument("--option", dest="options", action=OptionArgument,
+                         help="Replace options with structured choices: repeat --option LABEL --effect TEXT pairs")
+    command.add_argument("--effect", dest="options", action=OptionArgument,
+                         help="Effect text for the --option before it")
     command.add_argument("--meanwhile", help="Set or update what continues while open")
     command.add_argument("--recommendation", help="Set or update the recommendation rationale")
     command.add_argument("--weight", choices=("quick", "judgment"), help="Set or update Inbox card weight")
@@ -2156,7 +2174,7 @@ def event(args, state, at, files):
     if args.command == "escalate":
         return escalate_decision(state, at, args.decision, args.reserved_class, args.why,
                                  args.meanwhile, args.recommendation, args.weight, args.recommended,
-                                 args.reversible_opts, args.irreversible_opts)
+                                 args.reversible_opts, args.irreversible_opts, args.options)
     if args.command == "applied":
         return applied(state, args.decision)
     if args.command == "land":
@@ -2208,8 +2226,7 @@ def check_status(args, record, read_pr, read_thread):
                 f"delete the scheduled task and record `record.py grant --heartbeat \"None (program done)\"` "
                 f"(see {ref('lifecycle.md', 'heartbeat')})"
             )
-        page_current = record.render()
-        page_status = "current" if page_current else ("blocked" if untriaged_decisions(state) else "behind")
+        page_status = record.render()
         result |= {"uncommitted": dirty, "unrecorded": moved, "heartbeatActive": heartbeat_active,
                    "notes": [], "page": page_status}
         result["passes"] = (result["page"] == "current" and not dirty and not moved
@@ -2223,7 +2240,6 @@ def check_status(args, record, read_pr, read_thread):
         return result
     state = record.load()
     check_chief_ownership(state, getattr(args, "chief_id", None))
-    prev_running = record.seen().get("running")
     before = copy.deepcopy(state)
     threads = read_owners(state, read_thread)
     notes = observe(state, at, read_pr, threads, args.stale_hours)
@@ -2232,17 +2248,14 @@ def check_status(args, record, read_pr, read_thread):
         summary = "; ".join(notes[:3]) + (f"; {len(notes) - 3} more" if len(notes) > 3 else "")
         record.save(state, f"status: {summary or 'checked'}")
     result = assess(state, at, threads, args.stale_hours)
-    cur_running = len(result["working"])
-    if resume_cue := heartbeat_resume_cue(state, prev_running, cur_running):
+    if resume_cue := record.track_running(state, len(result["working"])):
         notes.append(resume_cue)
-    record.remember_running(cur_running)
     if result["verdict"] != "done" and (chief_note := check_chief_thread(state, read_thread)):
         notes.append(chief_note)
     for line in notes:
         print(f"note: {line}")
     show(result, state)
-    page_current = record.render()
-    page_status = "current" if page_current else ("blocked" if untriaged_decisions(state) else "behind")
+    page_status = record.render()
     return result | {"notes": notes, "page": page_status}
 
 
@@ -2256,20 +2269,19 @@ def heartbeat(args, record, read_pr, read_thread, at):
     """
     committed_state = validate(committed(record.file))
     committed_chief = chief_thread_id(committed_state.get("chief"))
-    caller_chief = caller_chief_id(getattr(args, "chief_id", None))
-    if caller_chief:
-        if committed_chief:
-            if not chief_matches(caller_chief, committed_chief):
-                print(f"heartbeat: not-chief (committed chief is {committed_chief}). "
-                      "Delete this stale heartbeat task and end the turn with a one-line note without acting on the record.")
-                return {"verdict": "waiting", "digest": None, "runnable": [], "working": [], "waiting": [],
-                        "attention": [], "heartbeat": "not-chief", "notes": []}
-        elif caller_chief != committed_state.get("chief", "").strip():
-            print("heartbeat: unverified-chief (committed chief is not a thread link). "
-                  "Check chief in HEAD:program.json: if this thread is chief, record a T3 thread link via record.py move; "
-                  "otherwise delete this stale heartbeat task and end the turn with a one-line note without acting on the record.")
-            return {"verdict": "waiting", "digest": None, "runnable": [], "working": [], "waiting": [],
-                    "attention": [], "heartbeat": "unverified-chief", "notes": []}
+    ownership, _, expected = chief_ownership(committed_state, getattr(args, "chief_id", None))
+    if ownership == "not-chief":
+        print(f"heartbeat: not-chief (committed chief is {expected}). "
+              "Delete this stale heartbeat task and end the turn with a one-line note without acting on the record.")
+        return {"verdict": "waiting", "digest": None, "runnable": [], "working": [], "waiting": [],
+                "attention": [], "heartbeat": "not-chief", "notes": []}
+    if ownership == "unverified-chief":
+        print("heartbeat: unverified-chief (committed chief is not a thread link). "
+              "Check chief in HEAD:program.json: if this thread is chief, record a T3 thread link via "
+              "`record.py move --chief <thread link> --takeover`; "
+              "otherwise delete this stale heartbeat task and end the turn with a one-line note without acting on the record.")
+        return {"verdict": "waiting", "digest": None, "runnable": [], "working": [], "waiting": [],
+                "attention": [], "heartbeat": "unverified-chief", "notes": []}
     threads = read_owners(committed_state, read_thread)
     state = copy.deepcopy(committed_state)
     raw_notes = observe(state, at, read_pr, threads, args.stale_hours)
@@ -2287,7 +2299,7 @@ def heartbeat(args, record, read_pr, read_thread, at):
     notes = sorted(observed | stale)
     seen = record.seen()
     fresh = [note for note in notes if note not in seen["notes"]]
-    record.remember(result["digest"], notes, running=len(result["working"]))
+    record.remember(result["digest"], notes)
     skill = Path(__file__).resolve().parents[1] / "SKILL.md"
     done = committed_done and not fresh
     if done:
@@ -2442,18 +2454,17 @@ def main(argv=None):
         if args.command == "land" and args.takeover and not args.landing:
             raise Refused("--takeover on land applies only when reconciling an existing --landing")
         check_chief_ownership(state, getattr(args, "chief_id", None), takeover=allow_takeover)
-        prev_running = record.seen().get("running")
         before = copy.deepcopy(state)
         files = {}
         message, notes = event(args, state, now(), files)
         set_next(state, args.next)
-        if args.command == "start":
-            if resume_cue := heartbeat_resume_cue(state, prev_running, 1):
-                notes.append(resume_cue)
         if state == before:
             print(f"unchanged: {message}")
         else:
             record.save(state, message, files)
+            if args.command == "start":
+                if resume_cue := record.track_running(state, max(record.seen()["running"] or 0, 1)):
+                    notes.append(resume_cue)
         for note in notes:
             print(f"note: {note}")
         if args.command != "move":

@@ -1,6 +1,8 @@
 from colorsys import rgb_to_hsv
+import contextlib
 import copy
 from html.parser import HTMLParser
+import io
 from itertools import combinations
 import json
 import os
@@ -14,7 +16,7 @@ import unittest
 
 from unittest import mock
 
-from record import reopen_decision, settle
+from record import Record, reopen_decision, settle
 from render_dashboard import ISO_TIME, content_name, need_card, needs_view, place, render, revision, url, validate
 
 
@@ -1211,7 +1213,7 @@ class CommandTests(unittest.TestCase):
             ("missing reversible flag", lambda d: d["options"][1].pop("reversible"), "explicit reversible boolean"),
             ("missing recommendation", lambda d: d.pop("recommendation"), r"\.recommendation must be"),
             ("missing meanwhile", lambda d: d.pop("meanwhile"), r"\.meanwhile must be"),
-            ("invalid escalation class", lambda d: d["escalation"].update(class_="nope") if False else d["escalation"].update({"class": "nope"}), r"\.escalation\.class must be"),
+            ("invalid escalation class", lambda d: d["escalation"].update({"class": "nope"}), r"\.escalation\.class must be"),
             ("escalation on untriaged", lambda d: d.update(status="untriaged"), r"\.escalation applies only after escalation"),
         ):
             bad = copy.deepcopy(self.state)
@@ -1230,11 +1232,83 @@ class CommandTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "must name another decision"):
             validate(bad_sup)
 
-        # Buried blocker: work.blocked without an open Inbox decision raises an attention item, cleared when covered.
+        cyc_sup = copy.deepcopy(self.state)
+        cyc_sup["decisions"].extend([
+            {"id": "W1-CYC1", "question": "Q1?", "date": "2026-11-02T17:00:00Z",
+             "source": "reports/W1.md", "status": "withdrawn", "rationale": "x", "supersedes": "W1-CYC2"},
+            {"id": "W1-CYC2", "question": "Q2?", "date": "2026-11-02T17:00:00Z",
+             "source": "reports/W1.md", "status": "untriaged", "supersedes": "W1-CYC1"},
+        ])
+        with self.assertRaisesRegex(ValueError, "decision supersedes.*cycle"):
+            validate(cyc_sup)
+
+        # F7: Untriaged halting ask covers an idle owner (no idle owner) and suppresses provisional start.
+        halted_untriaged = copy.deepcopy(self.state)
+        halted_untriaged["waits"] = [w for w in halted_untriaged.get("waits", []) if w.get("work") != "W1"]
+        halted_untriaged["decisions"].append({
+            "id": "W1-U2", "question": "Which staging DB?", "date": "2026-11-02T17:00:00Z",
+            "source": "reports/W1.md", "status": "untriaged",
+            "blocks": [{"id": "W1", "phase": "proof"}],
+        })
+        v_idle = assess(halted_untriaged, "2026-11-02T17:10:00Z", {"W1": {"status": "idle"}})
+        self.assertIn(("triage ask", "W1-U2"), [(e["kind"], e["id"]) for e in v_idle["runnable"]])
+        self.assertNotIn(("idle owner", "W1"), [(e["kind"], e["id"]) for e in v_idle["runnable"]])
+
+        rev_prog = {
+            "title": "Rev", "goal": "Goal", "chief": "c", "next": "n", "request": {"text": "r"},
+            "decisions": [
+                {
+                    "id": "R1-OPEN", "question": "Reversible choice?", "date": "2026-11-02T17:00:00Z",
+                    "source": "reports/R1.md", "status": "open", "weight": "quick",
+                    "options": [{"label": "A", "effect": "A", "recommended": True, "reversible": True},
+                                {"label": "B", "effect": "B", "reversible": True}],
+                    "blocks": [{"id": "R1", "phase": "start"}],
+                },
+                {
+                    "id": "R1-UNTR", "question": "Needs triage?", "date": "2026-11-02T17:00:00Z",
+                    "source": "reports/R1.md", "status": "untriaged",
+                    "blocks": [{"id": "R1", "phase": "start"}],
+                },
+            ],
+            "work": [{
+                "id": "R1", "title": "Planned", "repo": "example/app", "kind": "outcome",
+                "finishLine": "land", "state": "planned", "checkedAt": "2026-11-02T17:00:00Z",
+            }],
+        }
+        v_rev = assess(rev_prog, "2026-11-02T17:10:00Z", {})
+        self.assertNotIn(("provisional start", "R1"), [(e["kind"], e["id"]) for e in v_rev["runnable"]])
+
+        # F1: stage_page and Record.render check state/page overlap before unlinking on untriaged asks.
+        with tempfile.TemporaryDirectory() as tmp:
+            prog = Program(Path(tmp))
+            overlap_state = prog.folder / "page.next.html"
+            overlap_page = prog.folder / "page.html"
+            overlap_state.write_text(json.dumps(state, indent=2, ensure_ascii=False) + "\n")
+            prog.git("add", overlap_state.name)
+            prog.git("commit", "-q", "-m", "overlap", overlap_state.name)
+            with self.assertRaisesRegex(ValueError, "would overwrite the state file"):
+                stage_page(overlap_state, overlap_page)
+            self.assertTrue(overlap_state.exists(), "overlap guard must protect state file from untriaged unlink")
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(Record(overlap_state, overlap_page).render(), "behind")
+            self.assertTrue(overlap_state.exists(), "Record.render must not unlink state file on overlap")
+
+        # F10: Buried blocker skips planned rows (canary holds) and is covered by open or untriaged decisions.
         buried = copy.deepcopy(self.state)
         work(buried, "W1")["blocked"] = "Needs App Store sign-in"
+        work(buried, "W4")["blocked"] = "Waiting on canary W1 kickoff and proof"  # planned row
         verdict_buried = assess(buried, "2026-11-02T17:10:00Z", {})
         self.assertIn(("buried blocker", "W1"), [(e["kind"], e["id"]) for e in verdict_buried["attention"]])
+        self.assertNotIn(("buried blocker", "W4"), [(e["kind"], e["id"]) for e in verdict_buried["attention"]])
+
+        buried_untriaged = copy.deepcopy(buried)
+        buried_untriaged["decisions"].append({
+            "id": "W1-ULOGIN", "question": "Sign in to App Store?", "date": "2026-11-02T17:00:00Z",
+            "source": "reports/W1.md", "status": "untriaged", "blocks": [{"id": "W1", "phase": "access"}],
+        })
+        self.assertNotIn(("buried blocker", "W1"),
+                         [(e["kind"], e["id"]) for e in assess(buried_untriaged, "2026-11-02T17:10:00Z", {})["attention"]])
+
         buried["decisions"].append({
             "id": "W1-LOGIN", "question": "Sign in to App Store?", "date": "2026-11-02T17:00:00Z",
             "source": "Coordinator", "status": "open", "blocks": [{"id": "W1", "phase": "access"}],
@@ -1242,11 +1316,14 @@ class CommandTests(unittest.TestCase):
         verdict_covered = assess(buried, "2026-11-02T17:10:00Z", {})
         self.assertNotIn(("buried blocker", "W1"), [(e["kind"], e["id"]) for e in verdict_covered["attention"]])
 
-        # Hosting rejects #no_universal_links fragment in program.json.
-        bad_hosting = copy.deepcopy(self.state)
-        bad_hosting["hosting"] = "https://claude.ai/artifact/ExampleCommandCenter#no_universal_links"
-        with self.assertRaisesRegex(ValueError, "must not include #no_universal_links"):
-            validate(bad_hosting)
+        # F9: Legacy records with #no_universal_links or heartbeat-only grant stay readable/repairable.
+        legacy_hosting = copy.deepcopy(self.state)
+        legacy_hosting["hosting"] = "https://claude.ai/artifact/ExampleCommandCenter#no_universal_links"
+        validate(legacy_hosting)
+
+        legacy_hb_only = copy.deepcopy(self.state)
+        legacy_hb_only["grant"] = {"date": "2026-11-02T17:00:00Z", "heartbeat": "None (program done)"}
+        validate(legacy_hb_only)
 
 
 if __name__ == "__main__":

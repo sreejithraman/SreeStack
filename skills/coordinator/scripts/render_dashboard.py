@@ -542,18 +542,17 @@ def validate(state):
     if "demo" in state and not isinstance(state["demo"], bool):
         raise ValueError("demo must be a boolean")
     if "hosting" in state:
-        hosting_url = url(state["hosting"], "hosting")
-        if urlsplit(hosting_url).fragment.lower() == "no_universal_links":
-            raise ValueError(
-                "hosting must not include #no_universal_links; keep the bare URL in program.json "
-                "and append #no_universal_links only when sharing a Claude artifact link with the user"
-            )
+        url(state["hosting"], "hosting")
     request = fields(known_keys(obj(state.get("request"), "request"), "request", ("text", "sources")), "request", ("text",))
     strings(request.get("sources", []), "request.sources")
     if "landingAuthority" in state:
         fields(known_keys(obj(state["landingAuthority"], "landingAuthority"), "landingAuthority", ENTRY), "landingAuthority", ENTRY)
     if "grant" in state:
-        fields(known_keys(obj(state["grant"], "grant"), "grant", (*GRANT, "heartbeat")), "grant", GRANT, ("heartbeat",))
+        grant = known_keys(obj(state["grant"], "grant"), "grant", (*GRANT, "heartbeat"))
+        if any(key in grant for key in ("source", "start", "resolve", "user")) or "heartbeat" not in grant:
+            fields(grant, "grant", GRANT, ("heartbeat",))
+        else:
+            fields(grant, "grant", ("date", "heartbeat"))
 
     work = records(state.get("work"), "work")
     decisions = records(state.get("decisions"), "decisions")
@@ -628,15 +627,9 @@ def age(since, at):
     hours, minutes = divmod(minutes, 60)
     return f"{days}d{hours}h" if days else f"{hours}h{minutes:02d}m" if hours else f"{minutes}m"
 
-def open_blocks(state, identity, phases=None):
-    """Open decisions that hold this work, at any phase or only the given ones."""
-    return [decision["id"] for decision in state["decisions"] if decision["status"] == "open"
-            for entry in decision.get("blocks", []) if entry["id"] == identity and (phases is None or entry["phase"] in phases)]
-
-
-def untriaged_blocks(state, identity, phases=None):
-    """Untriaged asks that hold this work until triaged."""
-    return [decision["id"] for decision in state["decisions"] if decision["status"] == "untriaged"
+def open_blocks(state, identity, phases=None, statuses=("open",)):
+    """Decisions with a matching status that hold this work, at any phase or only the given ones."""
+    return [decision["id"] for decision in state["decisions"] if decision["status"] in statuses
             for entry in decision.get("blocks", []) if entry["id"] == identity and (phases is None or entry["phase"] in phases)]
 
 
@@ -648,13 +641,18 @@ def held_bounces(state, identity, phases=None):
 
 def blocking_decisions(state, identity, phases=None):
     """Untriaged asks, open decisions, and held bounces that currently gate this work."""
-    return untriaged_blocks(state, identity, phases) + open_blocks(state, identity, phases) + held_bounces(state, identity, phases)
+    return [decision["id"] for decision in state["decisions"] if is_blocking_decision(decision)
+            for entry in decision.get("blocks", []) if entry["id"] == identity and (phases is None or entry["phase"] in phases)]
+
+
+def gate_phases(row):
+    """Phases that gate this row in its current state (all phases at a stop; halting phases otherwise)."""
+    return None if row["state"] in {"shown", "ready"} else HALTING
 
 
 def waits_on_need(state, row):
-    """An open Need that halts this work, or that it waits on at its stop (a shown Try or ready work)."""
-    phases = None if row["state"] in {"shown", "ready"} else HALTING
-    return open_blocks(state, row["id"], phases)
+    """Open or untriaged decisions that halt this work, or that it waits on at a shown/ready stop."""
+    return open_blocks(state, row["id"], gate_phases(row), statuses=("open", "untriaged"))
 
 
 def unsatisfied(state, row):
@@ -703,12 +701,11 @@ def orphaned(state, threads):
     found = []
     for row in state["work"]:
         proposed = row["state"] == "planned" and row.get("required") is False
-        bounced = held_bounces(state, row["id"], None if row["state"] in {"shown", "ready"} else HALTING)
+        bounced = held_bounces(state, row["id"], gate_phases(row))
         at_pr_state = row["state"] == "ready" and effective_finish(row) != "land" and not bounced  # stopped for the user
         if row["state"] in TERMINAL or proposed or at_pr_state:
             continue
         if (live(threads.get(row["id"])) or threads.get(row["id"]) is UNOBSERVED or row["id"] in waits or waits_on_need(state, row)
-                or untriaged_blocks(state, row["id"], None if row["state"] in {"shown", "ready"} else HALTING)
                 or unsatisfied(state, row) or row.get("blocked")):
             continue
         thread = threads.get(row["id"])
@@ -743,16 +740,12 @@ def reversible(decision):
 def reversible_halts(state):
     """Open Needs whose recommended option is reversible and halts startable work not yet built on it.
 
-    Work qualifies only when every Need that halts it is reversible, so building on the recommendations
-    is all it still lacks.
+    Work qualifies only when every blocking decision that halts it is an open reversible Need, so
+    building on the recommendations is all it still lacks.
     """
-    found, halts = [], {}
+    found = []
     by_id = {row["id"]: row for row in state["work"]}
-    for decision in state["decisions"]:
-        if decision["status"] == "open":
-            for entry in decision.get("blocks", []):
-                if entry["phase"] in HALTING:
-                    halts.setdefault(entry["id"], []).append(decision)
+    by_decision = {decision["id"]: decision for decision in state["decisions"]}
     for decision in state["decisions"]:
         if decision["status"] != "open" or not reversible(decision):
             continue
@@ -760,9 +753,9 @@ def reversible_halts(state):
             row = by_id[entry["id"]]
             provisional = row.get("provisional", {})
             on_it = names(f"{provisional.get('basis', '')} {provisional.get('clears', '')}", decision["id"])
+            gates = [by_decision[did] for did in blocking_decisions(state, row["id"], HALTING)]
             startable = (row.get("required") is not False and not unsatisfied(state, row) and not row.get("blocked")
-                         and not held_bounces(state, row["id"], HALTING)
-                         and all(reversible(other) for other in halts.get(row["id"], [])))
+                         and all(other["status"] == "open" and reversible(other) for other in gates))
             if entry["phase"] in HALTING and row["state"] not in TERMINAL and startable and not on_it:
                 found.append(item("provisional start", row["id"],
                                   f"build on {decision['id']}'s recommended option provisionally; it halts {entry['phase']}"))
@@ -807,7 +800,7 @@ def assess(state, at, threads, stale_hours=STALE_HOURS):
             attention.append(item("approval", identity, f"{row['owner']['name']} waits on an approval in its thread"))
         if row.get("blocked"):
             waiting.append(item("blocked", identity, row["blocked"]))
-            if not open_blocks(state, identity):
+            if current != "planned" and not open_blocks(state, identity, statuses=("open", "untriaged")):
                 attention.append(item(
                     "buried blocker", identity,
                     "work.blocked is set with no open Inbox decision covering it; if only the user can lift it, open an Inbox decision instead",
@@ -853,8 +846,7 @@ def assess(state, at, threads, stale_hours=STALE_HOURS):
         if wait.get("work", "program") in open_rows | {"program"}:
             waiting.append(item("wait", wait.get("work", "program"), f"{wait['on']} until {wait['event']}", wait["date"]))
     has_held_bounce = any(is_held_bounce(decision) for decision in state["decisions"])
-    has_untriaged = any(decision["status"] == "untriaged" for decision in state["decisions"])
-    done = all(at_stop(row) for row in state["work"]) and not waiting and not has_held_bounce and not has_untriaged
+    done = all(at_stop(row) for row in state["work"]) and not waiting and not has_held_bounce
     verdict = "runnable" if runnable else "working" if working else "done" if done else "waiting"
     rows = [[row["id"], row["state"], [[layer["id"], layer["status"], layer.get("head"), layer.get("base")]
                                        for layer in row.get("layers", [])]]
@@ -1606,6 +1598,17 @@ def page_files(page):
     return sorted(set(re.findall(r'<img [^>]*src="(files/[^"]+)"', page)))
 
 
+class UntriagedAsks(ValueError):
+    """Raised by stage_page when untriaged asks prevent staging the command center."""
+
+    def __init__(self, ids):
+        self.ids = list(ids)
+        super().__init__(
+            f"cannot stage page while untriaged ask(s) remain ({', '.join(self.ids)}); "
+            "triage with resolve, bounce, or escalate before publishing"
+        )
+
+
 def stage_page(state_file, page_file):
     """Render HEAD to page_file's .next sibling; return whether it differs from page_file, ignoring the record stamp.
 
@@ -1619,10 +1622,7 @@ def stage_page(state_file, page_file):
     untriaged = untriaged_decisions(state)
     if untriaged:
         staged.unlink(missing_ok=True)
-        raise ValueError(
-            f"cannot stage page while untriaged ask(s) remain ({', '.join(untriaged)}); "
-            "triage with resolve, bounce, or escalate before publishing"
-        )
+        raise UntriagedAsks(untriaged)
     stage_images(state_file, state, page_file.parent)
     page = render(state, git(state_file, "log", "-1", "--format=%h %cI").split())
 
