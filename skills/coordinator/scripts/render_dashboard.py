@@ -47,7 +47,7 @@ PROGRAM_KEYS = ("title", "goal", "finishLine", "demo", "chief", "hosting", "next
 GRANT = ("date", "source", "start", "resolve", "user")
 APPROVAL_KEYS = ("id", "date", "source", "text", "covers", "picks", "expires", "revoked")
 DECISION_KEYS = ("id", "question", "date", "source", "status", "reopened", "context", "pictures", "meanwhile", "recommendation",
-                 "options", "weight", "blocks", "links", "answer", "answerSource", "basis", "rationale", "applied")
+                 "options", "weight", "blocks", "links", "answer", "answerSource", "basis", "rationale", "applied", "hold")
 OPTION_KEYS = ("label", "effect", "image", "recommended", "reversible")
 PICTURE_SHAPES = {"side-by-side": (2, 3), "before-after": (2, 2), "sequence": (2, 8)}  # shape: (fewest, most) images
 WORK_KEYS = ("id", "title", "repo", "kind", "state", "description", "scope", "sources", "tickets", "finishLine",
@@ -290,8 +290,9 @@ def validate_work(row, layers):
 
 
 def held(decisions):
-    """IDs of work an open decision holds at a phase that stops its work."""
-    return {entry["id"] for decision in decisions if decision["status"] == "open"
+    """IDs of work an open decision or held bounce holds at a phase that stops its work."""
+    return {entry["id"] for decision in decisions
+            if decision["status"] == "open" or (decision["status"] == "bounced" and decision.get("hold") is True)
             for entry in decision.get("blocks", []) if entry["phase"] in HALTING}
 
 
@@ -421,12 +422,15 @@ def validate_decision(row, by_id):
         text(row.get("rationale"), f"{path}.rationale")
     if "applied" in row and (row["applied"] is not False or status not in {"answered", "resolved", "bounced"}):
         raise ValueError(f"{path}.applied is false on an answer or bounce not yet passed to its owners, and absent otherwise")
+    if "hold" in row and (row["hold"] is not True or status != "bounced"):
+        raise ValueError(f"{path}.hold must be true and appears only on a bounced decision")
     if "reopened" in row and (type(row["reopened"]) is not int or row["reopened"] < 1):
         raise ValueError(f"{path}.reopened must be a positive integer")
     if row.get("weight", "judgment") not in {"quick", "judgment"}:
         raise ValueError(f"{path}.weight must be quick or judgment")
     strings(row.get("context", []), f"{path}.context")
     blocked = set()
+    is_blocking = status == "open" or (status == "bounced" and row.get("hold") is True)
     for index, entry in enumerate(records(row.get("blocks", []), f"{path}.blocks")):
         known_keys(entry, f"{path}.blocks[{index}]", ("id", "phase"))
         identity = text(entry.get("id"), f"{path}.blocks[{index}].id")
@@ -436,9 +440,9 @@ def validate_decision(row, by_id):
         if identity in blocked:
             raise ValueError(f"{path}.blocks names {identity} twice; record the earliest phase it blocks")
         blocked.add(identity)
-        if status == "open" and by_id[identity]["state"] in TERMINAL:
-            raise ValueError(f"{path}: an open decision cannot block terminal work")
-        if status == "open" and phase == "start" and by_id[identity]["state"] != "planned":
+        if is_blocking and by_id[identity]["state"] in TERMINAL:
+            raise ValueError(f"{path}: a blocking decision cannot block terminal work")
+        if is_blocking and phase == "start" and by_id[identity]["state"] != "planned":
             raise ValueError(f"{path}: {identity} has started; record the phase this decision blocks now")
     if "pictures" in row:
         validate_pictures(row["pictures"], f"{path}.pictures")
@@ -586,6 +590,18 @@ def open_blocks(state, identity, phases=None):
             for entry in decision.get("blocks", []) if entry["id"] == identity and (phases is None or entry["phase"] in phases)]
 
 
+def held_bounces(state, identity, phases=None):
+    """Bounced decisions that still hold this work until superseded by a new ask or withdrawn."""
+    return [decision["id"] for decision in state["decisions"]
+            if decision["status"] == "bounced" and decision.get("hold") is True
+            for entry in decision.get("blocks", []) if entry["id"] == identity and (phases is None or entry["phase"] in phases)]
+
+
+def blocking_decisions(state, identity, phases=None):
+    """Open decisions and held bounces that currently gate this work."""
+    return open_blocks(state, identity, phases) + held_bounces(state, identity, phases)
+
+
 def waits_on_need(state, row):
     """An open Need that halts this work, or that it waits on at its stop (a shown Try or ready work)."""
     phases = None if row["state"] in {"shown", "ready"} else HALTING
@@ -646,10 +662,15 @@ def orphaned(state, threads):
             continue
         thread = threads.get(row["id"])
         landing = pending_landing(state, row["id"])
-        why = ("not started" if row["state"] == "planned"
-               else "ready with no landing release" if row["state"] == "ready" and not landing
-               else "owner thread could not be read" if isinstance(thread, str) else f"owner {thread['status']}" if thread
-               else "owner has no session to read" if "owner" in row else "no owner")
+        bounced = held_bounces(state, row["id"], None if row["state"] in {"shown", "ready"} else HALTING)
+        if bounced and row["state"] in {"planned", "shown", "ready"} and not landing:
+            suffix = f" (owner {thread['status']})" if isinstance(thread, dict) else ""
+            why = f"{row['state']}, held by bounced {', '.join(bounced)}{suffix}"
+        else:
+            why = ("not started" if row["state"] == "planned"
+                   else "ready with no landing release" if row["state"] == "ready" and not landing
+                   else "owner thread could not be read" if isinstance(thread, str) else f"owner {thread['status']}" if thread
+                   else "owner has no session to read" if "owner" in row else "no owner")
         if landing:
             why += f" with landing {landing['id']} {landing['state']}"
         found.append((row["id"], row["state"], why, thread if isinstance(thread, str) else None))
@@ -716,9 +737,9 @@ def assess(state, at, threads, stale_hours=STALE_HOURS):
         if live(thread):
             working.append(item("running", identity, f"{row['owner']['name']} is working", detail=thread["status"]))
         if (current == "planned" and row.get("required") is not False and not unsatisfied(state, row)
-                and not row.get("blocked") and not open_blocks(state, identity, HALTING)):
+                and not row.get("blocked") and not blocking_decisions(state, identity, HALTING)):
             runnable.append(item("start", identity, row["title"]))
-        if (current == "ready" and effective_finish(row) == "land" and not open_blocks(state, identity)
+        if (current == "ready" and effective_finish(row) == "land" and not blocking_decisions(state, identity)
                 and not unsatisfied(state, row) and not row.get("blocked") and not pending_landing(state, identity)):
             runnable.append(item("release", identity, row["title"]))
         owes = current in {"building", "in-review"} or (current == "ready" and pending_landing(state, identity))
@@ -1256,6 +1277,8 @@ def now_sentence(row, state, found):
             return f"{kinds[kind]['text']}."
     if later:
         return f"Waits on your answer to {', '.join(later)}."
+    if bounced_holds := held_bounces(state, row["id"]):
+        return f"Held pending owner re-ask for {', '.join(bounced_holds)}."
     if "release" in kinds:
         return "Ready to land once the coordinator releases it."
     if landing:

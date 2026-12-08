@@ -1000,6 +1000,45 @@ class CommandTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "applied"):
             validate(applied_true)
 
+        # Validation enforces hold=True only on bounced decisions and forbids held bounces on terminal work.
+        bad_hold_val = copy.deepcopy(self.state)
+        decision(bad_hold_val, "W6-D1")["hold"] = False
+        with self.assertRaisesRegex(ValueError, r"\.hold"):
+            validate(bad_hold_val)
+
+        hold_on_open = example()
+        decision(hold_on_open, "W6-D1")["hold"] = True
+        with self.assertRaisesRegex(ValueError, r"\.hold"):
+            validate(hold_on_open)
+
+        held_on_terminal = copy.deepcopy(self.state)
+        decision(held_on_terminal, "W6-D1").update(hold=True, blocks=[{"id": "W0", "phase": "landing"}])
+        with self.assertRaisesRegex(ValueError, "cannot block terminal work"):
+            validate(held_on_terminal)
+
+        # A held bounce stays out of the user's Inbox/waiting list, blocks release, and renders a non-user now_line.
+        held_ready = copy.deepcopy(self.state)
+        held_ready["waits"] = [w for w in held_ready.get("waits", []) if w.get("work") != "W1"]
+        work(held_ready, "W1")["state"] = "ready"
+        for layer in work(held_ready, "W1")["layers"]:
+            layer["status"] = "ready"
+        held_ready["decisions"].append({
+            "id": "W1-HOLD", "question": "Approve landing?", "date": "2026-11-02T17:00:00Z",
+            "source": "reports/W1.md", "status": "bounced", "hold": True,
+            "rationale": "2026-11-02T17:05:00Z: bounced: missing renders",
+            "blocks": [{"id": "W1", "phase": "landing"}],
+        })
+        held_verdict = assess(held_ready, "2026-11-02T17:10:00Z", {"W1": {"status": "idle"}})
+        self.assertNotIn("release", [e["kind"] for e in held_verdict["runnable"] if e["id"] == "W1"])
+        self.assertIn("orphan", [e["kind"] for e in held_verdict["runnable"] if e["id"] == "W1"])
+        self.assertNotIn("W1-HOLD", [e["id"] for e in held_verdict["waiting"]])
+        held_html = render(held_ready)
+        self.assertNotIn(f'id="decision-{"W1-HOLD".encode().hex()}"', held_html)
+        self.assertIn("held by bounced W1-HOLD", held_html)
+        self.assertNotIn("Waits on your answer to W1-HOLD", held_html)
+        work(held_ready, "W1")["owner"].pop("seen", None)
+        self.assertIn("Held pending owner re-ask for W1-HOLD.", render(held_ready))
+
         # Validation enforces calendar-day YYYY-MM-DD on approvals[].expires and ISO timestamp on approvals[].revoked.
         base_approval = {
             "id": "A1", "date": "2026-11-02T17:00:00Z", "source": "User msg",

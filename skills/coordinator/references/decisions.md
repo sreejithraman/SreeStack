@@ -12,11 +12,12 @@ bypass the Inbox by asking the user directly in a worker thread.
 Triage every incoming owner ask into one of three outcomes:
 
 1. **Resolve by default (`record.py resolve`):** settle every reversible, in-scope engineering or
-   operational choice yourself—even when no spec or doc pre-answers it—and record why it is
-   reversible in `basis` (citing any active standing approval ID you applied) so it stays auditable
-   and reopenable. "Not mentioned in the spec" or "would prefer confirmation" is not a reason to
-   escalate. If an earlier user answer or standing approval already covers the class (including
-   across sibling owners), apply it instead of asking again.
+   operational choice within the current grant yourself—even when no spec or doc pre-answers it—and
+   record why it is reversible in `basis` (citing any active standing approval ID you applied) so it
+   stays auditable and reopenable. "Not mentioned in the spec" or "would prefer confirmation" is not
+   a reason to escalate. If an earlier user answer or standing approval already covers the class
+   (including across sibling owners), apply it instead of asking again. Never self-resolve a choice
+   that changes any part of `grant` or `landingAuthority`.
 2. **Bounce incomplete, premature, or self-serviceable asks (`record.py bounce`):** return the ask
    to its owner with `--missing "<what to check, fix, or do itself>"` before publishing the page
    when:
@@ -26,16 +27,21 @@ Triage every incoming owner ask into one of three outcomes:
    - it hits a reserved class but fails the **30-Second Stranger Test** (lacks concrete facts/links,
      one non-circular recommendation, risk/rollback, renders for visual choices, exact command +
      verify/deny check for access changes, or cost for spend).
-   When bouncing a reserved-class ask that gates a `ready` outcome, pass `--hold "<reason>"` so the
-   outcome stays blocked to landing until the owner supplies the missing evidence (pass `--unblock`
-   only when the bounced ask was non-blocking/self-serviceable). Never bounce a routine non-reserved
-   ask — resolve it directly instead. On a 3rd bounce for the same issue without a concrete
-   prerequisite gap, resolve or escalate it yourself.
+   When bouncing a reserved-class ask that gates landing or `ready`/`shown` work (or any ask whose
+   gate must stay closed until revised), pass `--hold` so the coordinator-owned decision keeps
+   blocking the outcome until the owner submits a new ask with `supersedes: "<bounced ID>"` or you
+   explicitly `withdraw` it (pass `--unblock` only when a landing-phase or `ready`/`shown` ask was
+   non-blocking/self-serviceable). Owner reports cannot clear a bounce `--hold` via `blocked: null`.
+   Never bounce a routine non-reserved ask — resolve it directly instead. On a 3rd bounce for the
+   same issue (traceable via the `supersedes` chain) without a concrete prerequisite gap, resolve or
+   escalate it yourself.
 3. **Escalate to the Inbox ONLY for reserved classes** (destructive or hard-to-reverse actions—not
-   normal revertible code merges, dead-code cleanup, or soft-deletable items; spend; unauthorized
-   credential/access/security changes; outward-facing or public actions; user-visible product, UX,
-   or taste calls including Try choices; human-only steps like 2FA or physical-device checks;
-   explicit holds or scope changes; or anything `grant.user` reserves).
+   normal revertible code-only merges, dead-code cleanup, or soft-deletable items; spend;
+   unauthorized credential/access/security changes; outward-facing or public actions; user-visible
+   product, UX, or taste calls including Try choices; grant or program-contract changes—landing
+   authority, finish lines, merge-set composition beyond `landingAuthority`, priority between
+   outcomes, explicit holds, or scope changes; private input or human-only steps like 2FA or
+   physical-device checks; or anything `grant.user` reserves).
 
 Never use a blocking question tool for a program decision unless the user is in a live back-and-forth
 with you.
@@ -44,10 +50,10 @@ with you.
 
 Keep open Inbox items at or below **5** (`status` flags an `inbox cap` attention item above 5;
 resolve routine asks, bounce incomplete ones, and batch non-blocking picks rather than trickling
-cards). When revising an open single-outcome ask from its own report, have the owner pass
-`supersedes: "<prior ID>"` so the old card withdraws atomically (preserving its phase if omitted)
-instead of churning duplicate IDs; shared or coordinator-authored gates still withdraw via the
-coordinator. Each open decision asks **one** question
+cards). When revising an open or bounced single-outcome ask from its own report, have the owner
+submit a new ID with `supersedes: "<prior ID>"` so the old card withdraws atomically (clearing any
+bounce `hold` and preserving its phase if omitted) instead of reusing a bounced ID or churning
+duplicate cards; shared, coordinator-authored, or user-reopened gates stay with the coordinator. Each open decision asks **one** question
 (split bundled asks into separate IDs; never reuse IDs). Ensure every open decision has:
 
 - `id` (prefixed with its outcome), `question`, `context`, and `date` (stamped by `record.py`).

@@ -1656,10 +1656,9 @@ class LifecycleMutationTests(RecordCase):
         self.assertIn("withdrawn: Superseded by W9", row["rationale"])
         self.refused("withdraw", "--decision", resolved["id"], "--why", "Again", message="already withdrawn")
 
-    def test_bounce_on_ready_work_preserves_landing_gate(self):
-        # Bouncing a decision that gates ready work fails closed unless --hold preserves the gate or --unblock is explicit.
-        def ready_with_gate(state):
-            ready(state)
+    def test_bounce_preserves_coordinator_owned_gate_across_states_and_reasks(self):
+        # 1) Bouncing a landing-phase gate on in-review work fails closed unless --hold or --unblock is explicit.
+        def in_review_with_gate(state):
             state["decisions"].append({
                 "id": "W1-GATE", "question": "Approve landing?", "date": "2026-11-02T17:00:00Z",
                 "source": "reports/W1.md", "status": "open", "blocks": [{"id": "W1", "phase": "landing"}],
@@ -1669,22 +1668,61 @@ class LifecycleMutationTests(RecordCase):
                 "source": "reports/W1.md", "status": "open", "blocks": [{"id": "W1", "phase": "acceptance"}],
             })
 
-        self.commit(ready_with_gate)
+        self.commit(in_review_with_gate)
         self.refused("bounce", "--decision", "W1-GATE", "--missing", "Attach before/after renders",
-                     message="gates ready work (W1)")
-        self.refused("bounce", "--decision", "W1-GATE", "--missing", "Attach renders", "--hold", "   ",
-                     message="--hold needs a non-empty reason")
-        _, held_after, _ = self.event("bounce", "--decision", "W1-GATE", "--missing", "Attach before/after renders",
-                                      "--hold", "Waiting for owner to re-submit landing approval with renders")
-        self.assertEqual(work(held_after, "W1")["blocked"], "Waiting for owner to re-submit landing approval with renders")
+                     message="gates landing or ready/shown work (W1)")
+        _, held_after, _ = self.event("bounce", "--decision", "W1-GATE", "--missing", "Attach before/after renders", "--hold")
+        self.assertIs(decision(held_after, "W1-GATE")["hold"], True)
+        self.assertNotIn("blocked", work(held_after, "W1"))
         self.event("applied", "--decision", "W1-GATE")
-        # Clear W1-NOTE via explicit --unblock, then verify W1 still cannot land because --hold preserved the gate.
+
+        # 2) Owner reports ready with blocked:null (and ready layers) — bounce --hold stays in effect and blocks land.
+        report_path = self.program.folder / "reports" / "W1.md"
+        report_path.parent.mkdir(parents=True, exist_ok=True)
+        w1_layers = [dict(layer, status="ready") for layer in work(self.head(), "W1")["layers"]]
+        report_path.write_text("```json\n" + json.dumps({
+            "outcome": "W1", "state": "ready", "layers": w1_layers, "blocked": None,
+        }) + "\n```\n")
+        self.event("report", "--work", "W1")
+        # Now W1 is ready, so bouncing W1-NOTE (acceptance phase) also fails closed without --hold/--unblock.
+        self.refused("bounce", "--decision", "W1-NOTE", "--missing", "Non-blocking polish",
+                     message="gates landing or ready/shown work (W1)")
         self.event("bounce", "--decision", "W1-NOTE", "--missing", "Non-blocking polish", "--unblock")
         self.event("applied", "--decision", "W1-NOTE")
-        self.refused("land", "--work", "W1", message="W1 is held by Waiting for owner to re-submit landing approval with renders")
+        self.refused("land", "--work", "W1", message="W1 is held by W1-GATE")
 
-        # Clear the hold and confirm --unblock allows a non-blocking bounce to leave ready work releasable.
-        self.event("work", "--id", "W1", "--clear-blocked")
+        # 3) Re-submitting the bounced ID directly is refused; re-submitting a new ID with supersedes links and replaces it.
+        report_path.write_text("```json\n" + json.dumps({
+            "outcome": "W1", "state": "ready", "layers": w1_layers,
+            "asks": [{"id": "W1-GATE", "question": "Retry same ID?", "phase": "landing"}],
+        }) + "\n```\n")
+        self.refused("report", "--work", "W1", message="was bounced; submit a new id with supersedes: 'W1-GATE'")
+
+        report_path.write_text("```json\n" + json.dumps({
+            "outcome": "W1", "state": "ready", "layers": w1_layers,
+            "asks": [{
+                "id": "W1-GATE2", "supersedes": "W1-GATE", "question": "Approve landing with renders?",
+                "options": [
+                    {"label": "Land W1", "effect": "Merges W1.", "recommended": True},
+                    {"label": "Hold", "effect": "Keeps PR open."},
+                ],
+            }],
+        }) + "\n```\n")
+        _, sup_after, _ = self.event("report", "--work", "W1")
+        old_gate = decision(sup_after, "W1-GATE")
+        new_gate = decision(sup_after, "W1-GATE2")
+        self.assertEqual(old_gate["status"], "withdrawn")
+        self.assertNotIn("hold", old_gate)
+        self.assertIn("superseded by W1-GATE2", old_gate["rationale"])
+        self.assertEqual(new_gate["status"], "open")
+        self.assertEqual(new_gate["blocks"], [{"id": "W1", "phase": "landing"}])
+        self.refused("land", "--work", "W1", message="W1 is held by W1-GATE2")
+
+        # 4) Coordinator can also bounce with --hold and explicitly withdraw the held bounce to release the gate.
+        self.event("bounce", "--decision", "W1-GATE2", "--missing", "No longer needed", "--hold")
+        _, withdrawn_after, _ = self.event("withdraw", "--decision", "W1-GATE2", "--why", "Gate cleared by user")
+        self.assertEqual(decision(withdrawn_after, "W1-GATE2")["status"], "withdrawn")
+        self.assertNotIn("hold", decision(withdrawn_after, "W1-GATE2"))
         _, _, _ = self.event("land", "--work", "W1")
 
     def test_bounce_and_supersedes_keep_inbox_clean(self):
@@ -1745,18 +1783,18 @@ class LifecycleMutationTests(RecordCase):
         self.assertEqual(decision(after_first, "W6-D2")["status"], "open")
         self.assertIn("bounce", res_first.stdout)
 
-        # Invalid supersedes (non-open, cross-work, coordinator-authored, or multi-work) are refused before changing state.
+        # Invalid supersedes (missing/withdrawn, cross-work, coordinator-authored, multi-work, or user-reopened) are refused.
         put_report("W6", {
             "outcome": "W6", "state": "building",
             "asks": [{
-                "id": "W6-D3", "supersedes": "W6-D1", "question": "Bad supersede?", "phase": "proof",
+                "id": "W6-D3", "supersedes": "W6-NOPE", "question": "Bad supersede?", "phase": "proof",
                 "options": [
                     {"label": "Do A", "effect": "Does A.", "recommended": True, "reversible": True},
                     {"label": "Do B", "effect": "Does B.", "reversible": True},
                 ],
             }],
         })
-        self.refused("report", "--work", "W6", message="must name an open decision")
+        self.refused("report", "--work", "W6", message="must name an open or bounced decision")
 
         # Sibling owner W2 cannot supersede W6's open ask W6-D2.
         put_report("W2", {
@@ -1769,7 +1807,7 @@ class LifecycleMutationTests(RecordCase):
                 ],
             }],
         })
-        self.refused("report", "--work", "W2", message="can only revise an open ask from reports/W2.md")
+        self.refused("report", "--work", "W2", message="can only revise an open or bounced ask from reports/W2.md")
         self.assertEqual(decision(self.head(), "W6-D2")["status"], "open")
 
         # Coordinator-authored or multi-work asks cannot be superseded by a single owner report.
@@ -1777,7 +1815,7 @@ class LifecycleMutationTests(RecordCase):
             "outcome": "W6", "state": "building",
             "asks": [{"id": "W6-HIJACK1", "supersedes": "W6-COORD", "question": "Try?", "phase": "proof"}],
         })
-        self.refused("report", "--work", "W6", message="can only revise an open ask from reports/W6.md")
+        self.refused("report", "--work", "W6", message="can only revise an open or bounced ask from reports/W6.md")
 
         put_report("W6", {
             "outcome": "W6", "state": "building",
@@ -1802,6 +1840,17 @@ class LifecycleMutationTests(RecordCase):
         self.assertEqual(decision(after_sup, "W6-D3")["status"], "open")
         self.assertEqual(decision(after_sup, "W6-D3")["blocks"], [{"id": "W6", "phase": "landing"}])
         self.assertIn("withdrew W6-D2", res_sup.stdout)
+
+        # A decision reopened by the user cannot be superseded by an owner report or bounced.
+        self.event("answer", "--decision", "W6-D3", "--option", "1", "--source", "User msg")
+        self.event("applied", "--decision", "W6-D3")
+        self.event("reopen", "--decision", "W6-D3", "--why", "User changed mind")
+        self.refused("bounce", "--decision", "W6-D3", "--missing", "Try bounce", message="was reopened by the user")
+        put_report("W6", {
+            "outcome": "W6", "state": "building",
+            "asks": [{"id": "W6-D4", "supersedes": "W6-D3", "question": "Overwrite reopen?", "phase": "proof"}],
+        })
+        self.refused("report", "--work", "W6", message="was reopened by the user")
 
     def test_standing_approvals_remember_list_and_revoke(self):
         # --remember requires --covers and --picks; companion flags without --remember (even empty) are refused.

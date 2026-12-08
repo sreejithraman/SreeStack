@@ -29,7 +29,7 @@ to update `next` in the same commit; run `<command> --help` for full flags):
 | Manage standing approvals | `approval --list` or `approval --add --source "<msg>" --text "<rule>" --covers "<class>" --picks "<pick>" [--expires YYYY-MM-DD]` or `approval --revoke <ID>` |
 | Attach pictures to an open decision | `picture --decision W6-D1 --shape before-after --image /abs/a.png --image /abs/b.png --caption "After"` (or `--option 2 --image /abs/shot.png`) |
 | Coordinator settled a decision under triage | `resolve --decision W6-D2 --option 1 --basis "<why reversible; approval ID or source>"` |
-| Bounce an incomplete or self-serviceable ask | `bounce --decision W6-D2 --missing "<what the owner must check, fix, or do itself>" [--hold "<reason>" \| --unblock]` |
+| Bounce an incomplete or self-serviceable ask | `bounce --decision W6-D2 --missing "<what the owner must check, fix, or do itself>" [--hold \| --unblock]` |
 | Reopen a settled decision | `reopen --decision W6-D2 --why "<reason>" [--block W1:landing]` |
 | Withdraw a decision | `withdraw --decision W6-D2 --why "<reason>"` |
 | Passed answers or bounces to affected owners | `applied --decision W6-D1` |
@@ -97,7 +97,7 @@ type ReportBlock = {
   proof?: { assertion: string; verdict: "pass"|"fail"|"blocked"|"untested"; url?: string }[];
   shown?: { label: string; url: string; access?: string; image?: string }[]; // image: abs path
   asks?: { id: string; question: string; phase?: "start"|"access"|"proof"|"acceptance"|"landing";
-    supersedes?: string; // prior open decision ID to withdraw atomically
+    supersedes?: string; // prior open or bounced single-outcome ask ID from this report to withdraw atomically
     context?: string[]; pictures?: { shape?: "side-by-side"|"before-after"|"sequence";
       images: { image: string; caption?: string }[] };
     meanwhile?: string; recommendation?: string;

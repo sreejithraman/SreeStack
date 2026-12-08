@@ -25,9 +25,10 @@ from urllib.parse import unquote, urlsplit
 from render_dashboard import (ACTIVE, APPROVAL_KEYS, DECISION_KEYS, DISCOVERY_IMPACTS, FINISH_LINES, GRANT, HALTING, IMAGE_SUFFIXES, LAYER_KEYS,
                               LIVE_LAYERS, OWNER_KEYS, OPTION_KEYS, PENDING_LANDINGS, PHASES, PICTURE_SHAPES,
                               PROGRAM_KEYS, READY_LAYERS, STALE_HOURS, STATES, TERMINAL, WORK_KEYS, assess,
-                              check_pictures, committed, content_name, dead_base, effective_finish, fields, git, git_env,
-                              known_keys, layout, now, observation, open_blocks, page_files, parse_time,
-                              pending_landing, place, quoted, recorded_threads, records, revision, stage_page, unsatisfied, validate)
+                              blocking_decisions, check_pictures, committed, content_name, dead_base, effective_finish,
+                              fields, git, git_env, known_keys, layout, now, observation, open_blocks, page_files,
+                              parse_time, pending_landing, place, quoted, recorded_threads, records, revision,
+                              stage_page, unsatisfied, validate)
 
 
 VERDICTS = ("pass", "fail", "blocked", "untested")
@@ -218,43 +219,42 @@ def reopen_decision(state, at, identity, why, blocks=None):
     return f"{identity} reopened", notes
 
 
-def bounce_decision(state, at, identity, missing, hold=None, unblock=False):
+def bounce_decision(state, at, identity, missing, hold=False, unblock=False):
     """Bounce an incomplete, premature, or self-serviceable ask back to its owner."""
     row = decision_row(state, identity)
     if row["status"] != "open":
         raise Refused(f"{identity} is {row['status']}; only an open decision can be bounced")
+    if row.get("reopened"):
+        raise Refused(f"{identity} was reopened by the user and stays with the user")
     reason = missing.strip()
     if not reason:
         raise Refused("bounce needs --missing: what the owner must check, fix, or do itself")
-    if hold is not None and not hold.strip():
-        raise Refused("--hold needs a non-empty reason")
     by_id = {item["id"]: item for item in state["work"]}
-    ready_blocked = [entry["id"] for entry in row.get("blocks", []) if by_id.get(entry["id"], {}).get("state") == "ready"]
-    if ready_blocked and hold is None and not unblock:
+    gated = [entry["id"] for entry in row.get("blocks", [])
+             if entry["phase"] == "landing" or by_id.get(entry["id"], {}).get("state") in {"ready", "shown"}]
+    if gated and not hold and not unblock:
         raise Refused(
-            f"{identity} gates ready work ({', '.join(ready_blocked)}); pass --hold \"<reason>\" to preserve the "
-            "landing gate while the owner fixes the ask, or --unblock if the ask was non-blocking"
+            f"{identity} gates landing or ready/shown work ({', '.join(gated)}); pass --hold to keep the gate closed "
+            "until the owner re-asks with supersedes, or --unblock if the ask was non-blocking"
         )
     archive_decision_history(row, at, f"bounced: {reason}")
     row["status"] = "bounced"
     put(row, "applied", False, DECISION_KEYS)
-    if hold is not None:
-        for entry in row.get("blocks", []):
-            target = by_id.get(entry["id"])
-            if target and target["state"] not in TERMINAL:
-                put(target, "blocked", hold.strip(), WORK_KEYS)
+    if hold:
+        put(row, "hold", True, DECISION_KEYS)
     affected = ", ".join(entry["id"] for entry in row.get("blocks", [])) or "its owner"
     return f"{identity} bounced", [f"return {identity} to {affected} with what is missing ({reason}), then run applied"]
 
 
-def withdraw_decision(state, at, identity, why):
+def withdraw_decision(state, at, identity, why, allow_bounced=False):
     """Withdraw a decision and preserve its history in rationale."""
     row = decision_row(state, identity)
-    if row["status"] in {"bounced", "withdrawn"}:
+    if row["status"] == "withdrawn" or (row["status"] == "bounced" and not allow_bounced and not row.get("hold")):
         raise Refused(f"{identity} is already {row['status']}")
     archive_decision_history(row, at, f"withdrawn: {why}")
     row["status"] = "withdrawn"
     row.pop("applied", None)
+    row.pop("hold", None)
     return f"{identity} withdrawn", ["reconcile any blockers or work that depended on this decision"]
 
 
@@ -481,9 +481,9 @@ def start(state, at, work, owner, mode="top-level", session=None, route=None, wo
     waiting = unsatisfied(state, row)
     if waiting:
         raise Refused(f"{work} is blocked by {', '.join(waiting)}; start it when they land, or record a provisional base")
-    held = open_blocks(state, work, HALTING)
+    held = blocking_decisions(state, work, HALTING)
     if held:
-        raise Refused(f"{work} is held by open decision {', '.join(held)}")
+        raise Refused(f"{work} is held by decision {', '.join(held)}")
     notes = []
     if "blockedBy" in row:
         notes.append(f"dropped satisfied blockedBy {', '.join(row.pop('blockedBy'))}")
@@ -709,27 +709,38 @@ def report(state, at, work, block, source, files):
     asked = []
     for index, ask in enumerate(objects(block.get("asks", []), "asks")):
         only(ask, ASK_KEYS, f"asks[{index}]")
-        if any(decision["id"] == ask.get("id") for decision in state["decisions"]):
+        existing = next((decision for decision in state["decisions"] if decision["id"] == ask.get("id")), None)
+        if existing is not None:
+            if existing["status"] == "bounced":
+                raise Refused(
+                    f"asks[{index}].id {ask.get('id')!r} was bounced; submit a new id with "
+                    f"supersedes: {ask.get('id')!r} instead of reusing the bounced id"
+                )
             notes.append(f"decision {ask.get('id')} is already recorded; left as it is")
             continue
         inherited_phase = None
         if "supersedes" in ask:
             prior_id = ask["supersedes"]
             prior = next((decision for decision in state["decisions"] if decision["id"] == prior_id), None)
-            if prior is None or prior["status"] != "open":
-                raise Refused(f"asks[{index}].supersedes {prior_id!r} must name an open decision")
+            if prior is None or prior["status"] not in {"open", "bounced"}:
+                raise Refused(f"asks[{index}].supersedes {prior_id!r} must name an open or bounced decision")
+            if prior.get("reopened"):
+                raise Refused(
+                    f"asks[{index}].supersedes {prior_id!r} was reopened by the user; "
+                    "reconcile reopened decisions with the coordinator instead of superseding them"
+                )
             prior_blocks = prior.get("blocks", [])
             work_blocks = [entry for entry in prior_blocks if entry["id"] == work]
             other_blocks = [entry["id"] for entry in prior_blocks if entry["id"] != work]
             if prior.get("source") != source or not work_blocks:
-                raise Refused(f"asks[{index}].supersedes {prior_id!r} can only revise an open ask from {source}")
+                raise Refused(f"asks[{index}].supersedes {prior_id!r} can only revise an open or bounced ask from {source}")
             if other_blocks:
                 raise Refused(
                     f"asks[{index}].supersedes {prior_id!r} also blocks {', '.join(other_blocks)}; "
                     "reconcile shared gates with coordinator withdraw"
                 )
             inherited_phase = work_blocks[0]["phase"]
-            withdraw_decision(state, at, prior_id, f"superseded by {ask.get('id')}")
+            withdraw_decision(state, at, prior_id, f"superseded by {ask.get('id')}", allow_bounced=True)
             notes.append(f"withdrew {prior_id} (superseded by {ask.get('id')})")
         ask_pictures(ask, index, files)
         decision = {"id": ask.get("id"), "question": ask.get("question"), "date": at, "source": source, "status": "open"}
@@ -959,7 +970,7 @@ def release(state, at, works, lander=None, target=None, keep=None, note=None):
     for row in rows:
         if row["state"] != "ready" or effective_finish(row) != "land":
             raise Refused(f"{row['id']} is not ready to land")
-        held = open_blocks(state, row["id"])
+        held = blocking_decisions(state, row["id"])
         if held or unsatisfied(state, row) or row.get("blocked"):
             raise Refused(f"{row['id']} is held by {', '.join(held) or row.get('blocked') or 'its blockedBy'}")
         if pending_landing(state, row["id"]):
@@ -1089,7 +1100,7 @@ def move_landing(state, at, identity, to, read_pr, note=None):
                 updated["state"] = "in-review"
                 updated.pop("acceptance", None)
             if (merged_urls and updated.get("layers") and all(layer["status"] == "merged" for layer in updated["layers"])
-                    and effective_finish(updated) == "land" and not open_blocks(state, wid)
+                    and effective_finish(updated) == "land" and not blocking_decisions(state, wid)
                     and not updated.get("blocked") and not updated.get("blockedBy")):
                 updated["state"] = "landed"
                 updated.pop("unknownReason", None)
@@ -1810,8 +1821,10 @@ def arguments():
     command.add_argument("--decision", required=True)
     command.add_argument("--missing", required=True, help="What the owner must check, fix, or do itself before re-asking")
     gate = command.add_mutually_exclusive_group()
-    gate.add_argument("--hold", help="Record a blocker on affected work to keep a reserved landing gate held while bounced")
-    gate.add_argument("--unblock", action="store_true", help="Confirm a ready outcome is non-blocking/self-serviceable and needs no hold")
+    gate.add_argument("--hold", action="store_true",
+                      help="Keep the bounced decision gating its blocked work until superseded by a new ask or withdrawn")
+    gate.add_argument("--unblock", action="store_true",
+                      help="Confirm a landing-phase or ready/shown bounce was non-blocking/self-serviceable and needs no hold")
 
     command = commands.add_parser("reopen", parents=[shared], help="Reopen a resolved or answered decision")
     command.add_argument("--decision", required=True)
