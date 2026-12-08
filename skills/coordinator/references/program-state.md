@@ -8,7 +8,7 @@ program's single coordination record, kept in its own git repo at
 git log is its history.
 
 **One writer:** owners write only `reports/<ID>.md`. Only the current coordinator writes
-`program.json`, after checking `chief` in `HEAD:program.json`.
+`program.json`; `record.py` enforces `chief` on writes using `T3CODE_THREAD_ID` (or `--chief-id`).
 
 ## Record commands
 
@@ -29,14 +29,15 @@ to update `next` in the same commit; run `<command> --help` for full flags):
 | Manage standing approvals | `approval --list` or `approval --add --source "<msg>" --text "<rule>" --covers "<class>" --picks "<pick>" [--expires YYYY-MM-DD]` or `approval --revoke <ID>` |
 | Attach pictures to an open decision | `picture --decision W6-D1 --shape before-after --image /abs/a.png --image /abs/b.png --caption "After"` (or `--option 2 --image /abs/shot.png`) |
 | Coordinator settled a decision under triage | `resolve --decision W6-D2 --option 1 --basis "<why reversible; approval ID or source>"` |
+| Escalate a reserved-class ask to the Inbox | `escalate --decision W6-D2 --class <destructive\|spend\|access\|outward\|product\|grant\|human-only\|grant-user> --why "<reason>" [--meanwhile "..."] [--recommendation "..."]` |
 | Bounce an incomplete or self-serviceable ask | `bounce --decision W6-D2 --missing "<what the owner must check, fix, or do itself>" [--hold \| --unblock]` |
 | Reopen a settled decision | `reopen --decision W6-D2 --why "<reason>" [--block W1:landing]` |
 | Withdraw a decision | `withdraw --decision W6-D2 --why "<reason>"` |
 | Passed answers or bounces to affected owners | `applied --decision W6-D1` |
-| Release or update a landing | `land --work W1` or `land --landing L2 --to submitted\|cancelling\|landed\|withdrawn [--note "<why>"]` |
+| Release or update a landing | `land --work W1` or `land --landing L2 --to submitted\|cancelling\|landed\|withdrawn [--note "<why>"] [--takeover]` |
 | Record or clear a wait | `wait --on "<what>" --event "<ends it>" [--work W1] [--clear]` |
 | Add or route a discovery / deferred follow-up | `discovery --id W1-F1 --route "<work ID \| snip ID \| issue \| declined>" [--reply-sent]` (or `--add ...`, or `--id W1-F1 --reply-sent`) |
-| Transfer coordinator ownership | `move --chief <new thread link>` (does not prompt to publish) |
+| Transfer coordinator ownership | `move --chief <new thread link> [--takeover]` (does not prompt to publish) |
 | Check forge/threads and verdict | `status` (also `--heartbeat`, `--turn-end`, `--json`, `--exit-code`) |
 
 Each write command stamps ISO UTC times from its own clock, validates through `render_dashboard.py`,
@@ -113,8 +114,10 @@ type ReportBlock = {
 
 Each present field replaces that part of the row; an empty list clears it; absent leaves it alone.
 `report` copies referenced absolute picture paths into `files/` by content hash and commits them,
-and ingests new `followups` into `discoveries` with `status: "open"` (`route: "pending"`), which
-makes `status` return `runnable` until routed via `record.py discovery`.
+ingests new `asks` with `status: "untriaged"` (keeping `status` `runnable` and blocking publishing
+until triaged with `resolve`, `bounce`, or `escalate`), and ingests new `followups` into
+`discoveries` with `status: "open"` (`route: "pending"`), which makes `status` return `runnable`
+until routed via `record.py discovery`.
 `report` cannot mark a layer merged — run `status` afterward to read merges from GitHub. Record
 prose-only report fields (`owner.resources`, `owner.handled`, `owner.tasks`, `provisional`) when
 present.
@@ -129,10 +132,11 @@ enforced by `record.py` and `render_dashboard.py`:
 
 - **Halting vs. non-halting phases:** `start`, `access`, and `proof` halt work; `acceptance` and
   `landing` let building/proof continue (and cover a shown Try or ready stop).
-- **Runnable triggers:** unstarted ready rows, idle owners with no wait/blocker/halting decision,
-  unapplied answers or bounces, unrouted open discoveries (`followups`), routed discoveries with a pending
-  held deferred PR reply (`reply: "pending"`), or a reversible recommended decision halting
-  startable work (provisional start).
+- **Runnable triggers:** untriaged owner asks (`triage ask`), unstarted ready rows, idle owners with
+  no wait/blocker/halting decision, unapplied answers or bounces, unrouted open discoveries
+  (`followups`), routed discoveries with a pending held deferred PR reply (`reply: "pending"`), or a
+  reversible recommended decision halting startable work (provisional start). `status` also flags
+  `buried blocker` in `attention` whenever `work.blocked` is set without an open Inbox decision.
 - **Dead base:** an outcome that was `scrapped` or whose layers are all `closed` without landing.
   Active dependents resting on it require a halting scrap-or-rebase decision, resolved atomically
   with `record.py work --scrap` or `--rebase-onto` plus `--decision`.

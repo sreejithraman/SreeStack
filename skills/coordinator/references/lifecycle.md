@@ -12,15 +12,17 @@ owners are running and timing is unknown, and record a timing reason in `next` w
 unchanged waits.
 
 - **0 running owners, waiting purely on the user:** pause the heartbeat (`enabled: false`) so idle
-  ticks don't compact the thread — the user's reply resumes you immediately. `record.py status`
+  ticks do not burn turns — the user's reply resumes you immediately. `record.py status`
   prints a `hint:` whenever its verdict is `waiting`. On the first ordinary wake or Inbox answer
-  that restores running owners or external waits, explicitly re-enable the paused heartbeat
-  (`enabled: true`) and verify `enabled` and `nextRunAt`.
+  that restores running owners or external waits (`start` and `status` print a resume cue when
+  running owners move from 0 to >0), explicitly re-enable the paused heartbeat (`enabled: true`)
+  and verify `enabled` and `nextRunAt`.
 - **0 running owners, waiting only on slow external events** (upstream issue, teammate review):
   lengthen to 1–6 hours with the reason in `next`.
-- **Long-lived, heavily compacted coordinator thread:** move to a fresh thread via `record.py move`
-  under `coordinator-move.md` instead of letting context rot accumulate. `record.py status` (and
-  `status --heartbeat`, once) warns once `chief` reaches 400 runs or 8,000 items, or times out.
+- **Very large coordinator thread:** move to a fresh thread via `record.py move` under
+  `coordinator-move.md` because very large T3 threads time out on resume and read (compaction-proofing
+  lives in `record.py`). `record.py status` (and `status --heartbeat`, once) warns once `chief`
+  reaches 400 runs or 8,000 items, or times out.
 
 In T3, call `schedule_task` with an interval trigger, `bindToCurrentThread: true`, and this exact
 prompt verbatim — never stuff holds, grants, or model notes into it (`program.json` holds those):

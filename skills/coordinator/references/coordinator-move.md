@@ -1,7 +1,8 @@
 # Move or take over the coordinator
 
 Only one thread coordinates a program at a time so two coordinators never act on stale state or
-clobber `program.json`.
+clobber `program.json`. `record.py` enforces this on writes via `T3CODE_THREAD_ID` (or `--chief-id`),
+refusing non-chief writes unless `--takeover` is explicitly passed on `move` or `land --landing`.
 
 ## Check the coordinator
 
@@ -36,12 +37,12 @@ With approval:
 1. Interrupt the old thread (`t3_thread_interrupt`) and delete its heartbeat (`grant.heartbeat`).
 2. Reconcile any pending landing releases bound to the old chief in the same order as
    Withdraw a release in `landing.md`: first move each active release to `cancelling`
-   (`record.py land --landing <ID> --to cancelling --note "Coordinator takeover"`), which fences
+   (`record.py land --landing <ID> --to cancelling --note "Coordinator takeover" --takeover`), which fences
    its lander while keeping `record.py move` blocked until forge confirmation; notify/fence its
    lander, cancel any in-flight forge auto-merge or merge-queue entry, and once confirmed stopped
-   mark it `withdrawn` (or `landed` if it already merged).
+   mark it `withdrawn` (or `landed` if it already merged) with `--takeover`.
 3. Repeat until the old thread is idle or gone (`thread_not_found`) and `chief` at `HEAD` names
-   this thread: run `record.py move --chief <this thread link>` without publishing, interrupt the
+   this thread: run `record.py move --chief <this thread link> --takeover` without publishing, interrupt the
    old thread, and confirm via `t3_thread_read`. If it will not settle or a call fails, stop and
    report an incomplete takeover.
 
