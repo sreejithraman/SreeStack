@@ -151,13 +151,13 @@ class RecordCase(unittest.TestCase):
     def serve(self, prs=None, threads=None):
         self.fixtures.write_text(json.dumps({"prs": prs or {}, "threads": threads or {}}))
 
-    def run_record(self, *args, stdin=None):
-        env = {**GIT_ENV, "PATH": f"{self.bin}{os.pathsep}{os.environ['PATH']}", "T3CODE_CLI_PATH": str(self.bin / "t3"),
-               "RECORD_FIXTURES": str(self.fixtures)}
+    def run_record(self, *args, stdin=None, env=None):
+        run_env = {**GIT_ENV, "PATH": f"{self.bin}{os.pathsep}{os.environ['PATH']}", "T3CODE_CLI_PATH": str(self.bin / "t3"),
+                   "RECORD_FIXTURES": str(self.fixtures), **(env or {})}
         argv = [args[0], "--state", str(self.program.source), *args[1:]]
         out, err = io.StringIO(), io.StringIO()
         code = 0
-        with mock.patch.dict(os.environ, env, clear=True), \
+        with mock.patch.dict(os.environ, run_env, clear=True), \
                 mock.patch.object(sys, "stdin", io.StringIO(stdin or "")), \
                 contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             try:
@@ -1041,19 +1041,15 @@ class VerdictCommandTests(RecordCase):
         self.assertEqual(self.heartbeat("--stale-hours", "1000000", "--chief-id", "https://app.t3.codes/threads/env/mcp%3Alaunch%3A717cda384adfa68b")[0], "quiet")
         self.assertEqual(self.heartbeat("--stale-hours", "1000000", "--chief-id", "mcp:launch:other")[0], "not-chief")
 
-        # Non-link chief with mismatched --chief-id fails closed (unverified-chief) without mutating seen state.
+        # Non-link prose chief warns with the repair command and proceeds normally (not refused).
         plain_state = program([outcome("A", "building")])
         plain_state["chief"] = "T3 thread 802fd57d (plain prose)"
         self.program.write(plain_state, "2026-11-15T13:00:00Z")
         self.serve(threads={"thread:A": {"status": "running"}})
-        seen_file = Path(subprocess.run(["git", "-C", str(self.program.folder), "rev-parse", "--absolute-git-dir"],
-                                        capture_output=True, text=True, check=True, env=GIT_ENV).stdout.strip()) / "coordinator-seen.json"
-        seen_before = seen_file.read_text()
-        tick_unverified, out_unverified = self.heartbeat("--stale-hours", "1000000", "--chief-id", "mcp:launch:717cda384adfa68b")
-        self.assertEqual(tick_unverified, "unverified-chief")
-        self.assertIn("if this thread is chief, record a T3 thread link via `record.py move --chief <thread link> --takeover`", out_unverified)
-        self.assertIn("otherwise delete this stale heartbeat task and end the turn with a one-line note without acting on the record.", out_unverified)
-        self.assertEqual(seen_file.read_text(), seen_before, "unverified-chief must not mutate coordinator-seen.json")
+        tick_prose, out_prose = self.heartbeat("--stale-hours", "1000000", "--chief-id", "mcp:launch:717cda384adfa68b")
+        self.assertEqual(tick_prose, "quiet")
+        self.assertIn("warning: chief is not a thread link", out_prose)
+        self.assertIn("record.py move --chief <this thread link> --takeover", out_prose)
 
         # itemCount >= 8000 triggers even with runCount < 400; OSError/ValueError return None; TimeoutExpired warns.
         self.assertIn("8500 items", check_chief_thread(state, lambda _id: {"runCount": 20, "itemCount": 8500}))
@@ -2057,17 +2053,52 @@ class LifecycleMutationTests(RecordCase):
             self.assertEqual(st_refused.returncode, 1)
             self.assertIn("not the program's coordinator (chief is thread:chief-1)", st_refused.stderr)
 
-        # Non-link chief refuses normal writes under T3CODE_THREAD_ID and accepts move --takeover.
+        # Non-link prose chief warns with the repair command and proceeds on writes and status; real move --takeover repairs it.
         self.commit(lambda s: s.update(chief="Legacy coordinator prose"))
-        nonlink_refused = subprocess.run(
-            [sys.executable, str(SCRIPT), "wait", "--state", str(self.program.source),
-             "--on", "Owner", "--event", "Report", "--work", "W1"],
-            capture_output=True, text=True, env=ok_env,
-        )
-        self.assertEqual(nonlink_refused.returncode, 1)
-        self.assertIn("committed chief is not a thread link", nonlink_refused.stderr)
-        self.assertIn("--takeover", nonlink_refused.stderr)
-        self.commit(lambda s: s.update(chief=chief_link))
+        prose_write = self.run_record("wait", "--on", "Owner", "--event", "Report", "--work", "W1",
+                                      env={"T3CODE_THREAD_ID": "thread:chief-1"})
+        self.assertEqual(prose_write.returncode, 0, prose_write.stderr)
+        self.assertIn("warning: chief is not a thread link", prose_write.stderr)
+        self.assertIn("record.py move --chief <this thread link> --takeover", prose_write.stderr)
+        prose_status = self.run_record("status", "--stale-hours", "1000000",
+                                       env={"T3CODE_THREAD_ID": "thread:chief-1"})
+        self.assertEqual(prose_status.returncode, 0, prose_status.stderr)
+        self.assertIn("warning: chief is not a thread link", prose_status.stderr)
+        repair_move = self.run_record("move", "--chief", chief_link, "--takeover",
+                                      env={"T3CODE_THREAD_ID": "thread:chief-1"})
+        self.assertEqual(repair_move.returncode, 0, repair_move.stderr)
+        self.assertEqual(self.head()["chief"], chief_link)
+
+        # init with T3CODE_THREAD_ID refuses a mismatched --chief link, accepts matching link, and warns+proceeds on prose.
+        with tempfile.TemporaryDirectory() as tmp:
+            wrong_init_path = Path(tmp) / "wrong" / "program.json"
+            wrong_init = subprocess.run(
+                [sys.executable, str(SCRIPT), "init", "--state", str(wrong_init_path),
+                 "--title", "T", "--goal", "G", "--chief", "https://app.t3.codes/threads/env/thread%3Aother-worker",
+                 "--request", "R"],
+                capture_output=True, text=True, env=ok_env,
+            )
+            self.assertEqual(wrong_init.returncode, 1)
+            self.assertIn("not the program's coordinator (chief is thread:other-worker)", wrong_init.stderr)
+            self.assertFalse(wrong_init_path.exists())
+
+            ok_init_path = Path(tmp) / "ok" / "program.json"
+            ok_init = subprocess.run(
+                [sys.executable, str(SCRIPT), "init", "--state", str(ok_init_path),
+                 "--title", "T", "--goal", "G", "--chief", chief_link, "--request", "R"],
+                capture_output=True, text=True, env=ok_env,
+            )
+            self.assertEqual(ok_init.returncode, 0, ok_init.stderr)
+            self.assertEqual(ok_init.stderr, "")
+
+            prose_init_path = Path(tmp) / "prose" / "program.json"
+            prose_init = subprocess.run(
+                [sys.executable, str(SCRIPT), "init", "--state", str(prose_init_path),
+                 "--title", "T", "--goal", "G", "--chief", "Coordinator (this thread)", "--request", "R"],
+                capture_output=True, text=True, env=ok_env,
+            )
+            self.assertEqual(prose_init.returncode, 0, prose_init.stderr)
+            self.assertIn("warning: chief is not a thread link", prose_init.stderr)
 
         # Raw T3CODE_THREAD_ID with literal %3A matches double-encoded T3 URLs (like delegated task links).
         raw_id = "thread:delegated-task:command%3Amcp%3Aabc"
@@ -2080,7 +2111,9 @@ class LifecycleMutationTests(RecordCase):
         )
         self.assertEqual(deleg_ok.returncode, 0, deleg_ok.stderr)
 
-        # Normal move/land from a non-chief thread is refused; --takeover allows user-approved takeover on move and land --landing.
+        # Resume-from-new-thread takeover with a pending landing: status and move refuse until landing is fenced and withdrawn.
+        new_chief_env = {"T3CODE_THREAD_ID": "thread:other-worker"}
+        new_chief_link = "https://app.t3.codes/threads/env/thread%3Aother-worker"
         self.commit(lambda s: (
             s.update(chief=chief_link),
             s.setdefault("landings", []).append({
@@ -2090,43 +2123,62 @@ class LifecycleMutationTests(RecordCase):
                 "state": "released",
             }),
         ))
-        land_no_takeover = subprocess.run(
-            [sys.executable, str(SCRIPT), "land", "--state", str(self.program.source),
-             "--landing", "L2", "--to", "cancelling", "--note", "Coordinator takeover"],
-            capture_output=True, text=True, env=bad_env,
-        )
+        self.serve(prs={
+            "https://example.com/exports/pull/42": {
+                "state": "OPEN", "isDraft": False, "headRefOid": "4d1c9e2", "baseRefName": "main",
+                "autoMergeRequest": None, "isInMergeQueue": False,
+            },
+        })
+        self.assertEqual(self.run_record("status", "--stale-hours", "1000000", env=new_chief_env).returncode, 1)
+
+        # move --takeover refuses while L2 is still released.
+        move_blocked = self.run_record("move", "--chief", new_chief_link, "--takeover", env=new_chief_env)
+        self.assertEqual(move_blocked.returncode, 1)
+        self.assertIn("pending landing(s) L2", move_blocked.stderr)
+
+        # --takeover on land refuses --to submitted, missing --to, and --work.
+        land_submitted = self.run_record("land", "--landing", "L2", "--to", "submitted", "--takeover", env=new_chief_env)
+        self.assertEqual(land_submitted.returncode, 1)
+        self.assertIn("--to cancelling, withdrawn, or landed", land_submitted.stderr)
+        self.refused("land", "--landing", "L2", "--to", "submitted", "--takeover",
+                     message="--to cancelling, withdrawn, or landed")
+        self.refused("land", "--landing", "L2", "--takeover",
+                     message="--to cancelling, withdrawn, or landed")
+        self.refused("land", "--work", "W1", "--takeover",
+                     message="--to cancelling, withdrawn, or landed")
+
+        # Normal land without --takeover from a non-chief thread is refused.
+        land_no_takeover = self.run_record("land", "--landing", "L2", "--to", "cancelling",
+                                           "--note", "Coordinator takeover", env=new_chief_env)
         self.assertEqual(land_no_takeover.returncode, 1)
         self.assertIn("not the program's coordinator", land_no_takeover.stderr)
 
-        land_takeover = subprocess.run(
-            [sys.executable, str(SCRIPT), "land", "--state", str(self.program.source),
-             "--landing", "L2", "--to", "cancelling", "--note", "Coordinator takeover", "--takeover"],
-            capture_output=True, text=True, env=bad_env,
-        )
-        self.assertEqual(land_takeover.returncode, 0, land_takeover.stderr)
-        self.assertIn("references/landing.md#withdraw-a-release", land_takeover.stdout)
+        # Takeover sequence: fence to cancelling -> move still blocked -> withdraw on confirmed forge -> move -> status.
+        land_cancel = self.run_record("land", "--landing", "L2", "--to", "cancelling",
+                                      "--note", "Coordinator takeover", "--takeover", env=new_chief_env)
+        self.assertEqual(land_cancel.returncode, 0, land_cancel.stderr)
+        self.assertIn("references/landing.md#withdraw-a-release", land_cancel.stdout)
 
-        # --takeover on land --work is refused.
-        self.refused("land", "--work", "W1", "--takeover", message="--takeover on land applies only")
+        move_still_blocked = self.run_record("move", "--chief", new_chief_link, "--takeover", env=new_chief_env)
+        self.assertEqual(move_still_blocked.returncode, 1)
+        self.assertIn("pending landing(s) L2", move_still_blocked.stderr)
 
-        # Heartbeat also uses T3CODE_THREAD_ID automatically when --chief-id is omitted.
-        hb_other = subprocess.run(
-            [sys.executable, str(SCRIPT), "status", "--state", str(self.program.source),
-             "--heartbeat", "--stale-hours", "1000000"],
-            capture_output=True, text=True, env=bad_env,
-        )
+        # Heartbeat from non-chief thread uses T3CODE_THREAD_ID automatically and exits not-chief.
+        hb_other = self.run_record("status", "--heartbeat", "--stale-hours", "1000000", env=new_chief_env)
         self.assertEqual(hb_other.returncode, 0, hb_other.stderr)
         self.assertIn("heartbeat: not-chief", hb_other.stdout)
 
-        # Move --takeover transfers ownership from an unavailable chief once landings are cleared.
-        self.commit(lambda s: s["landings"][-1].update(state="withdrawn", note="Confirmed stopped"))
-        move_ok = subprocess.run(
-            [sys.executable, str(SCRIPT), "move", "--state", str(self.program.source),
-             "--chief", "https://app.t3.codes/threads/env/thread%3Aother-worker", "--takeover"],
-            capture_output=True, text=True, env=bad_env,
-        )
+        land_withdraw = self.run_record("land", "--landing", "L2", "--to", "withdrawn",
+                                        "--note", "Confirmed stopped", "--takeover", env=new_chief_env)
+        self.assertEqual(land_withdraw.returncode, 0, land_withdraw.stderr)
+
+        move_ok = self.run_record("move", "--chief", new_chief_link, "--takeover", env=new_chief_env)
         self.assertEqual(move_ok.returncode, 0, move_ok.stderr)
         self.assertIn("references/coordinator-move.md#move", move_ok.stdout)
+        self.assertEqual(self.head()["chief"], new_chief_link)
+
+        resumed_status = self.run_record("status", "--stale-hours", "1000000", env=new_chief_env)
+        self.assertEqual(resumed_status.returncode, 0, resumed_status.stderr)
 
     def test_hosting_fragment_refusal_heartbeat_lifecycle_and_jit_pointers(self):
         # 1) init --hosting and grant --hosting refuse #no_universal_links; legacy committed fragment loads and repairs.

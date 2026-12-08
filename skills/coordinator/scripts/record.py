@@ -47,6 +47,7 @@ CHOICE_LINE = re.compile(r'^I choose option (\d+): ("(?:[^"\\]|\\.)*")$')
 THREAD_URL_RE = re.compile(r"(?:t3-thread://|https?://[^\s)>\]]+/threads/)[^\s)>\]]+")
 CHIEF_MAX_RUNS = 400
 CHIEF_MAX_ITEMS = 8000
+TAKEOVER_LAND_STATES = ("cancelling", "withdrawn", "landed")
 SKILL_DIR = Path(__file__).resolve().parents[1]
 
 
@@ -1348,35 +1349,33 @@ def caller_chief_id(explicit=None):
     return env_id or arg_id
 
 
-def chief_ownership(state, chief_id_arg=None):
-    """Check calling thread against committed chief; return (status, caller, expected)."""
+def chief_mismatch(state, chief_id_arg=None):
+    """Verify caller identity against committed chief; warn if chief is not a link, return (caller, expected) on mismatch."""
     caller = caller_chief_id(chief_id_arg)
     if not caller:
-        return "ok", None, None
+        return None
     committed_chief = chief_thread_id(state.get("chief"))
-    if committed_chief:
-        return ("ok" if chief_matches(caller, committed_chief) else "not-chief"), caller, committed_chief
-    raw_chief = state.get("chief", "").strip()
-    return ("ok" if caller == raw_chief else "unverified-chief"), caller, raw_chief
+    if not committed_chief:
+        print(
+            f"warning: chief is not a thread link ({state.get('chief', '')!r}); "
+            "record a T3 thread link via `record.py move --chief <this thread link> --takeover`",
+            file=sys.stderr,
+        )
+        return None
+    return None if chief_matches(caller, committed_chief) else (caller, committed_chief)
 
 
 def check_chief_ownership(state, chief_id_arg=None, takeover=False):
-    """Refuse writes or status when the calling thread is not chief (unless takeover)."""
+    """Refuse when caller identity is known, chief is a thread link, and they differ (unless takeover)."""
     if takeover:
         caller_chief_id(chief_id_arg)
         return
-    outcome, caller, expected = chief_ownership(state, chief_id_arg)
-    if outcome == "not-chief":
+    if mismatch := chief_mismatch(state, chief_id_arg):
+        caller, expected = mismatch
         raise Refused(
             f"this thread ({caller}) is not the program's coordinator (chief is {expected}); "
             f"forward actionable items to chief under {ref('coordinator-move.md', 'check-the-coordinator')} "
-            "(or pass --takeover on move/land after explicit user takeover approval)"
-        )
-    if outcome == "unverified-chief":
-        raise Refused(
-            f"committed chief is not a thread link ({expected!r}); if this thread is chief, "
-            f"record a T3 thread link via `record.py move --chief <thread link> --takeover` "
-            f"(see {ref('coordinator-move.md', 'check-the-coordinator')})"
+            "(or pass --takeover on move/land after explicit user takeover or resume approval)"
         )
 
 
@@ -2082,7 +2081,7 @@ def arguments():
     command.add_argument("--to", choices=("submitted", "cancelling", "landed", "withdrawn"))
     command.add_argument("--note")
     command.add_argument("--takeover", action="store_true",
-                         help="With --landing, reconcile a dead chief's pending release during user-approved takeover")
+                         help="With --landing and --to cancelling|withdrawn|landed, reconcile a dead chief's pending release during user-approved takeover")
 
     command = commands.add_parser("wait", parents=[shared], help="Record or clear a wait")
     command.add_argument("--on", required=True)
@@ -2269,19 +2268,11 @@ def heartbeat(args, record, read_pr, read_thread, at):
     """
     committed_state = validate(committed(record.file))
     committed_chief = chief_thread_id(committed_state.get("chief"))
-    ownership, _, expected = chief_ownership(committed_state, getattr(args, "chief_id", None))
-    if ownership == "not-chief":
-        print(f"heartbeat: not-chief (committed chief is {expected}). "
+    if mismatch := chief_mismatch(committed_state, getattr(args, "chief_id", None)):
+        print(f"heartbeat: not-chief (committed chief is {mismatch[1]}). "
               "Delete this stale heartbeat task and end the turn with a one-line note without acting on the record.")
         return {"verdict": "waiting", "digest": None, "runnable": [], "working": [], "waiting": [],
                 "attention": [], "heartbeat": "not-chief", "notes": []}
-    if ownership == "unverified-chief":
-        print("heartbeat: unverified-chief (committed chief is not a thread link). "
-              "Check chief in HEAD:program.json: if this thread is chief, record a T3 thread link via "
-              "`record.py move --chief <thread link> --takeover`; "
-              "otherwise delete this stale heartbeat task and end the turn with a one-line note without acting on the record.")
-        return {"verdict": "waiting", "digest": None, "runnable": [], "working": [], "waiting": [],
-                "attention": [], "heartbeat": "unverified-chief", "notes": []}
     threads = read_owners(committed_state, read_thread)
     state = copy.deepcopy(committed_state)
     raw_notes = observe(state, at, read_pr, threads, args.stale_hours)
@@ -2438,6 +2429,7 @@ def main(argv=None):
             record = Record(state_path, args.page)
             state = build_init_state(args.title, args.goal, args.chief, args.request,
                                      args.next, args.request_source, args.finish_line, args.hosting)
+            check_chief_ownership(state)
             record.create(state, f"init: {args.title}")
             record.render()
             return 0
@@ -2447,12 +2439,9 @@ def main(argv=None):
         if args.command == "status":
             return status(args, record)
         state = record.load()
-        allow_takeover = (
-            (args.command == "move" and args.takeover)
-            or (args.command == "land" and args.takeover and bool(args.landing))
-        )
-        if args.command == "land" and args.takeover and not args.landing:
-            raise Refused("--takeover on land applies only when reconciling an existing --landing")
+        if args.command == "land" and args.takeover and not (args.landing and args.to in TAKEOVER_LAND_STATES):
+            raise Refused("--takeover on land applies only with --landing and --to cancelling, withdrawn, or landed")
+        allow_takeover = args.command in ("move", "land") and args.takeover
         check_chief_ownership(state, getattr(args, "chief_id", None), takeover=allow_takeover)
         before = copy.deepcopy(state)
         files = {}
