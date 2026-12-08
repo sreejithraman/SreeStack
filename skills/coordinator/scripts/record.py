@@ -25,7 +25,7 @@ from urllib.parse import unquote, urlsplit
 from render_dashboard import (ACTIVE, APPROVAL_KEYS, DECISION_KEYS, DISCOVERY_IMPACTS, FINISH_LINES, GRANT, HALTING, IMAGE_SUFFIXES, LAYER_KEYS,
                               LIVE_LAYERS, OWNER_KEYS, OPTION_KEYS, PENDING_LANDINGS, PHASES, PICTURE_SHAPES,
                               PROGRAM_KEYS, READY_LAYERS, STALE_HOURS, STATES, TERMINAL, WORK_KEYS, assess,
-                              check_pictures, committed, content_name, date as check_date, dead_base, effective_finish, fields, git, git_env,
+                              check_pictures, committed, content_name, dead_base, effective_finish, fields, git, git_env,
                               known_keys, layout, now, observation, open_blocks, page_files, parse_time,
                               pending_landing, place, quoted, recorded_threads, records, revision, stage_page, unsatisfied, validate)
 
@@ -218,18 +218,33 @@ def reopen_decision(state, at, identity, why, blocks=None):
     return f"{identity} reopened", notes
 
 
-def bounce_decision(state, at, identity, missing):
+def bounce_decision(state, at, identity, missing, hold=None, unblock=False):
     """Bounce an incomplete, premature, or self-serviceable ask back to its owner."""
     row = decision_row(state, identity)
     if row["status"] != "open":
         raise Refused(f"{identity} is {row['status']}; only an open decision can be bounced")
-    if not isinstance(missing, str) or not missing.strip():
+    reason = missing.strip()
+    if not reason:
         raise Refused("bounce needs --missing: what the owner must check, fix, or do itself")
-    archive_decision_history(row, at, f"bounced: {missing.strip()}")
+    if hold is not None and not hold.strip():
+        raise Refused("--hold needs a non-empty reason")
+    by_id = {item["id"]: item for item in state["work"]}
+    ready_blocked = [entry["id"] for entry in row.get("blocks", []) if by_id.get(entry["id"], {}).get("state") == "ready"]
+    if ready_blocked and hold is None and not unblock:
+        raise Refused(
+            f"{identity} gates ready work ({', '.join(ready_blocked)}); pass --hold \"<reason>\" to preserve the "
+            "landing gate while the owner fixes the ask, or --unblock if the ask was non-blocking"
+        )
+    archive_decision_history(row, at, f"bounced: {reason}")
     row["status"] = "bounced"
     put(row, "applied", False, DECISION_KEYS)
+    if hold is not None:
+        for entry in row.get("blocks", []):
+            target = by_id.get(entry["id"])
+            if target and target["state"] not in TERMINAL:
+                put(target, "blocked", hold.strip(), WORK_KEYS)
     affected = ", ".join(entry["id"] for entry in row.get("blocks", [])) or "its owner"
-    return f"{identity} bounced", [f"return {identity} to {affected} with what is missing ({missing.strip()}), then run applied"]
+    return f"{identity} bounced", [f"return {identity} to {affected} with what is missing ({reason}), then run applied"]
 
 
 def withdraw_decision(state, at, identity, why):
@@ -244,54 +259,36 @@ def withdraw_decision(state, at, identity, why):
 
 
 def next_approval_id(rows):
-    existing = {row.get("id") for row in rows}
-    index = 1
-    while f"A{index}" in existing:
-        index += 1
-    return f"A{index}"
-
-
-def make_approval_entry(at, identity, source, text_val, covers, picks, expires=None):
-    for name, value in (("id", identity), ("source", source), ("text", text_val), ("covers", covers), ("picks", picks)):
-        if not isinstance(value, str) or not value.strip():
-            raise Refused(f"approval needs non-empty {name}")
-    entry = {"id": identity.strip(), "date": at, "source": source.strip(), "text": text_val.strip(),
-             "covers": covers.strip(), "picks": picks.strip()}
-    if expires is not None:
-        try:
-            check_date(expires, "approval.expires")
-        except ValueError as error:
-            raise Refused(str(error)) from None
-        entry["expires"] = expires.strip()
-    return {key: entry[key] for key in APPROVAL_KEYS if key in entry}
+    numbers = [int(m[1]) for row in rows if (m := re.fullmatch(r"A(\d+)", row.get("id", "")))]
+    return f"A{max(numbers, default=0) + 1}"
 
 
 def add_program_approval(state, at, source, text_val, covers, picks, approval_id=None, expires=None):
     approvals = list(state.get("approvals", []))
-    identity = approval_id or next_approval_id(approvals)
-    if any(row["id"] == identity for row in approvals):
-        raise Refused(f"approval {identity} already exists in this program")
-    entry = make_approval_entry(at, identity, source, text_val, covers, picks, expires)
+    if approval_id is not None:
+        identity = approval_id.strip()
+        if not identity:
+            raise Refused("approval ID must be a non-empty string")
+    else:
+        identity = next_approval_id(approvals)
+    entry = {"id": identity, "date": at, "source": source, "text": text_val, "covers": covers, "picks": picks}
+    if expires is not None:
+        entry["expires"] = expires.strip()
     approvals.append(entry)
     put(state, "approvals", approvals, PROGRAM_KEYS)
     return entry
 
 
-def revoke_program_approval(state, identity):
-    approvals = list(state.get("approvals", []))
-    kept = [row for row in approvals if row["id"] != identity]
-    if len(kept) == len(approvals):
+def revoke_program_approval(state, at, identity):
+    approvals = copy.deepcopy(state.get("approvals", []))
+    target = next((row for row in approvals if row["id"] == identity), None)
+    if target is None:
         raise Refused(f"no approval {identity} in this program")
-    if kept:
-        put(state, "approvals", kept, PROGRAM_KEYS)
-    else:
-        state.pop("approvals", None)
+    if "revoked" in target:
+        raise Refused(f"approval {identity} is already revoked")
+    put(target, "revoked", at, APPROVAL_KEYS)
+    put(state, "approvals", approvals, PROGRAM_KEYS)
     return f"revoke approval {identity}"
-
-
-def active_approvals(rows, today=None):
-    today = today or now()[:10]
-    return [row for row in rows if not (isinstance(row.get("expires"), str) and row["expires"][:10] < today)]
 
 
 def move_coordinator(state, chief):
@@ -715,20 +712,30 @@ def report(state, at, work, block, source, files):
         if any(decision["id"] == ask.get("id") for decision in state["decisions"]):
             notes.append(f"decision {ask.get('id')} is already recorded; left as it is")
             continue
+        inherited_phase = None
         if "supersedes" in ask:
             prior_id = ask["supersedes"]
-            if not isinstance(prior_id, str) or not prior_id.strip() or prior_id == ask.get("id"):
-                raise Refused(f"asks[{index}].supersedes must name a different existing open decision ID")
             prior = next((decision for decision in state["decisions"] if decision["id"] == prior_id), None)
             if prior is None or prior["status"] != "open":
                 raise Refused(f"asks[{index}].supersedes {prior_id!r} must name an open decision")
+            prior_blocks = prior.get("blocks", [])
+            work_blocks = [entry for entry in prior_blocks if entry["id"] == work]
+            other_blocks = [entry["id"] for entry in prior_blocks if entry["id"] != work]
+            if prior.get("source") != source or not work_blocks:
+                raise Refused(f"asks[{index}].supersedes {prior_id!r} can only revise an open ask from {source}")
+            if other_blocks:
+                raise Refused(
+                    f"asks[{index}].supersedes {prior_id!r} also blocks {', '.join(other_blocks)}; "
+                    "reconcile shared gates with coordinator withdraw"
+                )
+            inherited_phase = work_blocks[0]["phase"]
             withdraw_decision(state, at, prior_id, f"superseded by {ask.get('id')}")
             notes.append(f"withdrew {prior_id} (superseded by {ask.get('id')})")
         ask_pictures(ask, index, files)
         decision = {"id": ask.get("id"), "question": ask.get("question"), "date": at, "source": source, "status": "open"}
         decision |= {key: ask[key] for key in ("context", "pictures", "meanwhile", "recommendation", "options", "weight")
                      if key in ask}
-        decision["blocks"] = [{"id": work, "phase": ask.get("phase", "acceptance")}]
+        decision["blocks"] = [{"id": work, "phase": ask["phase"] if "phase" in ask else (inherited_phase or "acceptance")}]
         if "links" in ask:
             decision["links"] = ask["links"]
         state["decisions"].append({key: decision[key] for key in DECISION_KEYS if key in decision})
@@ -1782,8 +1789,7 @@ def arguments():
     command.add_argument("--text", help="Plain wording of the standing approval")
     command.add_argument("--covers", help="Decision class or scope covered")
     command.add_argument("--picks", help="Default choice this approval settles")
-    command.add_argument("--expires", help="Optional expiry date YYYY-MM-DD")
-    command.add_argument("--json", action="store_true", help="Print JSON output for --list")
+    command.add_argument("--expires", help="Optional expiry date YYYY-MM-DD (inclusive UTC day)")
 
     command = commands.add_parser("picture", parents=[shared], help="Set an open decision's pictures, or one option's")
     command.add_argument("--decision", required=True)
@@ -1795,7 +1801,7 @@ def arguments():
 
     command = commands.add_parser("resolve", parents=[shared], help="The coordinator settled a decision under triage")
     command.add_argument("--decision", required=True)
-    command.add_argument("--basis", required=True, help="Why it is reversible and what settles it (standing precedent, brief, or default triage)")
+    command.add_argument("--basis", required=True, help="Why it is reversible and what settles it (standing approval, brief, or default triage)")
     choice = command.add_mutually_exclusive_group(required=True)
     choice.add_argument("--option", type=int)
     choice.add_argument("--text")
@@ -1803,6 +1809,9 @@ def arguments():
     command = commands.add_parser("bounce", parents=[shared], help="Bounce an incomplete, premature, or self-serviceable ask back to its owner")
     command.add_argument("--decision", required=True)
     command.add_argument("--missing", required=True, help="What the owner must check, fix, or do itself before re-asking")
+    gate = command.add_mutually_exclusive_group()
+    gate.add_argument("--hold", help="Record a blocker on affected work to keep a reserved landing gate held while bounced")
+    gate.add_argument("--unblock", action="store_true", help="Confirm a ready outcome is non-blocking/self-serviceable and needs no hold")
 
     command = commands.add_parser("reopen", parents=[shared], help="Reopen a resolved or answered decision")
     command.add_argument("--decision", required=True)
@@ -1873,7 +1882,7 @@ def event(args, state, at, files):
     if args.command == "reopen":
         return reopen_decision(state, at, args.decision, args.why, args.blocks)
     if args.command == "bounce":
-        return bounce_decision(state, at, args.decision, args.missing)
+        return bounce_decision(state, at, args.decision, args.missing, args.hold, args.unblock)
     if args.command == "withdraw":
         return withdraw_decision(state, at, args.decision, args.why)
     if args.command == "move":
@@ -1891,7 +1900,7 @@ def event(args, state, at, files):
             raise Refused("answer needs --source: the user's message that answered")
         if args.remember is not None and not (args.covers and args.picks):
             raise Refused("--remember requires --covers and --picks")
-        if args.remember is None and any(value for value in (args.covers, args.picks, args.approval_id, args.expires)):
+        if args.remember is None and any(value is not None for value in (args.covers, args.picks, args.approval_id, args.expires)):
             raise Refused("--covers, --picks, --approval-id, and --expires require --remember")
         if args.pasted:
             message, notes = answer_pasted(state, at, sys.stdin.read(), args.source)
@@ -1911,9 +1920,7 @@ def event(args, state, at, files):
             entry = add_program_approval(state, at, args.source, args.text, args.covers, args.picks,
                                          args.approval_id, args.expires)
             return f"add approval {entry['id']}", []
-        if args.revoke:
-            return revoke_program_approval(state, args.revoke), []
-        raise Refused("approval requires --list, --add, or --revoke")
+        return revoke_program_approval(state, at, args.revoke), []
     if args.command == "resolve":
         row = decision_row(state, args.decision)
         return settle(state, at, args.decision, option_label(row, args.option) if args.option else args.text,
@@ -2136,12 +2143,11 @@ def list_programs(root, as_json=False):
     return 0
 
 
-def list_approvals(record, as_json=False):
-    """Print active standing approvals in the program record (read-only)."""
-    rows = active_approvals(record.load().get("approvals", []), now()[:10])
-    if as_json:
-        print(json.dumps({"approvals": rows}, ensure_ascii=False))
-        return 0
+def list_approvals(record):
+    """Print active (non-revoked, non-expired) standing approvals in the program record (read-only)."""
+    today = now()[:10]
+    rows = [row for row in record.load().get("approvals", [])
+            if "revoked" not in row and row.get("expires", "9999-99-99") >= today]
     if not rows:
         print("No active standing approvals.")
         return 0
@@ -2168,7 +2174,7 @@ def main(argv=None):
             return 0
         record = Record(args.state, args.page)
         if args.command == "approval" and args.list_approvals:
-            return list_approvals(record, args.json)
+            return list_approvals(record)
         if args.command == "status":
             return status(args, record)
         state = record.load()

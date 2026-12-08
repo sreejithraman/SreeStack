@@ -977,13 +977,49 @@ class CommandTests(unittest.TestCase):
 
     def test_bounced_decision_and_inbox_cap_attention(self):
         from render_dashboard import MAX_OPEN_DECISIONS, assess
+        card_dom_id = f'id="decision-{"W6-D1".encode().hex()}"'
+        before_html = render(self.state)
+        self.assertIn(card_dom_id, before_html)
+        self.assertIn("Decision W6-D1", before_html)
+
         bounced = decision(self.state, "W6-D1")
         bounced.update(status="bounced", rationale="2026-11-02T17:05:00Z: bounced: missing renders")
         html = render(self.state)
-        self.assertNotIn("decision-W6-D1", html)
+        self.assertNotIn(card_dom_id, html)
+        self.assertNotIn("Decision W6-D1", html)
         self.assertNotIn("W6-D1", [entry["id"] for entry in assess(self.state, "2026-11-02T17:10:00Z", {})["waiting"]])
 
-        # Exceeding MAX_OPEN_DECISIONS raises an inbox cap attention item.
+        # Validation rejects bounced decisions without rationale or with applied=True.
+        no_rationale = copy.deepcopy(self.state)
+        decision(no_rationale, "W6-D1").pop("rationale")
+        with self.assertRaisesRegex(ValueError, "rationale"):
+            validate(no_rationale)
+
+        applied_true = copy.deepcopy(self.state)
+        decision(applied_true, "W6-D1")["applied"] = True
+        with self.assertRaisesRegex(ValueError, "applied"):
+            validate(applied_true)
+
+        # Validation enforces calendar-day YYYY-MM-DD on approvals[].expires and ISO timestamp on approvals[].revoked.
+        base_approval = {
+            "id": "A1", "date": "2026-11-02T17:00:00Z", "source": "User msg",
+            "text": "Standing rule", "covers": "console clicks", "picks": "Use browse",
+        }
+        for bad_expires in ("2026-11-02T17:00:00Z", "2026-02-30", "tomorrow", ""):
+            bad = copy.deepcopy(self.state)
+            bad["approvals"] = [{**base_approval, "expires": bad_expires}]
+            with self.subTest(bad_expires=bad_expires), self.assertRaisesRegex(ValueError, r"approvals\[0\]\.expires"):
+                validate(bad)
+        for bad_revoked in ("2026-11-02", "not-a-timestamp", ""):
+            bad = copy.deepcopy(self.state)
+            bad["approvals"] = [{**base_approval, "revoked": bad_revoked}]
+            with self.subTest(bad_revoked=bad_revoked), self.assertRaisesRegex(ValueError, r"approvals\[0\]\.revoked"):
+                validate(bad)
+        valid_approval = copy.deepcopy(self.state)
+        valid_approval["approvals"] = [{**base_approval, "expires": "2026-12-31", "revoked": "2026-11-03T09:00:00Z"}]
+        validate(valid_approval)
+
+        # Exceeding MAX_OPEN_DECISIONS raises an inbox cap attention item with a stable digest.
         self.state["decisions"] = [
             {
                 "id": f"W1-D{i}", "question": f"Open question {i}?", "date": "2026-11-02T17:00:00Z",
@@ -999,7 +1035,10 @@ class CommandTests(unittest.TestCase):
             "source": "reports/W1.md", "status": "open", "blocks": [{"id": "W1", "phase": "acceptance"}],
         })
         over_cap = assess(self.state, "2026-11-02T17:10:00Z", {})
+        over_cap_later = assess(self.state, "2026-11-02T19:45:00Z", {})
         self.assertIn("inbox cap", [entry["kind"] for entry in over_cap["attention"]])
+        self.assertEqual(over_cap["digest"], over_cap_later["digest"])
+        self.assertNotEqual(at_cap["digest"], over_cap["digest"])
 
 
 if __name__ == "__main__":

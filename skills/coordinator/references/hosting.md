@@ -18,7 +18,9 @@ in `program.json` without the fragment.
 
 Every `record.py` write renders `HEAD` to `command-center.next.html` beside `command-center.html`
 and prints `page: behind record <commit>` (plus any `files/<hash>.<ext>` images to publish with it)
-when the page changed. On resume, coordinator move, or same-thread provider switch, force
+when the page changed. Before publishing (including on resume, forced publish, or local-only mode),
+finish triaging any newly ingested owner asks with `resolve` or `bounce` so unscreened asks never
+reach the published Inbox. On resume, coordinator move, or same-thread provider switch, force
 publication even if unchanged so skill updates reach the hosted page.
 
 Reuse the selected backend's existing target. Switching backends needs no extra approval:

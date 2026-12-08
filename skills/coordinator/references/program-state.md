@@ -29,10 +29,10 @@ to update `next` in the same commit; run `<command> --help` for full flags):
 | Manage standing approvals | `approval --list` or `approval --add --source "<msg>" --text "<rule>" --covers "<class>" --picks "<pick>" [--expires YYYY-MM-DD]` or `approval --revoke <ID>` |
 | Attach pictures to an open decision | `picture --decision W6-D1 --shape before-after --image /abs/a.png --image /abs/b.png --caption "After"` (or `--option 2 --image /abs/shot.png`) |
 | Coordinator settled a decision under triage | `resolve --decision W6-D2 --option 1 --basis "<why reversible; approval ID or source>"` |
-| Bounce an incomplete or self-serviceable ask | `bounce --decision W6-D2 --missing "<what the owner must check, fix, or do itself>"` |
+| Bounce an incomplete or self-serviceable ask | `bounce --decision W6-D2 --missing "<what the owner must check, fix, or do itself>" [--hold "<reason>" \| --unblock]` |
 | Reopen a settled decision | `reopen --decision W6-D2 --why "<reason>" [--block W1:landing]` |
 | Withdraw a decision | `withdraw --decision W6-D2 --why "<reason>"` |
-| Passed answer to affected owners | `applied --decision W6-D1` |
+| Passed answers or bounces to affected owners | `applied --decision W6-D1` |
 | Release or update a landing | `land --work W1` or `land --landing L2 --to submitted\|cancelling\|landed\|withdrawn [--note "<why>"]` |
 | Record or clear a wait | `wait --on "<what>" --event "<ends it>" [--work W1] [--clear]` |
 | Add or route a discovery / deferred follow-up | `discovery --id W1-F1 --route "<work ID \| snip ID \| issue \| declined>" [--reply-sent]` (or `--add ...`, or `--id W1-F1 --reply-sent`) |
@@ -40,7 +40,7 @@ to update `next` in the same commit; run `<command> --help` for full flags):
 | Check forge/threads and verdict | `status` (also `--heartbeat`, `--turn-end`, `--json`, `--exit-code`) |
 
 Each write command stamps ISO UTC times from its own clock, validates through `render_dashboard.py`,
-commits, and stages `command-center.next.html` (`programs` is read-only; `status` updates
+commits, and stages `command-center.next.html` (`programs` and `approval --list` are read-only; `status` updates
 observations and `seen` state as needed; `move` commits `chief` without staging a page). A refusal
 changes nothing. If it refuses over an uncommitted `program.json` change, show the printed diff to
 the user and settle it before building on it (`render_dashboard.py --check` + commit to keep, or
@@ -130,7 +130,7 @@ enforced by `record.py` and `render_dashboard.py`:
 - **Halting vs. non-halting phases:** `start`, `access`, and `proof` halt work; `acceptance` and
   `landing` let building/proof continue (and cover a shown Try or ready stop).
 - **Runnable triggers:** unstarted ready rows, idle owners with no wait/blocker/halting decision,
-  unapplied answers, unrouted open discoveries (`followups`), routed discoveries with a pending
+  unapplied answers or bounces, unrouted open discoveries (`followups`), routed discoveries with a pending
   held deferred PR reply (`reply: "pending"`), or a reversible recommended decision halting
   startable work (provisional start).
 - **Dead base:** an outcome that was `scrapped` or whose layers are all `closed` without landing.

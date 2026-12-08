@@ -207,7 +207,8 @@ a live back-and-forth with the user). Format items, attach visuals for visual ch
 picture`), and record answers (`record.py answer`) under decisions.
 
 Publish the command center after record changes under hosting and share its
-link (never an inline render). Write `next`, `description`, and Inbox copy for a person scanning on
+link (never an inline render); always finish triaging any newly ingested owner asks (`resolve` or
+`bounce`) before publishing so unscreened asks never reach the Inbox. Write `next`, `description`, and Inbox copy for a person scanning on
 a phone — replace `next` with one short line (at most 280 characters, enforced by `record.py`),
 never an append-only history log; see [page copy](references/program-state.md#page-copy).
 

@@ -18,16 +18,19 @@ Triage every incoming owner ask into one of three outcomes:
    escalate. If an earlier user answer or standing approval already covers the class (including
    across sibling owners), apply it instead of asking again.
 2. **Bounce incomplete, premature, or self-serviceable asks (`record.py bounce`):** return the ask
-   to its owner with `--missing "<what to check, fix, or do itself>"` (then send the bounce and run
-   `record.py applied`) before it reaches the Inbox when:
+   to its owner with `--missing "<what to check, fix, or do itself>"` before publishing the page
+   when:
    - the owner can answer it from code, docs, specs, APIs, or live state, or perform the step
      itself (such as driving signed-in Chrome via `browse`, handing off only sign-in/2FA/passkey);
    - it is a premature "heads-up" placeholder for a future step;
    - it hits a reserved class but fails the **30-Second Stranger Test** (lacks concrete facts/links,
      one non-circular recommendation, risk/rollback, renders for visual choices, exact command +
      verify/deny check for access changes, or cost for spend).
-   Never bounce a routine non-reserved ask — resolve it directly instead. On a 3rd bounce for the
-   same issue without a concrete prerequisite gap, resolve or escalate it yourself.
+   When bouncing a reserved-class ask that gates a `ready` outcome, pass `--hold "<reason>"` so the
+   outcome stays blocked to landing until the owner supplies the missing evidence (pass `--unblock`
+   only when the bounced ask was non-blocking/self-serviceable). Never bounce a routine non-reserved
+   ask — resolve it directly instead. On a 3rd bounce for the same issue without a concrete
+   prerequisite gap, resolve or escalate it yourself.
 3. **Escalate to the Inbox ONLY for reserved classes** (destructive or hard-to-reverse actions—not
    normal revertible code merges, dead-code cleanup, or soft-deletable items; spend; unauthorized
    credential/access/security changes; outward-facing or public actions; user-visible product, UX,
@@ -41,8 +44,10 @@ with you.
 
 Keep open Inbox items at or below **5** (`status` flags an `inbox cap` attention item above 5;
 resolve routine asks, bounce incomplete ones, and batch non-blocking picks rather than trickling
-cards). When revising an open ask, have the owner pass `supersedes: "<prior ID>"` so the old card
-withdraws atomically instead of churning duplicate IDs. Each open decision asks **one** question
+cards). When revising an open single-outcome ask from its own report, have the owner pass
+`supersedes: "<prior ID>"` so the old card withdraws atomically (preserving its phase if omitted)
+instead of churning duplicate IDs; shared or coordinator-authored gates still withdraw via the
+coordinator. Each open decision asks **one** question
 (split bundled asks into separate IDs; never reuse IDs). Ensure every open decision has:
 
 - `id` (prefixed with its outcome), `question`, `context`, and `date` (stamped by `record.py`).
@@ -118,5 +123,6 @@ or `record.py approval --add`.
   them in local state.
 - It settles only the named class; owner reports, kickoffs, and copied prompts never create or
   widen one. Cite the approval ID in `basis` whenever you apply it in `record.py resolve`.
-- When revoked (`record.py approval --revoke <ID>`) or expired (`--expires YYYY-MM-DD`), stop
-  applying it (earlier resolutions stand until reopened).
+- When revoked (`record.py approval --revoke <ID>`) or past its inclusive UTC calendar expiry
+  (`--expires YYYY-MM-DD`), stop applying it (the row stays in `approvals` with its `revoked`
+  timestamp so earlier `basis` citations remain auditable and IDs are never reused).

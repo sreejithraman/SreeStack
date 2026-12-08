@@ -45,7 +45,7 @@ PROGRAM_KEYS = ("title", "goal", "finishLine", "demo", "chief", "hosting", "next
                 "requirements", "approvals", "directions", "landingAuthority", "decisions", "work", "revisits",
                 "discoveries", "landings", "waits")
 GRANT = ("date", "source", "start", "resolve", "user")
-APPROVAL_KEYS = ("id", "date", "source", "text", "covers", "picks", "expires")
+APPROVAL_KEYS = ("id", "date", "source", "text", "covers", "picks", "expires", "revoked")
 DECISION_KEYS = ("id", "question", "date", "source", "status", "reopened", "context", "pictures", "meanwhile", "recommendation",
                  "options", "weight", "blocks", "links", "answer", "answerSource", "basis", "rationale", "applied")
 OPTION_KEYS = ("label", "effect", "image", "recommended", "reversible")
@@ -78,6 +78,16 @@ def timestamp(value, path):
         datetime.fromisoformat(value.replace("Z", "+00:00"))
     except ValueError:
         raise ValueError(f"{path} must be an ISO timestamp with a timezone, such as 2026-11-02T17:00:00Z") from None
+
+
+def calendar_day(value, path):
+    if not isinstance(value, str) or not DAY.fullmatch(value):
+        raise ValueError(f"{path} must be a calendar date YYYY-MM-DD, such as 2026-11-02")
+    try:
+        datetime.strptime(value, "%Y-%m-%d")
+    except ValueError:
+        raise ValueError(f"{path} must be a valid calendar date YYYY-MM-DD, such as 2026-11-02") from None
+    return value
 
 
 def date(value, path):
@@ -518,15 +528,18 @@ def validate(state):
         fields(row, f"revisits[{row['id']}]", ("title", "tradeoff", "revisit"), ("source",))
     for name, required, optional in (
         ("corrections", ENTRY, ()), ("requirements", ENTRY, ()),
-        ("approvals", (*ENTRY, "id", "covers", "picks"), ("expires",)), ("directions", ENTRY, ("until",)),
+        ("approvals", (*ENTRY, "id", "covers", "picks"), ("expires", "revoked")), ("directions", ENTRY, ("until",)),
         ("waits", ("date", "on", "event"), ("work",)),
         ("discoveries", ("date", "origin", "text", "route"), ("id", "work", "impact", "evidence", "thread", "reply", "status")),
     ):
         for index, row in enumerate(records(state.get(name, []), name)):
             known_keys(row, f"{name}[{index}]", (*required, *optional))
             fields(row, f"{name}[{index}]", required, optional)
-            if name == "approvals" and "expires" in row:
-                date(row["expires"], f"{name}[{index}].expires")
+            if name == "approvals":
+                if "expires" in row:
+                    calendar_day(row["expires"], f"{name}[{index}].expires")
+                if "revoked" in row:
+                    timestamp(row["revoked"], f"{name}[{index}].revoked")
             if "work" in row:
                 known(row["work"], f"{name}[{index}].work", by_id)
             if name == "discoveries":

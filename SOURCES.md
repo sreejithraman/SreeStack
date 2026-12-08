@@ -1566,15 +1566,12 @@ the session evidence and routes further investigation only within the user's sco
 
 - [FeiZ / Codex AGENTS.md post](https://x.com/Fei2411/status/2123017612741554208) (quoting [Xuanwo](https://x.com/xuanwo/status/2123007846677934426)), [Kxians / GPT-6.2 prompts post](https://x.com/xulijian1994/status/2122931496285798499), [Dan McAteer / reporting contract post](https://x.com/daniel_mac8/status/2123744188617380254), and OpenAI's [Using GPT-6.2 guide](https://developers.openai.com/api/docs/guides/latest-model?model=gpt-6.2-astra) — conceptual input checked 2026-11-20; `codex/AGENTS.md` is independently written with no upstream prose copied.
 
-`instructions/AGENTS.md` provides generic guidance synced to every host
-(exhausting tools including `browse` and linked environments before asking the
-user to act, decide-by-default reserved-class escalation, self-contained
-one-tap asks, and preferring code/checks to prose). `codex/AGENTS.md` adds
-Codex-specific guidance covering finish-line follow-through, operational-default
-re-evaluation, anti-over-defensiveness and first-principles debugging, lean
-inter-agent messaging, frontend aesthetic guardrails, review proportionality,
-and scannable human-facing reporting that defers to active skill/caller formats.
-`claude/AGENTS.md` is the local source for Claude-only guidance.
+`instructions/AGENTS.md` is the local source for generic guidance synced to
+every host, `claude/AGENTS.md` holds Claude-only guidance, and
+`codex/AGENTS.md` provides Codex-specific guidance (finish-line follow-through,
+operational-default re-evaluation, root-cause fixes, lean inter-agent
+messaging, frontend aesthetics, review proportionality, and scannable
+human-facing reporting).
 `scripts/sync_hosts.py` builds Codex's instructions and links Claude's rules
 using the sources in each host's setup manifest. Both can include the user's
 local machine instructions. Sync migrates owned legacy instruction links,

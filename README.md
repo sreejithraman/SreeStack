@@ -308,10 +308,11 @@ follow-ups, or existing PRs.
 
 At the start it states a **grant**: what it may start, land, and settle itself,
 and what stays with you. You set it once and change it with a word. Owners run
-their own review loops and decide reversible method choices themselves; only
-scope, irreversible, and taste calls come up. The coordinator settles reversible
-decisions that a recorded source or your standing approval answers, and you can
-reopen any of them. It builds on a reversible recommended option instead of
+their own review loops and decide reversible local choices themselves; only
+reserved-class calls come up. The coordinator resolves reversible in-scope
+choices by default (and bounces incomplete or self-serviceable asks back to
+their owners), keeps standing approvals in the record, and lets you reopen any
+settled call. It builds on a reversible recommended option instead of
 stopping. Each Inbox item asks one question, with two or more options, one
 recommendation, what it blocks, and what continues meanwhile. When the choice
 is visual, it shows pictures you can tap to see larger. Copy any answer from
