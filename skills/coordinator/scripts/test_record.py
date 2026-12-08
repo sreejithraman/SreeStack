@@ -2174,7 +2174,9 @@ class LifecycleMutationTests(RecordCase):
 
         move_ok = self.run_record("move", "--chief", new_chief_link, "--takeover", env=new_chief_env)
         self.assertEqual(move_ok.returncode, 0, move_ok.stderr)
-        self.assertIn("references/coordinator-move.md#move", move_ok.stdout)
+        self.assertIn("references/coordinator-move.md#after-either", move_ok.stdout)
+        self.assertIn("force-publish", move_ok.stdout)
+        self.assertNotIn("do not publish from this thread", move_ok.stdout)
         self.assertEqual(self.head()["chief"], new_chief_link)
 
         resumed_status = self.run_record("status", "--stale-hours", "1000000", env=new_chief_env)

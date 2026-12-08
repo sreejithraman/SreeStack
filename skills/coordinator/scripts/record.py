@@ -371,7 +371,7 @@ def revoke_program_approval(state, at, identity):
     return f"revoke approval {identity}"
 
 
-def move_coordinator(state, chief):
+def move_coordinator(state, chief, takeover=False):
     """Transfer program ownership to a new coordinator thread and update live owner routes."""
     pending = [row["id"] for row in state.get("landings", []) if row["state"] in PENDING_LANDINGS]
     if pending:
@@ -386,10 +386,16 @@ def move_coordinator(state, chief):
         if row["state"] not in TERMINAL and "owner" in row:
             put(row["owner"], "route", ROUTES["top-level"], OWNER_KEYS)
             updated.append(row["id"])
-    notes = [
-        f"do not publish from this thread; delete your heartbeat and send the handoff to the new coordinator "
-        f"(see {ref('coordinator-move.md', 'move')})"
-    ]
+    if takeover:
+        notes = [
+            "confirm the old thread is idle or gone and its heartbeat deleted; then from this thread run status, "
+            f"force-publish, and set up this thread's heartbeat (see {ref('coordinator-move.md', 'after-either')})"
+        ]
+    else:
+        notes = [
+            f"do not publish from this thread; delete your heartbeat and send the handoff to the new coordinator "
+            f"(see {ref('coordinator-move.md', 'move')})"
+        ]
     if updated:
         notes.append(f"updated owner.route for {', '.join(updated)}")
     return f"move coordinator to {chief}", notes
@@ -2122,7 +2128,7 @@ def event(args, state, at, files):
     if args.command == "withdraw":
         return withdraw_decision(state, at, args.decision, args.why)
     if args.command == "move":
-        return move_coordinator(state, args.chief)
+        return move_coordinator(state, args.chief, takeover=args.takeover)
     if args.command == "start":
         return start(state, at, args.work, args.owner, args.mode, args.session, args.route, args.workspace, args.replace)
     if args.command == "report":
