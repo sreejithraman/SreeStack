@@ -231,7 +231,7 @@ instructions rather than maintaining another API manual.
 | Share disposable simulators across agents and projects | [simulator-lifecycle](skills/simulator-lifecycle/SKILL.md), using SimLock |
 | Run complexity, duplication, or mutation tools | `code-quality` |
 | Show results and make them available to try | `show-me` shows results in the thread and makes them easy to try |
-| Get, save, or sign in with credentials | `agent-login`; provider mechanics live in its references |
+| Get, save, or sign in with credentials | `credentials`; provider mechanics live in its references |
 | Control your real Chrome browser | [browse](skills/browse/SKILL.md), automatically discoverable; CLI-driven via `anomalyco/browse` for logged-in sessions, extensions, lent tabs, and human handoffs |
 | Generate or edit images in any coding agent | [create-image](skills/create-image/SKILL.md), automatically discoverable; API first, then the host's subscription tool |
 | Review and repair | `review-fix-loop` coordinates, `review` assesses, `review-sweep` settles and fixes |
@@ -659,16 +659,16 @@ unauthenticated local dev previews on T3 Code's built-in `preview_*` browser.
 Linking the skill does not install the `browse` binary or pair its Chromium
 extension; setup instructions live in the skill.
 
-### Agent login
+### Credentials
 
-The [agent-login skill](skills/agent-login/SKILL.md) owns getting credentials to the
+The [credentials skill](skills/credentials/SKILL.md) owns getting credentials to the
 commands and sessions that use them, saving new keys, and application sign-in. It
 stays automatically discoverable; `verify` owns the product checks that follow. Keys
 come from a credential broker the machine's instructions name, a project's documented
 delivery, or scoped 1Password access, always as `op://` references resolved inside the
 consumer. Application sign-in reuses a session or hands off to the user.
 
-[Machine setup](skills/agent-login/references/machine-setup.md) covers the agent vault,
+[Machine setup](skills/credentials/references/machine-setup.md) covers the agent vault,
 service account, private environment files, and host-specific access checks.
 
 ## Host defaults
@@ -784,7 +784,7 @@ uses and adapts:
 - [Rudrank Riyam’s App Store Connect CLI skills](https://github.com/rorkai/app-store-connect-cli-skills) — usage and workflow guides for our App Store Connect skill.
 - [superagents-lab’s xcode27-skills](https://github.com/superagents-lab/xcode27-skills) — coverage input for independently written Xcode security and SwiftUI SDK 27 guidance; no upstream prose or code copied.
 - [Snip Snap](https://github.com/sreejithraman/snip-snap) — the snip-snap skill and its CLI workflow.
-- [OpenClaw](https://github.com/openclaw/openclaw/tree/main/skills/1password) — CLI authentication and secret-handling guidance adapted for agent-login’s 1Password references.
+- [OpenClaw](https://github.com/openclaw/openclaw/tree/main/skills/1password) — CLI authentication and secret-handling guidance adapted for the credentials skill’s 1Password references.
 
 [SOURCES.md](SOURCES.md) records upstream paths, import revisions, and current
 differences to preserve. Git records how the skills changed over time.

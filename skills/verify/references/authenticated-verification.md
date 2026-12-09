@@ -1,7 +1,7 @@
 # Authenticated verification
 
 Use this reference when selected workflows require login or authenticated
-commands. Verify owns product assertions and the verdict; agent-login owns
+commands. Verify owns product assertions and the verdict; the credentials skill owns
 application sign-in and credential use, with provider mechanics in its references.
 
 ## Reuse approved setup
@@ -17,8 +17,8 @@ Confirm its intended account and role without exposing private details. Record
 how the session was established; it does not prove automatic login. Preserve
 reused sessions unless the selected checks require and authorize changing them.
 
-For application sign-in, use [agent-login](../../agent-login/SKILL.md).
-For command or API credentials, follow agent-login’s provider guidance;
+For application sign-in, use [credentials](../../credentials/SKILL.md).
+For command or API credentials, follow the credentials skill’s provider guidance;
 other providers need an approved private delivery procedure.
 
 ## Establish the login path
@@ -34,7 +34,7 @@ Check three separate prerequisites before retrieving values:
   arguments, output, or retained artifacts.
 
 Honor host browser and device routing. Delivery must target the actual tab or
-device session and drive the selected public login flow. Follow agent-login for
+device session and drive the selected public login flow. Follow the credentials skill for
 UI entry and command credential delivery before resolving fields.
 
 If a prerequisite is missing, identify whether account scope, runtime access,

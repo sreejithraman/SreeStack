@@ -1,9 +1,9 @@
 ---
-name: agent-login
+name: credentials
 description: Use when a task needs a credential (an API key, token, or password for a command, script, or test), a new key must be saved, an application needs signing into, or agent credential access on a machine needs setting up or diagnosing.
 ---
 
-# Agent Login
+# Credentials
 
 Get a credential to the command or session that uses it, or save a new one, without its
 value ever reaching chat, tool arguments, logs, or files. Start from a task that needs a
