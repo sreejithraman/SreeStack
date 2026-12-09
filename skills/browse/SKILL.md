@@ -131,8 +131,7 @@ inside a private per-run directory rather than a fixed shared `/tmp` filename.
 - **Keep secrets out of chat, shell arguments, and files.** Never pass
   passwords, OTPs, recovery codes, cookies, or tokens to `browse fill`, `type`,
   `execute`, or shell arguments—hand interactive sign-in to the user with
-  `browse handoff` (`agent-login`'s bundled CDP filler does not support
-  `browse` extension tabs). `eval`, `console`, `snapshot` page text,
+  `browse handoff`. `eval`, `console`, `snapshot` page text,
   `screenshot`, and `recording` return raw values: never print or save
   credentials or tokens, and delete temporary captures of signed-in pages
   unless the user asks to keep them.
