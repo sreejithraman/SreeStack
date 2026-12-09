@@ -39,31 +39,25 @@ Local-only skills need just an origin note.
 
 ## agent-login
 
-- Local: `skills/agent-login` (SreeStack) task routes for machine setup, credential use and item management, and application login, plus a private alias-based CLI.
+- Local: `skills/agent-login` (SreeStack) routes for getting a key, saving a key, application sign-in, and machine setup.
 - [openclaw/openclaw / skills/1password](https://github.com/openclaw/openclaw/tree/a229456f487f713315fc799767a97990f407bea6/skills/1password) — `SKILL.md`, `references/get-started.md`, and `references/cli-examples.md`; adaptation baseline commit `a229456f487f713315fc799767a97990f407bea6`. MIT notice in `licenses/openclaw.txt`.
 
-One automatically discoverable skill owns application sign-in and approved
-credential use. `SKILL.md` is the only router: it holds the three task routes,
-their finish lines, and the rules every route shares. Each route reads
-`references/access.md` (authorization, 1Password authentication, and the access
-boundary) and one task reference: `machine-setup.md`, `secrets-for-programs.md`,
-or `browser-login.md`. Upstream's auth-mode detection, `op whoami` check, and
-desktop-integration guidance live in `access.md`; its `op read`/`op run`
-examples became process-local delivery in `secrets-for-programs.md`. Current CLI
-support is 1Password and existing local Chromium CDP tabs. Adds user-designated
-vault-scoped service-account access, optional automatic item management,
-approval through a machine-named broker that lends time-limited copies or does
-the work, and task-specific personal approval where no broker applies,
-distinguishing behavioral scope from 1Password enforcement. Machine
-administration is separate from consumer tasks. Replaces
-upstream secret-printing examples with process-local reads and stdin writes.
-Adds shared private environment-file provisioning for local Codex runtimes and,
-through a bundled loader and SessionStart hook, Claude Code, preserving
-unrelated agent variables, host-specific Touch ID diagnosis, and
-provisioning-source-specific runtime checks. Omits OpenClaw install metadata,
-gateway-specific IPC assumptions, tmux/session-export workflows, `op inject`
-examples, and the Claude in Chrome credential-tool section. API claims link to
-official documentation. README.md provides discovery links.
+One automatically discoverable skill owns credential use, saving keys, and
+application sign-in. `SKILL.md` is the router: the rules every route shares and the
+four routes with their finish lines. Getting a key prefers a credential broker the
+machine's instructions name (list, get by title, follow approval replies, save), then a
+project's documented delivery such as a 1Password Environment, then
+`references/access.md` for scoped service-account or approved personal access without a
+broker (upstream's auth-mode detection, `op whoami` check, desktop-integration guidance,
+and item management). Saving a key pipes a JSON template into `op item create` from a
+private file, then records it with the broker. Machine setup lives in
+`references/machine-setup.md`, with the bundled loader and SessionStart hook for Claude
+Code. Replaces upstream secret-printing examples with process-local reads and stdin
+writes. The 2026-12 rewrite removed the bundled Chromium CDP form filler and its alias
+file: it couldn't drive the `browse` extension's tabs and no machine used it, so sign-in
+reuses a session or hands off to the user. Omits OpenClaw install metadata,
+gateway-specific IPC assumptions, tmux/session-export workflows, `op inject` examples,
+and the Claude in Chrome credential-tool section. README.md provides discovery links.
 
 ## snip-snap
 

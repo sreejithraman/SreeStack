@@ -231,7 +231,7 @@ instructions rather than maintaining another API manual.
 | Share disposable simulators across agents and projects | [simulator-lifecycle](skills/simulator-lifecycle/SKILL.md), using SimLock |
 | Run complexity, duplication, or mutation tools | `code-quality` |
 | Show results and make them available to try | `show-me` shows results in the thread and makes them easy to try |
-| Sign in or use approved authentication credentials | `agent-login`; provider mechanics live in its references |
+| Get, save, or sign in with credentials | `agent-login`; provider mechanics live in its references |
 | Control your real Chrome browser | [browse](skills/browse/SKILL.md), automatically discoverable; CLI-driven via `anomalyco/browse` for logged-in sessions, extensions, lent tabs, and human handoffs |
 | Generate or edit images in any coding agent | [create-image](skills/create-image/SKILL.md), automatically discoverable; API first, then the host's subscription tool |
 | Review and repair | `review-fix-loop` coordinates, `review` assesses, `review-sweep` settles and fixes |
@@ -661,16 +661,15 @@ extension; setup instructions live in the skill.
 
 ### Agent login
 
-The [agent-login skill](skills/agent-login/SKILL.md) owns application sign-in,
-approved credential access, and private delivery. It stays automatically
-discoverable; `verify` owns the product checks that follow. Its bundled command
-supports 1Password credentials and existing local Chromium CDP tabs.
+The [agent-login skill](skills/agent-login/SKILL.md) owns getting credentials to the
+commands and sessions that use them, saving new keys, and application sign-in. It
+stays automatically discoverable; `verify` owns the product checks that follow. Keys
+come from a credential broker the machine's instructions name, a project's documented
+delivery, or scoped 1Password access, always as `op://` references resolved inside the
+consumer. Application sign-in reuses a session or hands off to the user.
 
-[Browser login](skills/agent-login/references/browser-login.md) covers
-installation, account onboarding, private account mappings, and development
-checks. [Machine setup](skills/agent-login/references/machine-setup.md) covers
-the agent vault, service account, private environment files, and host-specific
-access checks.
+[Machine setup](skills/agent-login/references/machine-setup.md) covers the agent vault,
+service account, private environment files, and host-specific access checks.
 
 ## Host defaults
 

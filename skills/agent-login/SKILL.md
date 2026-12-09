@@ -1,85 +1,110 @@
 ---
 name: agent-login
-description: Use when signing into applications, setting up or diagnosing agent credential access, or supplying and managing approved credentials for authentication.
+description: Use when a task needs a credential (an API key, token, or password for a command, script, or test), a new key must be saved, an application needs signing into, or agent credential access on a machine needs setting up or diagnosing.
 ---
 
 # Agent Login
 
-Provision agent credential access, deliver approved credentials privately to commands or UI
-logins, or manage items in the designated writable agent vault. Start from a machine/account
-setup request, a credential-use or vault-management request, or a UI login request with its
-approved scope. Leave verified runtime authentication, privately delivered credentials,
-confirmed vault item state, or an authenticated session open for the caller — or a named
-missing prerequisite. You are done when the matching route's finish line holds and every
-rule for every route holds.
+Get a credential to the command or session that uses it, or save a new one, without its
+value ever reaching chat, tool arguments, logs, or files. Start from a task that needs a
+key, a key to save, an application to sign into, or a machine-setup request. Leave the
+consumer authenticated, the key saved where it belongs, the session signed in, or the
+runtime verified, or name the missing prerequisite. You are done when the matching
+route's finish line holds and every rule below holds.
 
 ## Rules for every route
 
-- Read [access](references/access.md) before any authenticated operation. It decides who may
-  use which credential and how to confirm the agent's identity.
-- Setup or credential work does not continue into an application login unasked, except
-  onboarding's own proof login. A login requested by the user or a calling workflow counts
-  as a request.
-- Machine setup and other administration need an explicit user request. That covers vault
-  creation, service-account grants, token storage and rotation, and host configuration. A
-  login or credential task creates no tokens, changes no grants, and reads personal
-  credentials only as access approves.
-- Keep values inside the consumer. Keep them out of chat, agent tool arguments, logs, source
-  code, project files such as tracked `.env` files and fixtures, and verification artifacts.
-  Apply the user's capture policy.
-- Send a credential only to exact approved destinations, including identity providers and
-  redirects. Use an encrypted transport for remote destinations, such as HTTPS for web
-  origins. Plain HTTP is allowed only for approved loopback test origins.
-- A login approval covers credential use, not later application actions.
-- Report provider authentication, delivery, and login as separate results. Each needs its
-  own proof.
+- **Values stay inside their consumer.** Keep credential values out of chat, output, tool
+  arguments, logs, source, tracked files such as `.env` and fixtures, and verification
+  artifacts. Pass `op://` references, and let `op read` or `op run` resolve them inside
+  the process that uses them, with shell tracing off. Apply the user's capture policy.
+- **Ask the user for a value only through the host's private secret prompt** (in T3,
+  `request_secret` with `delivery: "file"`, read only inside the consuming command). Never
+  ask in chat.
+- **Send a credential only to approved destinations,** including identity providers and
+  redirects, over an encrypted transport such as HTTPS. Plain HTTP is for approved
+  loopback test origins only.
+- **Approval covers using the credential, not what the application does next.**
+- **Administration needs an explicit request:** creating vaults or service accounts,
+  changing grants, storing or rotating tokens, and host configuration. A login or
+  credential task creates no tokens and changes no grants, and goes on to an application
+  login only when the user or calling workflow asks for one.
+- **Report provider authentication, delivery, and login as separate results,** each with
+  its own proof.
 
-## Machine or account setup
+## Get a key
 
-Use this route to provision unattended agent access, repair a runtime that prompts for Touch
-ID, onboard an application account, or check login readiness.
+Pick the first source that applies:
 
-- For the vault, service account, and each runtime's token, follow
-  [machine setup](references/machine-setup.md). It is done when each affected runtime
-  authenticates as the designated identity.
-- To onboard an application account, follow
-  [onboard an account](references/browser-login.md#onboard-an-account). Onboarding includes
-  its proof login. It is done when that login is verified or a missing prerequisite other
-  than the login itself is named.
+1. **The project's own documented delivery** for that key, such as a 1Password
+   Environment (`op run --environment <id>` with the project's token) or an env file of
+   `op://` references, runs as the project documents it.
+2. **A broker the machine's instructions name** covers every other key: list what agents
+   may use, get the key by its exact title with a short reason, and follow the reply. An
+   approval reply means: show the user its link, wait with the tool it names, then get
+   the key again with the same input. A denial, a request still pending after the wait,
+   or missing broker tools ends the task as a missing scope; don't ask in chat or fall
+   back to personal access. If the broker itself is down, the machine's instructions say
+   what to do; without such a line, stop and say so.
+3. **No project delivery and no broker:** read [access without a broker](references/access.md)
+   before any authenticated lookup.
 
-## Credential use, storage, or item management
+The broker returns references, never values. A lent key's references stop working when
+its approval ends, so resolve them when the command runs instead of keeping values.
+Deliver them to the consumer:
 
-Use this route when a command, API, test harness, or subprocess needs a credential, when a
-value must be saved, or when items in the designated writable agent vault must be created,
-updated, archived, or deleted. After confirming access, follow
-[secrets for programs](references/secrets-for-programs.md).
+```sh
+API_KEY='op://<vault id>/<item id>/<field id>' op run -- env -u OP_SERVICE_ACCOUNT_TOKEN ./run-tests
+op read '<reference>' | some-command --password-stdin
+```
 
-It is done when one of these is true:
+`op run` resolves every `op://` reference in its environment, so unset unrelated inherited
+ones first. Dropping the token from a consumer that doesn't need `op` limits its spread;
+it isn't a sandbox. Masking doesn't cover transformed output, files, or browser
+artifacts. Read an OTP reference immediately before using it.
 
-- The consumer authenticates or accepts the privately delivered credential. Product and test
-  assertions belong to the caller that asked for the credential.
-- The requested item state, such as saved fields or an archived or deleted item, checks out
-  in the designated vault under the scoped service account.
-- The missing prerequisite is named, such as a missing runtime token or missing scope.
+Done when the consumer authenticates or accepts the credential, or the missing
+prerequisite is named: no broker tools, denied or pending approval, missing runtime
+token, or missing scope.
 
-## UI login
+## Save a key
 
-Use this route to sign into an application in a browser or device session.
+For a key you generate or the user gives you:
 
-Reuse an existing authenticated session when its account and role fit the requested work.
-Preserve user-established sessions. Reuse does not prove automatic login; a login assertion
-starts from its required signed-out state.
+1. Get the value into a private file: your command's own output, or the host's secret
+   prompt with file delivery.
+2. Pipe it into the agent vault the machine's instructions name, as a JSON template on
+   stdin, discarding the output because it can echo values:
 
-1. Choose a credential-aware consumer that resolves fields privately into the actual browser
-   or device session. Honor host routing. The bundled `agent-login` command supports only
-   1Password and existing local Chromium CDP tabs; follow
-   [browser login](references/browser-login.md#fill-a-tab) to use it. Native T3/Codex
-   browser and simulator adapters are not implemented. An approved project consumer can
-   supply another supported path. Ordinary typing tools take literal values and cannot do
-   private delivery. If delivery is unavailable, report the missing integration and continue
-   after user sign-in.
-2. Treat filling or submission as delivery results. Use the original session to confirm
-   authenticated state and the intended account and role.
+   ```sh
+   jq -n --rawfile v "$file" \
+     '{title: "Example API key", category: "API_CREDENTIAL", fields: [{id: "credential", type: "CONCEALED", value: ($v | rtrimstr("\n"))}]}' \
+     | op item create --vault "<agent vault>" - >/dev/null && rm -f "$file"
+   ```
 
-It is done when the original session shows the intended account and role and stays open for
+3. Record it with the broker's save tool, protecting it when the machine's instructions
+   say the key needs approval to use. Without a broker, follow Manage items in the
+   access-without-a-broker reference above.
+
+Done when the broker's answer, or `op item get` metadata read without values, shows the
+item where it belongs.
+
+## Sign in to an application
+
+Reuse an authenticated session whose account and role fit the work, and preserve
+sessions the user established. Otherwise hand the sign-in to the user through the host's
+handoff (the `browse` skill's handoff for the user's Chrome, or the device session) and
+continue once they finish. Typing tools take literal values, so never type a credential
+with them. A project-supplied consumer that resolves fields privately into the session
+may fill the form instead. Reuse doesn't prove automatic login: a login test starts from
+the signed-out state.
+
+Done when the original session shows the intended account and role and stays open for
 the requested work. Product and test assertions belong to the caller.
+
+## Set up a machine
+
+For a requested setup (a dedicated agent vault and service account, the token in each
+agent runtime, or a runtime that prompts for Touch ID during automatic access), follow
+[machine setup](references/machine-setup.md). Done when each affected runtime
+authenticates as the designated identity, or the gap is reported.
