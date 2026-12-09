@@ -179,7 +179,7 @@ class SessionStartHookTest(unittest.TestCase):
             shared = home / ".config/agents/shared.env"
             shared.parent.mkdir(parents=True)
             shared.write_text("DEMO=private-marker\n")
-            installed = config / "skills/agent-login/scripts/load-env.sh"
+            installed = config / "skills/credentials/scripts/load-env.sh"
             installed.parent.mkdir(parents=True)
             shutil.copy(LOADER, installed)
             environment = {"PATH": os.environ["PATH"], "HOME": str(home), "CLAUDE_CONFIG_DIR": str(config)}

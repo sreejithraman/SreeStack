@@ -37,9 +37,9 @@ Local-only skills need just an origin note.
   with automatic fallback to a host subscription image tool. Written from official
   OpenAI documentation.
 
-## agent-login
+## credentials
 
-- Local: `skills/agent-login` (SreeStack) routes for getting a key, saving a key, application sign-in, and machine setup.
+- Local: `skills/credentials` (SreeStack, named `agent-login` until 2026-12) routes for getting a key, saving a key, application sign-in, and machine setup.
 - [openclaw/openclaw / skills/1password](https://github.com/openclaw/openclaw/tree/a229456f487f713315fc799767a97990f407bea6/skills/1password) — `SKILL.md`, `references/get-started.md`, and `references/cli-examples.md`; adaptation baseline commit `a229456f487f713315fc799767a97990f407bea6`. MIT notice in `licenses/openclaw.txt`.
 
 One automatically discoverable skill owns credential use, saving keys, and
@@ -553,7 +553,7 @@ single-home provisional rules (`references/provisional.md`, shared with
 Coordinator), hard-target pursuit (`references/target-pursuit.md`, adding
 upstream's revert-non-advancing-attempts and suspect-easy-passes discipline),
 and session-caller reporting, pause, and adoption (`references/caller-report.md`).
-Adds Agent Login preflight, Show Me baselines/stops, Attack the Premise (and
+Adds Credentials preflight, Show Me baselines/stops, Attack the Premise (and
 scratch formal model-checking for multi-actor, crash-recovery, cross-relaunch,
 or external-sync protocols, excluding single-actor UI state) on repeated
 invariant breaks, promotion to Coordinator for multi-outcome work, and Mac Work
@@ -829,7 +829,7 @@ Keeps bounded reproduction attempts, outcome counts, authorization, isolation,
 redaction, run-owned cleanup,
 and separate defect-reproduction reporting.
 Authenticated workflows reuse designated test accounts and standing scope,
-delegate application sign-in and command/API credential use to `agent-login`,
+delegate application sign-in and command/API credential use to `credentials`,
 check delivery in the actual host interface, and distinguish provider
 authentication, automatic login, and post-login verification. Inspectable results
 route to `show-me`, and physical-device installs to its device delivery reference.

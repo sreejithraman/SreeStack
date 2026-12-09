@@ -34,7 +34,7 @@ ROOT = Path(__file__).resolve().parents[1]
 REQUIREMENTS = ROOT / "scripts/requirements-checks.txt"
 TEST_DIRS = (
     "scripts",
-    "skills/agent-login/scripts",
+    "skills/credentials/scripts",
     "skills/coordinator/scripts",
     "skills/create-image/scripts",
     "skills/mac-work/scripts",

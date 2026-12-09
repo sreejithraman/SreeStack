@@ -72,7 +72,7 @@ Follow these limits on every path:
   to retry.
 - **Protect the key.** The CLI reads `OPENAI_API_KEY` from the environment. Never
   print it, pass it as an argument, or write it to a file. Stay out of secret stores
-  unless the user asks. Then use [agent-login](../agent-login/SKILL.md).
+  unless the user asks. Then use [credentials](../credentials/SKILL.md).
 - **Name the Codex setting.** On Codex, whenever `reason` is `network_error`, tell the
   user the API route needs network access, which
   [`sandbox_workspace_write.network_access = true`](https://learn.chatgpt.com/docs/config-file/config-reference)

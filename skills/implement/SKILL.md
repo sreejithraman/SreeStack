@@ -54,7 +54,7 @@ finish line. Performance work lands only when before-and-after numbers meet the 
 regression.
 
 Before running unattended:
-- **Access:** confirm tools, logins, and accounts work via [Agent Login](../agent-login/SKILL.md)
+- **Access:** confirm tools, logins, and accounts work via [Credentials](../credentials/SKILL.md)
   (setup requires user request). Record missing prerequisites and continue unaffected work.
 - **Showing:** capture pre-change baselines for screens or metrics via [Show Me](../show-me/SKILL.md).
 - **Layers:** plan known stack order via [stack design](../gh-stack/references/stack-design.md).

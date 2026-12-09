@@ -35,7 +35,7 @@ heartbeat deleted; thread settled.
   never UTC (`record.py` stamps ISO UTC in the record).
 - **Safety boundaries.** Never auto-install plugins. Adopt running Implement sessions instead of
   starting a second writer; only you start program owners. Route secrets/logins only through host
-  private input or [Agent Login](../agent-login/SKILL.md), never chat. Provisional work never lands.
+  private input or [Credentials](../credentials/SKILL.md), never chat. Provisional work never lands.
 
 ## Light by default
 

@@ -51,7 +51,7 @@ On iOS:
   it stops the user trying.
 
 Keep exact overrides, asset locations, commands, capability limits, and run evidence in
-the project. Use [Agent Login](../../agent-login/SKILL.md) when credentials are needed.
+the project. Use [Credentials](../../credentials/SKILL.md) when credentials are needed.
 Delivery alone doesn't authorize account or grant changes.
 
 ## Find the stage that failed

@@ -69,7 +69,7 @@ class CheckRunnerTests(unittest.TestCase):
             "scripts/check_skills.py": 'print("ran skills")\n',
             "scripts/check_whitespace.py": 'print("ran whitespace")\n',
             "scripts/test_fixture.py": PASSING_TEST,
-            "skills/agent-login/scripts/test_fixture.py": PASSING_TEST,
+            "skills/credentials/scripts/test_fixture.py": PASSING_TEST,
             "skills/coordinator/scripts/test_fixture.py": PASSING_TEST,
             "skills/create-image/scripts/test_fixture.py": PASSING_TEST,
             "skills/mac-work/scripts/test_fixture.py": PASSING_TEST,

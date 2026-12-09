@@ -64,7 +64,7 @@ providers.
 Claude Code does not load `.env` files. Find its effective config directory:
 `CLAUDE_CONFIG_DIR` if set, else `~/.claude`. Confirm the bundled
 [loader](../scripts/load-env.sh) is installed at
-`<config dir>/skills/agent-login/scripts/load-env.sh`, then add a SessionStart
+`<config dir>/skills/credentials/scripts/load-env.sh`, then add a SessionStart
 command hook to `<config dir>/settings.json` that appends one line to
 `CLAUDE_ENV_FILE`.
 Claude Code runs that file before each Bash command, so the loader rereads the
@@ -73,7 +73,7 @@ duplicate wins, and `CLAUDE_*` keys are ignored. The guard keeps a repeated
 SessionStart from adding a duplicate line:
 
 ```sh
-line='eval "$(sh "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/agent-login/scripts/load-env.sh")"'; [ -z "$CLAUDE_ENV_FILE" ] || grep -qxF "$line" "$CLAUDE_ENV_FILE" 2>/dev/null || printf '%s\n' "$line" >> "$CLAUDE_ENV_FILE"
+line='eval "$(sh "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/credentials/scripts/load-env.sh")"'; [ -z "$CLAUDE_ENV_FILE" ] || grep -qxF "$line" "$CLAUDE_ENV_FILE" 2>/dev/null || printf '%s\n' "$line" >> "$CLAUDE_ENV_FILE"
 ```
 
 The hook takes effect in new sessions; running sessions keep their environment.
