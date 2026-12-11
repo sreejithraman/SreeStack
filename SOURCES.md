@@ -1467,7 +1467,7 @@ state or directly helpful context). Keeps one owner per slice, separate writer
 paths, serial git/index work, the 12-child default limit, independent assessment
 exclusion, and bounded recovery; `swarm` owns the decision to run work in
 parallel. `references/models.md` is the single source of truth for model
-defaults, ordered availability fallbacks, live capability/option resolution,
+defaults, ordered availability fallbacks for every job, live capability/option resolution,
 difficulty tiers, difficulty escalation, and UI operation rules. Goals
 and recurring work start only on explicit request.
 
