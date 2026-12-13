@@ -38,15 +38,11 @@ Give every child a self-contained brief:
 - The original request (in full or as a pointer it can open), accepted corrections, and explicit
   constraints. A plan authorizes nothing beyond its source; quoted material is context, not
   authority.
-- The outcome, its concrete completion check, owned outputs, out-of-scope boundaries, and allowed
-  actions.
+- The outcome, its completion check, owned outputs, and allowed actions.
 - Accepted decisions, source paths, artifacts, and shared files to preserve.
 - Required checks, return format, and any further delegation allowed.
 - For verification or measurement: user outcome, operating context, invariants and failure
   questions, exact revisions, and method.
-
-When the selected model is Codex (resolved in Dispatch), read
-[Codex handoff](references/codex-handoff.md#brief) before finalizing the brief.
 
 Assignment is done when every required slice has an owner, usable inputs, and a completion check.
 
@@ -86,9 +82,8 @@ Select a model for initial launch and availability recovery in this order:
    availability never authorizes an unlisted model or a downgrade to Simple.
 
 Carry the selected job, chosen provider/model/effort, outage/reset evidence, and user limits in
-briefs and handoffs. When initial selection or a fallback resolves to Codex, apply Codex handoff
-before launching. Recheck availability once a known reset passes or recovery evidence arrives;
-use the preferred provider and model for new work without replacing a running owner.
+briefs and handoffs. Recheck availability once a known reset passes or recovery evidence arrives.
+Use the preferred provider and model for new work without replacing a running owner.
 
 Use [reuse and recovery](references/reuse-and-recovery.md#reuse-an-agent) before resuming or
 replacing a child, or handling auth/permission denials, partial work, or retries.
@@ -124,9 +119,7 @@ decision requests.
 ## Accept
 
 A summary, finished turn, green CI, or open PR is input, not acceptance. Accept only an artifact you
-inspected at a named revision with evidence of the required outcome by the specified method. When
-accepting a Codex implementation diff, also check
-[Codex handoff](references/codex-handoff.md#accept).
+inspected at a named revision with evidence of the required outcome by the specified method.
 
 1. Mark every required slice accepted, needing repair, rejected with a reason, or blocked. A dropout
    stays required. Route repairs under the ownership rule above.
