@@ -12,7 +12,7 @@ or override the model the user picked for a thread.
 - **Standard implementation and fixes:** Codex GPT-6.3 Astra High → Claude Opus 5.5 High → Devin Gemini 4 Neon High → Antigravity Gemini 4 Neon High
 - **Hardest implementation and fixes:** Codex GPT-6.3 Astra X-High → Claude Fable 5.2 X-High
 - **Document writing and revision:** Antigravity Gemini 4 Neon High → Devin Gemini 4 Neon High → Claude Opus 5.5 Medium → Devin Opus 5.5 Medium → Antigravity Opus 5.5 Medium → Codex GPT-6.3 Astra High
-- **UI operation:** Codex GPT-6.3 Astra High → Codex GPT-6.1 Terra High → Claude Opus 5.5 High.
+- **UI operation:** Codex GPT-6.3 Astra High → Claude Opus 5.5 High.
   Use Medium for simple linear flows and X-High for complex edge cases or costly false passes.
 
 ### Research and retrieval

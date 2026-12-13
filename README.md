@@ -374,10 +374,8 @@ for skill model defaults; explicit user/project requirements are resolved by
 [Who does the work](skills/orchestration/SKILL.md#who-does-the-work) says when a thread delegates.
 
 [Models](skills/orchestration/references/models.md) defines UI operation, UI and implementation
-tiers, document work, and raising difficulty;
-[Codex handoff](skills/orchestration/references/codex-handoff.md) scopes Codex briefs and
-acceptance checks;
-[reuse and recovery](skills/orchestration/references/reuse-and-recovery.md) covers agent reuse,
+tiers, document work, and raising difficulty.
+[Reuse and recovery](skills/orchestration/references/reuse-and-recovery.md) covers agent reuse,
 owner replacement, and failure recovery. The existing agent operates UI itself unless
 [Operate a UI](skills/orchestration/references/models.md#operate-a-ui) calls for a dedicated
 operator.
@@ -767,7 +765,6 @@ uses and adapts:
 - [OpenAI’s Codex plugin](https://github.com/openai/codex-plugin-cc) — adversarial review criteria.
 - [Gemini CLI’s code-review extension](https://github.com/gemini-cli-extensions/code-review) — review criteria used by Gemini reviewers.
 - [Lauren Tan’s pstack](https://github.com/cursor/plugins/tree/main/pstack) — `arena`, `architect`, `how`, `show-dont-tell`, `correct`, `engineering-principles`, and ideas for `explain`, `verify`, `blast-radius`, `why`, `codebase-design`, `diagnosing-bugs`, `pr`, `handoff`, `coordinator`, `swarm`, and `orchestration`.
-- [FeiZ](https://x.com/Fei2411/status/2123017612741554208), [Kxians](https://x.com/xulijian1994/status/2122931496285798499), and [Dan McAteer](https://x.com/daniel_mac8/status/2123744188617380254) — Codex self-calibration, persistence, and reporting ideas informing `codex/AGENTS.md`; instructions are independently written.
 - [Anomaly / OpenCode Browse](https://github.com/anomalyco/browse) — external browser CLI and Chromium extension used by `browse`.
 - [Robert C. Martin’s Crapper](https://github.com/unclebob/crapper), [Dryer](https://github.com/unclebob/dryer), and [Mutator](https://github.com/unclebob/mutator) — external tools used by `code-quality`.
 - [Uzair Ansar’s p3-stack](https://github.com/uzairansaruzi/p3-stack) — T3 workflow comparison informing app/runtime boundaries, PR monitoring, and continuity; no upstream prose or code copied.
