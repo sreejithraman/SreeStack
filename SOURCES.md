@@ -891,14 +891,19 @@ Delegation, review, and delivery belong to the caller.
 ## prototype
 
 - [mattpocock/skills / skills/engineering/prototype](https://github.com/mattpocock/skills/tree/6acc160e4e0cd062dbbbd7a1b26ae92855edf07e/skills/engineering/prototype) — v1.2.3, commit `6acc160e4e0cd062dbbbd7a1b26ae92855edf07e`.
+- [minor-inventions/morse / .agents/skills/concept-loop](https://github.com/minor-inventions/morse/tree/fc72070cffdc827f3e6fdb18b5ab42c8ac448273/.agents/skills/concept-loop) — commit `fc72070cffdc827f3e6fdb18b5ab42c8ac448273`; `SKILL.md`, `references/frame-brief.md`, and `references/compare.md` adapted into `references/concept-divergence.md` and `SKILL.md` mode routing. MIT notice in `licenses/minor-inventions-morse.txt`.
 
-UI prototypes for web, mobile, and desktop; no logic-prototype mode. The local
-workflow chooses enough distinct options to expose the decision, coordinates
-with `ui-design`, `animate`, `swiftui` or `uikit`, `verify`, and
-`show-me`, and adds explicit rules for live side effects, unavailable target
-tooling, comparison-control verification, durable decisions, and proportional
-prototype retention and cleanup.
-Show Me chooses demonstrations and access for the prototype result.
+Model-invoked UI exploration and prototyping for web, mobile, and desktop; no
+logic-prototype mode. Scales depth across three modes based on what is unsettled:
+Target prototype (default, runnable options on the real surface with a dev switcher),
+Concept divergence (`references/concept-divergence.md`: storyboarded interaction models
+compared by an independent critic before the user picks), and Look pass (separate visual
+pass via `ui-design` art direction). Coordinates with `ui-design`, `create-canvas`,
+`animate`, `swiftui` or `uikit`, `orchestration`, `verify`, and `show-me`. Adds shared
+safety rules for captures and live side effects, unavailable target tooling,
+comparison-control verification, durable verdicts (including settled UI contracts for
+open-surface handoffs), and proportional prototype retention and cleanup. Show Me
+chooses demonstrations and access for the result.
 
 ## react-best-practices
 
@@ -978,6 +983,7 @@ Automatic discovery stays enabled.
 - [emilkowalski/skills / skills/mobile-native](https://github.com/emilkowalski/skills/tree/e8a175de22ae1e49370fc144c1f3bb9aeedf988d/skills/mobile-native) — mobile browser behavior and matching verification assertions; import baseline `e8a175de22ae1e49370fc144c1f3bb9aeedf988d`.
 - [emilkowalski/skills / skills/break-ui](https://github.com/emilkowalski/skills/tree/e8a175de22ae1e49370fc144c1f3bb9aeedf988d/skills/break-ui) — realistic edge-data method, catalog, and content-constrained layout decisions; import baseline `e8a175de22ae1e49370fc144c1f3bb9aeedf988d`.
 - [Emil Kowalski's mobile browser fixes](https://x.com/emilkowalski/status/2116144374170235224) — October 30, 2026 post and attached checklist; concrete input-font, tap-highlight, and selection recipes.
+- [minor-inventions/morse / .agents/skills/concept-loop/references/taste.md](https://github.com/minor-inventions/morse/blob/fc72070cffdc827f3e6fdb18b5ab42c8ac448273/.agents/skills/concept-loop/references/taste.md) — commit `fc72070cffdc827f3e6fdb18b5ab42c8ac448273`; one-primary-reference anchoring, pre-draw token plan, dark-surface stepping, and independent screenshot critique adapted into `references/art-direction.md`. MIT notice in `licenses/minor-inventions-morse.txt`.
 
 The automatically discoverable skill owns cross-platform visual hierarchy,
 system decisions, and art direction plus browser component behavior and
@@ -997,9 +1003,11 @@ remain contextual options with measured contrast, not fixed palette rules.
 List grouping explains combined line-height and item spacing; dark-surface
 separation includes a measured color-pair example rather than a universal ratio.
 The art-direction reference preserves Anthropic's subject-matter grounding,
-generated-design tells, two-pass self-critique, restraint guidance, and Chanel
-editing mnemonic while removing CSS implementation and general copywriting
-material.
+generated-design tells, two-pass critique, restraint guidance, and Chanel
+editing mnemonic while adding one-primary-reference anchoring (`extract-taste`),
+a pre-draw token plan, and independent screenshot critique (`orchestration`) for
+new identities or substantial visual redirections, and removing CSS implementation
+and general copywriting material.
 
 Mobile web guidance maps to `references/mobile-web.md`; edge-data layout choices
 join `references/web-behavior-and-accessibility.md`. Uses current platform
