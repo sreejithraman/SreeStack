@@ -499,7 +499,8 @@ For example, “Architect a retryable importer and implement it; preserve existi
 callers and prove recovery after interruption” returns the design rationale,
 experiment evidence, and verified implementation. “Architect the importer,
 design only” returns the checked design. Both skills support automatic discovery
-and direct invocation. `prototype` keeps UI experiments on the target platform;
+and direct invocation. `prototype` scales UI exploration from target-platform
+prototypes to storyboard concept divergence and separate look passes;
 technical experiments test behavior and caller assumptions. Existing review
 and verification skills assess the integrated result.
 

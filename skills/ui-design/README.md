@@ -13,7 +13,7 @@ recipes as adaptable starting points.
 
 ```text
 SKILL.md                         process, shared principles, and routing
-references/art-direction.md     brief-specific identity and self-critique
+references/art-direction.md     brief-specific identity and critique
 references/diagnose.md          symptom-to-cause diagnosis for existing web UI
 references/web.md               web visual systems and verification
 references/web-css-foundations.md

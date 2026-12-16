@@ -892,13 +892,18 @@ Delegation, review, and delivery belong to the caller.
 
 - [mattpocock/skills / skills/engineering/prototype](https://github.com/mattpocock/skills/tree/6acc160e4e0cd062dbbbd7a1b26ae92855edf07e/skills/engineering/prototype) — v1.2.3, commit `6acc160e4e0cd062dbbbd7a1b26ae92855edf07e`.
 
-UI prototypes for web, mobile, and desktop; no logic-prototype mode. The local
-workflow chooses enough distinct options to expose the decision, coordinates
-with `ui-design`, `animate`, `swiftui` or `uikit`, `verify`, and
-`show-me`, and adds explicit rules for live side effects, unavailable target
-tooling, comparison-control verification, durable decisions, and proportional
-prototype retention and cleanup.
-Show Me chooses demonstrations and access for the prototype result.
+Model-invoked UI exploration and prototyping for web, mobile, and desktop; no
+logic-prototype mode. Scales depth across three modes based on what is unsettled:
+Target prototype (default, 1–2 runnable options on the real surface with a dev
+switcher), Concept divergence (`references/concept-divergence.md`: falsifiable jobs,
+grounding, baseline reference frame, pinned brief, 3–5 plain 3-frame interaction flows
+on a board, independent critic matrix, and decision record), and Look pass (separate
+visual pass via `ui-design` art direction and `extract-taste`). Coordinates with
+`ui-design`, `extract-taste`, `create-canvas`, `animate`, `swiftui` or `uikit`,
+`orchestration`, `verify`, and `show-me`. Adds explicit rules for live side effects,
+unavailable target tooling, comparison-control verification, durable verdicts (including
+settled UI contracts for full-surface handoffs), and proportional prototype retention
+and cleanup. Show Me chooses demonstrations and access for the result.
 
 ## react-best-practices
 
@@ -997,9 +1002,11 @@ remain contextual options with measured contrast, not fixed palette rules.
 List grouping explains combined line-height and item spacing; dark-surface
 separation includes a measured color-pair example rather than a universal ratio.
 The art-direction reference preserves Anthropic's subject-matter grounding,
-generated-design tells, two-pass self-critique, restraint guidance, and Chanel
-editing mnemonic while removing CSS implementation and general copywriting
-material.
+generated-design tells, two-pass critique, restraint guidance, and Chanel
+editing mnemonic while adding one-primary-reference anchoring (`extract-taste`),
+a pre-draw token plan, and independent screenshot critique (`orchestration`) for
+new identities or substantial visual redirections, and removing CSS implementation
+and general copywriting material.
 
 Mobile web guidance maps to `references/mobile-web.md`; edge-data layout choices
 join `references/web-behavior-and-accessibility.md`. Uses current platform
