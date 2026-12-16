@@ -1,6 +1,6 @@
 ---
 name: prototype
-description: Use when asked to build a UI prototype, explore or compare interaction models for an open UI surface, explore a new visual direction for a settled flow, or settle a UI design decision by seeing or trying options before production implementation. Excludes pure CSS or styling fixes with a settled interaction and visual system (ui-design).
+description: Use when asked to build a UI prototype, explore or compare interaction models for an open UI surface, or settle a UI design decision—including reviewing a new visual direction before building—by seeing or trying options before production implementation. Excludes direct CSS, styling, or art-direction implementation without a separate exploration pass (ui-design).
 ---
 
 # Prototype
@@ -36,11 +36,11 @@ polished screen when the interaction model itself is open:
 | What is unsettled | Mode | Path |
 | --- | --- | --- |
 | A localized layout, control, navigation, or live-feel tradeoff (interaction shape is mostly known) | **Target prototype** *(default)* | Build runnable options directly on the target platform (sections 2–6 below) and close with Section 7. |
-| The surface's interaction model is open (nobody agreed *what it is* or *how you use it*—new surface, redesign, or "what should X look like") | **Concept divergence** | Run [concept divergence](references/concept-divergence.md) in plain baseline look before live code or styling. Follow with Look pass if visual identity is open, Target prototype only if live feel, gestures, or timing still need proof, and close with Section 7. |
-| Interaction is settled (right after a Pick, or from the start) and visual identity or look is open | **Look pass** | Hold interaction fixed, apply [art direction](../ui-design/references/art-direction.md) to key screens, present via [Show Me](../show-me/SKILL.md) for the Look decision, and close with Section 7. |
+| The surface's interaction model is open (nobody agreed *what it is* or *how you use it*—new surface or structural rework; if an existing flow works and only its appearance is open, use Look pass) | **Concept divergence** | Run [concept divergence](references/concept-divergence.md) in plain baseline look before live code or styling. Follow with Look pass if visual identity is open, Target prototype only if live feel, gestures, or timing still need proof, and close with Section 7. |
+| Interaction is settled (right after a Pick, or from the start) and visual identity or look is open | **Look pass** | Hold interaction fixed, apply [art direction](../ui-design/references/art-direction.md) to key screens, present via [Show Me](../show-me/SKILL.md) and stop for the Look decision, then close with Section 7. |
 
-Stop on **Look** when visual identity is open. Ask only when a missing choice would
-materially change what you build; continue safe, reversible work while waiting.
+Ask only when a missing choice would materially change what you build; continue safe,
+reversible work while waiting.
 
 ## 2. Frame the experiment
 
@@ -127,8 +127,10 @@ combine parts only when the resulting direction remains coherent and testable.
 Before a decision, keep the prototype or board reviewable on the task branch or a clearly marked dev
 surface. Once a direction is chosen, record the winner and why in a durable surface already
 in scope (such as a calling workflow's record, PR description, project note, or authorized
-issue update). When handing off an open surface for spec or production implementation,
-settle and include its UI contract in that verdict so downstream work does not re-invent it:
+issue update). When handing off an open surface for spec or production implementation, include its UI
+contract in that verdict—confirm user-facing copy, shortcuts, and motion choices with
+the user (via Show Me) before marking them settled, and label any unconfirmed values
+explicitly as assumptions or proposals so downstream specs do not treat them as decided:
 - **Anatomy:** each part named the way code should name it.
 - **States and copy:** idle, active, working, empty, long/crowded, error, and first-run
   states with copy and truncation rules.

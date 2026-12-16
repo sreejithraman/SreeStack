@@ -891,6 +891,7 @@ Delegation, review, and delivery belong to the caller.
 ## prototype
 
 - [mattpocock/skills / skills/engineering/prototype](https://github.com/mattpocock/skills/tree/6acc160e4e0cd062dbbbd7a1b26ae92855edf07e/skills/engineering/prototype) — v1.2.3, commit `6acc160e4e0cd062dbbbd7a1b26ae92855edf07e`.
+- [minor-inventions/morse / .agents/skills/concept-loop](https://github.com/minor-inventions/morse/tree/fc72070cffdc827f3e6fdb18b5ab42c8ac448273/.agents/skills/concept-loop) — commit `fc72070cffdc827f3e6fdb18b5ab42c8ac448273`; `SKILL.md`, `references/frame-brief.md`, and `references/compare.md` adapted into `references/concept-divergence.md` and `SKILL.md` mode routing. MIT notice in `licenses/minor-inventions-morse.txt`.
 
 Model-invoked UI exploration and prototyping for web, mobile, and desktop; no
 logic-prototype mode. Scales depth across three modes based on what is unsettled:
@@ -982,6 +983,7 @@ Automatic discovery stays enabled.
 - [emilkowalski/skills / skills/mobile-native](https://github.com/emilkowalski/skills/tree/e8a175de22ae1e49370fc144c1f3bb9aeedf988d/skills/mobile-native) — mobile browser behavior and matching verification assertions; import baseline `e8a175de22ae1e49370fc144c1f3bb9aeedf988d`.
 - [emilkowalski/skills / skills/break-ui](https://github.com/emilkowalski/skills/tree/e8a175de22ae1e49370fc144c1f3bb9aeedf988d/skills/break-ui) — realistic edge-data method, catalog, and content-constrained layout decisions; import baseline `e8a175de22ae1e49370fc144c1f3bb9aeedf988d`.
 - [Emil Kowalski's mobile browser fixes](https://x.com/emilkowalski/status/2116144374170235224) — October 30, 2026 post and attached checklist; concrete input-font, tap-highlight, and selection recipes.
+- [minor-inventions/morse / .agents/skills/concept-loop/references/taste.md](https://github.com/minor-inventions/morse/blob/fc72070cffdc827f3e6fdb18b5ab42c8ac448273/.agents/skills/concept-loop/references/taste.md) — commit `fc72070cffdc827f3e6fdb18b5ab42c8ac448273`; one-primary-reference anchoring, pre-draw token plan, dark-surface stepping, and independent screenshot critique adapted into `references/art-direction.md`. MIT notice in `licenses/minor-inventions-morse.txt`.
 
 The automatically discoverable skill owns cross-platform visual hierarchy,
 system decisions, and art direction plus browser component behavior and

@@ -34,17 +34,17 @@ record or host scratch space:
 
 Draw **one** plain starting frame at real size (real system/project typography, colors,
 and copy). When modifying an existing surface, match the current app and place it beside
-the real screenshot; for a greenfield surface with no existing screen, build one plain
-starting shell from the brief's shared chrome recipes. Every diverged option copies this
-baseline and changes only what its interaction model intends, so options stay comparable
-as one product.
+the real screenshot; for a greenfield surface with no existing screen, draw one plain
+starting shell using the target platform's or project's standard chrome and record its
+specs in the pinned brief below. Every diverged option copies this baseline and changes
+only what its interaction model intends, so options stay comparable as one product.
 
 ## 4. Pin the brief and diverge
 
-Generate 3–5 **complete interaction models**. Each model is a **3-frame flow**—trigger,
-where it lands, and what remains on screen after—and must answer every job. A single
-control tweak is a piece of a model, not a model, and two options that differ only in
-styling are one model.
+Generate 3–5 **complete interaction models** (honoring any count the user specifies).
+Each model is a **3-frame flow**—trigger, where it lands, and what remains on screen
+after—and must answer every job. A single control tweak is a piece of a model, not a
+model, and two options that differ only in styling are one model.
 
 Write a short pinned brief before drawing so parallel drawers do not invent
 conflicting content:
@@ -57,8 +57,9 @@ conflicting content:
   and exact state for each of the 3 frames.
 
 When fanning out in parallel through [Orchestration](../../orchestration/SKILL.md),
-give each drawer the shared brief and only its own model spec, writing only its own
-files and returning any missing brief value as a question rather than inventing it.
+give each drawer the baseline frame, the shared brief, and only its own model spec,
+copying the baseline whole, writing only its own files, and returning any missing brief
+value as a question rather than inventing it.
 Frames must speak for themselves—if a frame needs a caption, hint, or badge to make
 sense, fix the design rather than labeling it. Present all models on one board—an HTML
 sheet, [create-canvas](../../create-canvas/SKILL.md) workspace, or optional design
@@ -101,10 +102,10 @@ prototype before treating them as settled. Read each column top-down, not as a t
 model or a coherent hybrid (`<part>` from A, `<part>` from B), what it wins on, what it
 serves worst, and what fact would change the recommendation.
 
-If independent delegation or image rendering is unavailable, score from the available
-artifacts yourself and report the missing independence or visual check as a gap. Present
-the board and matrix together via [Show Me](../../show-me/SKILL.md) and stop for the
-user's pick.
+If image rendering is unavailable, have the critic score from the available artifacts
+and report the missing visual check as a gap; if independent delegation is unavailable,
+score yourself and report the missing independence as a gap. Present the board and
+matrix together via [Show Me](../../show-me/SKILL.md) and stop for the user's pick.
 
 ## Decision record
 

@@ -744,6 +744,7 @@ Report security issues through the [private reporting channel](SECURITY.md).
 Thank you to the authors and contributors who shared the skills this collection
 uses and adapts:
 
+- [Savi Singh / Morse](https://github.com/minor-inventions/morse) — `concept-loop` storyboard divergence, comparison matrix, and visual-critique patterns adapted into `prototype` and `ui-design`. [MIT notice](licenses/minor-inventions-morse.txt).
 - [DeepSeek Harness Team](https://github.com/deepseek-ai/dsh-superagent-prototype) — coordination, attention, handoff, and visual-comparison ideas; instructions are independently written.
 - [Lucide Icons and Contributors](https://github.com/lucide-icons/lucide), with Feather-derived work by Cole Bemis — coordinator command center icons.
 - [Suraj Sharma](https://x.com/suraj_sharma14/status/2116062550416871512) and [Rakesh Patel](https://x.com/rakeshpatelco/status/2116065801279291422) — website SEO coverage and deployed crawl verification ideas; instructions are independently written.

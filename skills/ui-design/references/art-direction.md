@@ -95,7 +95,7 @@ the choices that earn their place. For plan, review, or advisory work with no re
 screens, leave the product unchanged, complete both passes before handoff, and report
 rendered screenshot critique as pending with concrete acceptance checks.
 
-When screens or Look-pass frames are rendered, inspect the rendered screenshots—not just
+When screens or direction frames are rendered, inspect the rendered screenshots—not just
 source code—against the brief, token plan, and generic-design tells. For a new identity
 or substantial visual redirection, have an independent read-only reviewer (via
 [Orchestration](../../orchestration/SKILL.md), separate from who drew the screens)
