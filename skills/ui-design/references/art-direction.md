@@ -25,18 +25,21 @@ Write a compact direction and token plan before building or drawing:
 
 - **One primary reference** (when working from references): name concrete traits taken
   from it and at most one or two named details borrowed from others—averaging several
-  references reproduces generic defaults. Use [extract-taste](../../extract-taste/SKILL.md)
-  to measure a reference into real values rather than recalling it from memory. Take
-  principles, never someone else's assets, copy, or licensed fonts.
+  references reproduces generic defaults. Use
+  [extract-taste's measurement step](../../extract-taste/SKILL.md#1-measure) to measure
+  a reference into real values rather than recalling it from memory (without creating or
+  editing a repo canvas during read-only plan or review work). Take principles, never
+  someone else's assets, copy, or licensed fonts.
 - Palette anchors named by job (including dark appearance when supported, designed by
   surface step rather than color inversion)
-- Typeface choices (at most two voices) and type roles
+- Typeface choices and type roles
 - A layout idea, shape/spacing scale, and dominant alignment
 - One or two principles or one deliberate craft anchor specific to this brief
 
-Use only those decided values across initial frames. Expand them into a usable semantic
-system only as the interface demands. For implementation, continue with
-`web.md` or `apple-platforms.md`, whichever owns the surface.
+These are anchors, not required counts; use only the decided values across initial
+frames, and expand them into a usable semantic system only as the interface demands. For
+implementation, continue with `web.md` or `apple-platforms.md`, whichever owns the
+surface.
 
 ## Express the identity
 
@@ -85,14 +88,22 @@ Spend boldness in one place. Let one composition, type treatment, image,
 interaction, or material decision be memorable while the surrounding system
 stays disciplined.
 
-Work in two passes before implementation. First form the direction and render it. Then
-inspect the rendered screenshots—not just source code—against the brief, token plan,
-and generic-design tells above, asking: “Could this belong unchanged to an unrelated
-product?” For a new identity or substantial visual redirection, have an independent
-read-only reviewer (via [Orchestration](../../orchestration/SKILL.md), separate from
-who drew the screens) critique the screenshots for transferable defaults, off-plan
-values, and elements whose job cannot be named, then fix until clean or explicitly
-justified. For plan or review work, complete both passes before handoff.
+Work in two passes before implementation. First form the direction and token plan. Then
+compare every choice with the brief and generic-design tells above, asking: “Could this
+belong unchanged to an unrelated product?” Replace the transferable defaults and keep
+the choices that earn their place. For plan, review, or advisory work with no rendered
+screens, leave the product unchanged, complete both passes before handoff, and report
+rendered screenshot critique as pending with concrete acceptance checks.
+
+When screens or Look-pass frames are rendered, inspect the rendered screenshots—not just
+source code—against the brief, token plan, and generic-design tells. For a new identity
+or substantial visual redirection, have an independent read-only reviewer (via
+[Orchestration](../../orchestration/SKILL.md), separate from who drew the screens)
+critique the rendered screenshots with the brief and token plan for transferable
+defaults, off-plan values, and elements whose job cannot be named; return proposed fixes
+in advisory work (keeping any permitted renders in scratch), or fix until clean or
+explicitly justified when editing. If independent delegation is unavailable, run the
+critique yourself and report the missing independence as a coverage gap.
 
 Use Coco Chanel's remove-one-accessory advice as a final editing mnemonic:
 before finishing, remove one decorative element and check whether the hierarchy

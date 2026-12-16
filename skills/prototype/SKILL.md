@@ -1,6 +1,6 @@
 ---
 name: prototype
-description: Use when asked to build a UI prototype, explore or compare interaction models for an open UI surface, or settle a UI design decision by seeing or trying options before production implementation. Excludes pure CSS or styling fixes with a settled interaction (ui-design).
+description: Use when asked to build a UI prototype, explore or compare interaction models for an open UI surface, explore a new visual direction for a settled flow, or settle a UI design decision by seeing or trying options before production implementation. Excludes pure CSS or styling fixes with a settled interaction and visual system (ui-design).
 ---
 
 # Prototype
@@ -9,35 +9,40 @@ Explore and settle an open UI design decision—from comparing competing interac
 models on a board to building runnable UI on the target platform—before production
 implementation. Start from an open UI decision or surface, the existing interface or
 target platform, and nearby project code. Leave clearly marked, reviewable options with
-labeled evidence, and after a decision, a recorded verdict (with the settled UI
-contract when handing off a full surface) and disposition of disposable work. You are
-done for a decision when the question and mode are explicit, each option tests a
-distinct answer, relevant states and interactions are exercised or drawn for the chosen
-mode, comparison is easy, and evidence plus remaining gaps are clear; after a decision,
-completion also requires a recorded verdict and disposition of the disposable work.
+labeled evidence (or critiqued key screens for a Look pass). You are done for a decision
+when the question and mode are explicit, each option tests a distinct answer (or a Look
+pass locks one direction and token plan), relevant states and interactions are exercised
+or drawn for the chosen mode, presentation makes judgment easy, and evidence plus
+remaining gaps are clear; after a decision, completion also requires a recorded verdict
+(including the settled UI contract when handing off an open surface) and disposition of
+the disposable work.
 
 A prototype is an exploration surface, not authorization to ship the result.
+
+## Shared safety
+
+Across every mode—including live-app captures during grounding—reuse safe read-only data
+access when helpful, stub writes, keep experimental state local, and prevent external
+side effects. When exercising or capturing a state would write real data or trigger
+external effects, keep that step stubbed, record the unexercised or unreachable state as
+a gap, and offer a provider test mode, disposable account, or local fixture instead.
 
 ## 1. Choose the depth
 
 Inspect the request, current interface, nearby code, and available tooling. Pick the
-lightest mode that answers what is actually unsettled—do not run storyboard divergence
-for a small control tweak, and do not jump straight to one polished screen when the
-interaction model itself is open:
+lightest mode that answers what is actually unsettled—do not jump straight to one
+polished screen when the interaction model itself is open:
 
 | What is unsettled | Mode | Path |
 | --- | --- | --- |
-| A localized layout, control, navigation, or live-feel tradeoff (interaction shape is mostly known) | **Target prototype** *(default)* | Build 1–2 runnable options directly on the target platform (sections 2–6 below). Skip storyboards, job matrices, and a separate Look pass. |
-| The surface's interaction model is open (nobody agreed *what it is* or *how you use it*—new surface, redesign, or "what should X look like") | **Concept divergence** | Run [concept divergence](references/concept-divergence.md) first: jobs, ground, baseline reference frame, 3–5 complete 3-frame flows in plain baseline look on one board, and an independent critic matrix before the user picks. Follow with a Target prototype only if the pick still needs live feel, gesture, or timing proof. |
-| Interaction is settled (right after a Pick, or from the start) and visual identity or look is open | **Look pass** | Hold interaction fixed. Use [art direction](../ui-design/references/art-direction.md) (and [extract-taste](../extract-taste/SKILL.md) when working from a visual reference) to lock one primary reference and token plan, redraw key screens using only those values, and run an independent screenshot critique before presenting. |
+| A localized layout, control, navigation, or live-feel tradeoff (interaction shape is mostly known) | **Target prototype** *(default)* | Build runnable options directly on the target platform (sections 2–6 below) and close with Section 7. |
+| The surface's interaction model is open (nobody agreed *what it is* or *how you use it*—new surface, redesign, or "what should X look like") | **Concept divergence** | Run [concept divergence](references/concept-divergence.md) in plain baseline look before live code or styling. Follow with Look pass if visual identity is open, Target prototype only if live feel, gestures, or timing still need proof, and close with Section 7. |
+| Interaction is settled (right after a Pick, or from the start) and visual identity or look is open | **Look pass** | Hold interaction fixed, apply [art direction](../ui-design/references/art-direction.md) to key screens, present via [Show Me](../show-me/SKILL.md) for the Look decision, and close with Section 7. |
 
-Keep human stops to real decisions: stop on **Jobs** only when ambiguous (otherwise
-state them and continue straight through Ground, Diverge, and Compare), stop on
-**Pick** with the board and matrix ready, and stop on **Look** when visual identity is
-open. Ask only when a missing choice would materially change what you build; continue
-safe, reversible work while waiting.
+Stop on **Look** when visual identity is open. Ask only when a missing choice would
+materially change what you build; continue safe, reversible work while waiting.
 
-## 2. Frame the experiment (Target prototype)
+## 2. Frame the experiment
 
 State the design question, where the prototype will run, and what evidence
 distinguishes the options. Size the option set to expose the real decision (honoring
@@ -61,7 +66,7 @@ visual direction and browser behavior/accessibility, [animate](../animate/SKILL.
 motion is part of the question, and [swiftui](../swiftui/SKILL.md) or
 [uikit](../uikit/SKILL.md) for native Apple construction and behavior.
 
-Match the platform for a **Target prototype**:
+Match the platform:
 - **Web:** prefer the existing route; a query parameter makes each option easy to reopen and
   share.
 - **SwiftUI or UIKit:** use the app's framework. A preview answers static layout questions;
@@ -70,12 +75,9 @@ Match the platform for a **Target prototype**:
 - **Other mobile or desktop:** use the app's normal framework and host with relevant input
   methods and window sizes.
 
-For a **Target prototype**, use a browser mockup for a native product only when the user
-requests or accepts that fidelity. For **Concept divergence**, an HTML board,
-[create-canvas](../create-canvas/SKILL.md) workspace, or optional design canvas is an
-intentional storyboard medium for comparing interaction models quickly—label it as a
-storyboard, not proof of native feel. When target tooling is unavailable, name the
-blocking gap and what any fallback can and cannot establish.
+Use a browser mockup for a native product only when the user requests or accepts that
+fidelity. When target tooling is unavailable, name the blocking gap and what any fallback
+can and cannot establish.
 
 ## 4. Build safely
 
@@ -84,10 +86,7 @@ choice. Share stable fixtures and controls without forcing options through a pre
 abstraction.
 
 Use the same representative content and meaningful empty, loading, error, crowded, or
-first-run states across options. Reuse safe read-only data access when helpful, stub writes, keep
-experimental state local, and prevent external side effects. When the workflow would write
-real data or trigger external effects, keep that step stubbed, state what was not exercised,
-and offer a provider test mode, disposable account, or local fixture instead.
+first-run states across options, applying the shared safety rules above.
 
 Spend effort on the dimensions the question tests (hierarchy, spacing, touch targets, safe
 areas, keyboard overlap, resizing, motion), adding only enough disposable, reliable behavior
@@ -97,7 +96,7 @@ logic would otherwise make the result untrustworthy.
 
 ## 5. Make comparison easy
 
-For multiple Target prototype options, add one development-only control that names the active option and
+For multiple options, add one development-only control that names the active option and
 switches without rebuilding, visually separated from and clear of the interface under
 review:
 - **Web:** a switcher updating the option through the router; keyboard shortcuts must not
@@ -112,11 +111,10 @@ visible. Give each option a short name stating its design choice.
 
 ## 6. Exercise and present
 
-Run every Target prototype option on the target platform and exercise the interactions that answer the design
+Run every option on the target platform and exercise the interactions that answer the design
 question. For multiple options, exercise the switcher and confirm it stays clear of the
 interface and interactions under review. Use [verify](../verify/SKILL.md) when judgment
-depends on a real workflow, and [show-me](../show-me/SKILL.md) to choose demonstrations and
-access.
+depends on a real workflow, and Show Me to choose demonstrations and access.
 
 Give the run command or build target, entry screen, option controls, and environment
 prerequisites to revisit the prototype. Label each screenshot or recording by option,

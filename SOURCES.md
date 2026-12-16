@@ -894,16 +894,15 @@ Delegation, review, and delivery belong to the caller.
 
 Model-invoked UI exploration and prototyping for web, mobile, and desktop; no
 logic-prototype mode. Scales depth across three modes based on what is unsettled:
-Target prototype (default, 1–2 runnable options on the real surface with a dev
-switcher), Concept divergence (`references/concept-divergence.md`: falsifiable jobs,
-grounding, baseline reference frame, pinned brief, 3–5 plain 3-frame interaction flows
-on a board, independent critic matrix, and decision record), and Look pass (separate
-visual pass via `ui-design` art direction and `extract-taste`). Coordinates with
-`ui-design`, `extract-taste`, `create-canvas`, `animate`, `swiftui` or `uikit`,
-`orchestration`, `verify`, and `show-me`. Adds explicit rules for live side effects,
-unavailable target tooling, comparison-control verification, durable verdicts (including
-settled UI contracts for full-surface handoffs), and proportional prototype retention
-and cleanup. Show Me chooses demonstrations and access for the result.
+Target prototype (default, runnable options on the real surface with a dev switcher),
+Concept divergence (`references/concept-divergence.md`: storyboarded interaction models
+compared by an independent critic before the user picks), and Look pass (separate visual
+pass via `ui-design` art direction). Coordinates with `ui-design`, `create-canvas`,
+`animate`, `swiftui` or `uikit`, `orchestration`, `verify`, and `show-me`. Adds shared
+safety rules for captures and live side effects, unavailable target tooling,
+comparison-control verification, durable verdicts (including settled UI contracts for
+open-surface handoffs), and proportional prototype retention and cleanup. Show Me
+chooses demonstrations and access for the result.
 
 ## react-best-practices
 
