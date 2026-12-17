@@ -73,6 +73,8 @@ class OpGuardTest(unittest.TestCase):
         self.assert_refused(f"op --account x read {REF}")
         self.assert_refused(f"op inject -i template")
         self.assert_refused(f"sh -c 'op read {REF}'")
+        self.assert_refused(f"( op read {REF} )")
+        self.assert_refused(f"bash -c 'true; op read {REF}'")
 
     def test_read_into_a_consumer_is_allowed(self):
         out = self.sh(f"op read {REF} | cat > piped; x=$(op read {REF}); [ \"$x\" = secret:{REF} ] && op read {REF} > file && cat piped")
@@ -80,6 +82,9 @@ class OpGuardTest(unittest.TestCase):
         self.assertEqual((self.root / "file").read_text(), f"secret:{REF}")
         out = self.sh(f"op read --out-file f {REF}; op read -o f {REF}")
         self.assertEqual(out.returncode, 0, out.stderr)
+        # A subshell inside $() (as bash 3.2 forks) and a redirect to /dev/null are consumers too.
+        out = self.sh(f"x=$( (op read {REF}) ); [ \"$x\" = secret:{REF} ] && op read {REF} >/dev/null && bash -c 'y=$(op read {REF}); echo ${{#y}}'")
+        self.assertEqual((out.returncode, out.stdout.strip()), (0, str(len(f"secret:{REF}"))), out.stderr)
 
     def test_item_get_values_only_into_a_consumer(self):
         self.assert_refused("op item get x --reveal")
