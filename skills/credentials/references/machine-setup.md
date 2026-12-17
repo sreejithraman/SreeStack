@@ -36,7 +36,7 @@ are confirmed and the token is saved privately. The vault can start empty.
 
 Check inside the agent's command environment whether `OP_SERVICE_ACCOUNT_TOKEN` is
 set or, after `op-guard move-token`, `OP_AGENT_TOKEN_FILE` is, printing only booleans
-(`op-guard check` reports both). A working T3 session does not establish access in the
+(`${VAR+set}` for each). `op-guard check` names the one source `op` will use. A working T3 session does not establish access in the
 Codex desktop app. GUI apps may not inherit terminal exports, and existing
 processes keep their earlier environment.
 

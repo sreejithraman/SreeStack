@@ -122,6 +122,8 @@ class OpGuardTest(unittest.TestCase):
     def test_help_passes_through(self):
         for script in ("op read --help", "op item get -h", "op run --help"):
             self.assertEqual(self.sh(script).returncode, 0, script)
+        self.assert_refused(f"op read --help=false {REF}")
+        self.assert_refused("op run --no-masking --help=false -- true")
 
     def test_an_out_file_is_allowed(self):
         out = self.sh(f"op read --out-file a {REF} && op read -o b {REF} && op read --out-file=c {REF} && op read -od {REF}")
@@ -185,6 +187,8 @@ class OpGuardTest(unittest.TestCase):
         self.assertIn(str(self.root / "real-bin/op"), out.stdout)
         out = self.sh("op-guard check", token=False, extra=self.token_file())
         self.assertIn("token: file", out.stdout)
+        out = self.sh("op-guard check", token=False, extra={"OP_AGENT_TOKEN_FILE": ""})
+        self.assertIn("token: OP_AGENT_TOKEN_FILE set but empty", out.stdout)
         self.assertNotIn(TOKEN, out.stdout)
         again = subprocess.run([str(GUARD), "install", str(self.guard_bin)], capture_output=True, text=True)
         self.assertEqual(again.returncode, 0, again.stderr)
