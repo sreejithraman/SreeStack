@@ -1,5 +1,6 @@
 import os
 from pathlib import Path
+import socket
 import stat
 import subprocess
 import tempfile
@@ -9,13 +10,22 @@ SCRIPTS = Path(__file__).parent
 GUARD = SCRIPTS / "op-guard"
 TOKEN = "tok-good"
 REF = "op://vault/item/field"
+VALUE = f"secret:{REF}"
 
-# Stands in for the real 1Password CLI: values are "secret:<ref>", whoami needs the good token.
+# Stands in for the real 1Password CLI. Values are "secret:<ref>" (FAKE_VALUE overrides),
+# whoami needs the good token, and `run` notes whether masking was turned off.
 FAKE_OP = r"""#!/bin/sh
 case $1 in
   whoami) [ "${OP_SERVICE_ACCOUNT_TOKEN:-}" = tok-good ] ;;
-  read) for a; do case $a in op://*) printf 'secret:%s' "$a" ;; esac; done ;;
+  read)
+    out= ref=
+    while [ $# -gt 0 ]; do
+      case $1 in --out-file|-o) out=$2; shift ;; op://*) ref=$1 ;; esac; shift
+    done
+    if [ -n "${FAKE_VALUE:-}" ]; then v=$FAKE_VALUE; else v="secret:$ref"; fi
+    if [ -n "$out" ]; then printf %b "$v" > "$out"; else printf %b "$v"; fi ;;
   run)
+    [ -z "${OP_RUN_NO_MASKING:-}" ] || echo nomask > "$HOME/run-nomask"
     while [ $# -gt 0 ] && [ "$1" != -- ]; do shift; done
     shift
     for v in $(env | sed -n 's/^\([A-Za-z_][A-Za-z0-9_]*\)=op:\/\/.*/\1/p'); do
@@ -49,69 +59,115 @@ class OpGuardTest(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def sh(self, script, token=True, extra=None):
+    def env(self, token=True, extra=None):
         env = dict(self.base_env)
         if token:
             env["OP_SERVICE_ACCOUNT_TOKEN"] = TOKEN
         env.update(extra or {})
-        return subprocess.run(["sh", "-c", script], capture_output=True, text=True, env=env, cwd=self.root)
+        return env
+
+    def sh(self, script, token=True, extra=None):
+        return subprocess.run(["sh", "-c", script], capture_output=True, text=True,
+                              env=self.env(token, extra), cwd=self.root)
 
     def assert_refused(self, script, **kw):
         out = self.sh(script, **kw)
-        self.assertEqual(out.returncode, 2, out)
-        self.assertNotIn("secret:", out.stdout)
+        self.assertEqual(out.returncode, 2, (script, out))
+        self.assertNotIn("secret:", out.stdout + out.stderr.replace(REF, ""))
         self.assertIn("refused", out.stderr)
         self.assertIn("with-secret", out.stderr)
 
     def test_personal_use_passes_through(self):
         out = self.sh(f"op read {REF}", token=False)
-        self.assertEqual((out.returncode, out.stdout), (0, f"secret:{REF}"))
+        self.assertEqual((out.returncode, out.stdout), (0, VALUE))
 
     def test_read_into_own_output_is_refused(self):
-        self.assert_refused(f"op read {REF}")
-        self.assert_refused(f"op read {REF} > /dev/stdout")
-        self.assert_refused(f"op --account x read {REF}")
-        self.assert_refused(f"op inject -i template")
-        self.assert_refused(f"sh -c 'op read {REF}'")
-        self.assert_refused(f"( op read {REF} )")
-        self.assert_refused(f"bash -c 'true; op read {REF}'")
+        for script in (f"op read {REF}", f"op read {REF} > /dev/stdout", f"op read {REF} >&2",
+                       f"op --account x read {REF}", "op inject -i template", f"sh -c 'op read {REF}'",
+                       f"( op read {REF} )", f"bash -c 'true; op read {REF}'"):
+            self.assert_refused(script)
+
+    def test_harness_captures_are_refused(self):
+        guard = str(self.guard_bin / "op")
+        # Run straight from the "harness", with no shell between: a pipe, a file it holds, a socket.
+        out = subprocess.run([guard, "read", REF], capture_output=True, text=True, env=self.env())
+        self.assertEqual(out.returncode, 2, out)
+        self.assertNotIn("secret:", out.stdout)
+        with open(self.root / "capture", "w+") as capture:
+            code = subprocess.run([guard, "read", REF], stdout=capture, stderr=subprocess.DEVNULL, env=self.env()).returncode
+            self.assertEqual(code, 2)
+        self.assertNotIn("secret:", (self.root / "capture").read_text())
+        mine, theirs = socket.socketpair()
+        with mine, theirs:
+            code = subprocess.run([guard, "read", REF], stdout=theirs, stderr=subprocess.DEVNULL, env=self.env()).returncode
+            self.assertEqual(code, 2)
+            mine.setblocking(False)
+            try:
+                got = mine.recv(100)
+            except BlockingIOError:
+                got = b""
+            self.assertNotIn(b"secret:", got)
 
     def test_read_into_a_consumer_is_allowed(self):
-        out = self.sh(f"op read {REF} | cat > piped; x=$(op read {REF}); [ \"$x\" = secret:{REF} ] && op read {REF} > file && cat piped")
-        self.assertEqual((out.returncode, out.stdout), (0, f"secret:{REF}"), out.stderr)
-        self.assertEqual((self.root / "file").read_text(), f"secret:{REF}")
+        out = self.sh(f"op read {REF} | cat > piped; x=$(op read {REF}); [ \"$x\" = {VALUE} ] && op read {REF} > file && cat piped")
+        self.assertEqual((out.returncode, out.stdout), (0, VALUE), out.stderr)
+        self.assertEqual((self.root / "file").read_text(), VALUE)
         out = self.sh(f"op read --out-file f {REF}; op read -o f {REF}")
         self.assertEqual(out.returncode, 0, out.stderr)
         # A subshell inside $() (as bash 3.2 forks) and a redirect to /dev/null are consumers too.
-        out = self.sh(f"x=$( (op read {REF}) ); [ \"$x\" = secret:{REF} ] && op read {REF} >/dev/null && bash -c 'y=$(op read {REF}); echo ${{#y}}'")
-        self.assertEqual((out.returncode, out.stdout.strip()), (0, str(len(f"secret:{REF}"))), out.stderr)
+        out = self.sh(f"x=$( (op read {REF}) ); [ \"$x\" = {VALUE} ] && op read {REF} >/dev/null && bash -c 'y=$(op read {REF}); echo ${{#y}}'")
+        self.assertEqual((out.returncode, out.stdout.strip()), (0, str(len(VALUE))), out.stderr)
 
     def test_item_get_values_only_into_a_consumer(self):
-        self.assert_refused("op item get x --reveal")
-        self.assert_refused("op item get x --format json")
-        self.assert_refused("op item get x --format=json")
-        self.assert_refused("op document get x")
-        for ok in ("op item get x", "op item get x --reveal | cat >/dev/null", "op document get x --out-file d", "op item list --format json"):
+        for script in ("op item get x --reveal", "op item get x --reveal=true", "op item get x --otp",
+                       "op item get x --format json", "op item get x --format=json", "op document get x"):
+            self.assert_refused(script)
+        self.assert_refused("op item get x --vault v", extra={"OP_FORMAT": "json"})
+        for ok in ("op item get x", "op item get x --reveal | cat >/dev/null", "op document get x --out-file d",
+                   "op item list --format json"):
             self.assertEqual(self.sh(ok).returncode, 0, ok)
 
     def test_run_without_masking_is_refused(self):
         self.assert_refused("op run --no-masking -- true")
+        self.assert_refused("op run --no-masking=true -- true")
+        self.assert_refused("op run -- true", extra={"OP_RUN_NO_MASKING": "true"})
         self.assertEqual(self.sh("op run -- true").returncode, 0)
+        self.assertEqual(self.sh("op run -- true", extra={"OP_RUN_NO_MASKING": "false"}).returncode, 0)
+
+    def token_file(self, content=TOKEN + "\n", mode=0o600):
+        path = self.root / "op-token"
+        path.write_text(content)
+        path.chmod(mode)
+        return {"OP_AGENT_TOKEN_FILE": str(path)}
 
     def test_token_file_keeps_token_out_of_the_environment(self):
-        token_file = self.root / "op-token"
-        token_file.write_text(TOKEN + "\n")
-        out = self.sh("op whoami && op read " + REF + " | wc -c", token=False, extra={"OP_AGENT_TOKEN_FILE": str(token_file)})
+        extra = self.token_file()
+        out = self.sh(f"op whoami && op read {REF} | wc -c", token=False, extra=extra)
         self.assertEqual(out.returncode, 0, out.stderr)
-        self.assert_refused(f"op read {REF}", token=False, extra={"OP_AGENT_TOKEN_FILE": str(token_file)})
-        out = self.sh("op whoami", token=False, extra={"OP_AGENT_TOKEN_FILE": str(self.root / "missing")})
-        self.assertEqual(out.returncode, 2)
-        self.assertIn("can't read the token file", out.stderr)
+        self.assert_refused(f"op read {REF}", token=False, extra=extra)
+        # `op run` keeps the token from its command, but leaves the file so `op` inside still works.
+        out = self.sh("op run -- sh -c 'env > seen; op whoami'", token=False, extra=extra)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        seen = (self.root / "seen").read_text()
+        self.assertNotIn("OP_SERVICE_ACCOUNT_TOKEN", seen)
+        self.assertIn("OP_AGENT_TOKEN_FILE", seen)
+
+    def test_a_bad_token_file_stops_instead_of_falling_back(self):
+        cases = {"missing": {"OP_AGENT_TOKEN_FILE": str(self.root / "missing")},
+                 "empty": self.token_file(""),
+                 "group-readable": self.token_file(mode=0o640)}
+        for label, extra in cases.items():
+            out = self.sh(f"op read {REF} > out; s=$?; cat out; exit $s", token=False, extra=extra)
+            self.assertEqual(out.returncode, 2, label)
+            self.assertNotIn("secret:", out.stdout, label)
 
     def test_check_and_install(self):
-        out = self.sh("op-guard check" if False else f"{GUARD} check")
+        out = self.sh("op-guard check")
+        self.assertEqual(out.returncode, 0, out.stderr)
         self.assertIn("op: guarded", out.stdout)
         self.assertIn(str(self.root / "real-bin/op"), out.stdout)
+        out = self.sh("op-guard check", token=False, extra=self.token_file())
+        self.assertIn("token: file", out.stdout)
         self.assertNotIn(TOKEN, out.stdout)
         again = subprocess.run([str(GUARD), "install", str(self.guard_bin)], capture_output=True, text=True)
         self.assertEqual(again.returncode, 0, again.stderr)
@@ -124,34 +180,44 @@ class OpGuardTest(unittest.TestCase):
     def test_with_secret_env(self):
         out = self.sh(
             f"with-secret --env KEY={REF} -- sh -c 'printf %s \"$KEY\" > value; env > seen; echo \"len ${{#KEY}}\"'",
-            extra={"UNRELATED": "op://other/item/field"},
+            extra={"UNRELATED": "op://other/item/field", "OP_RUN_NO_MASKING": "true"},
         )
         self.assertEqual(out.returncode, 0, out.stderr)
-        self.assertEqual((self.root / "value").read_text(), f"secret:{REF}")
+        self.assertEqual((self.root / "value").read_text(), VALUE)
         seen = (self.root / "seen").read_text()
-        self.assertNotIn("OP_SERVICE_ACCOUNT_TOKEN", seen)
-        self.assertNotIn("OP_AGENT_TOKEN_FILE", seen)
-        self.assertNotIn("UNRELATED", seen)
+        for name in ("OP_SERVICE_ACCOUNT_TOKEN", "OP_AGENT_TOKEN_FILE", "UNRELATED", "OP_RUN_NO_MASKING"):
+            self.assertNotIn(name, seen)
+        self.assertFalse((self.root / "run-nomask").exists())
         self.assertIn("len", out.stdout)
 
     def test_with_secret_stdin(self):
-        out = self.sh(f"with-secret --stdin {REF} -- sh -c 'cat > value'")
+        # Every byte arrives, and an exported variable of the helper's doesn't leak the value.
+        out = self.sh(f"with-secret --stdin {REF} -- sh -c 'cat > value; printenv value _ws_value || true'",
+                      extra={"FAKE_VALUE": "ab\\n\\n", "value": "old"})
         self.assertEqual(out.returncode, 0, out.stderr)
-        self.assertEqual((self.root / "value").read_text(), f"secret:{REF}")
-        self.assertNotIn("secret:", out.stdout + out.stderr)
+        self.assertEqual((self.root / "value").read_bytes(), b"ab\n\n")
+        self.assertNotIn("ab", out.stdout)
+        out = self.sh(f"with-secret --stdin {REF} -- sh -c 'exit 3'")
+        self.assertEqual(out.returncode, 3)
 
     def test_with_secret_rejects_bad_input(self):
         for bad in ("with-secret -- true", f"with-secret --env 1X={REF} -- true", "with-secret --env K=plain -- true",
-                    f"with-secret --env K={REF}", "with-secret --stdin plain -- true"):
+                    f"with-secret --env K={REF}", "with-secret --stdin plain -- true", f"with-secret {REF} -- true"):
             self.assertEqual(self.sh(bad).returncode, 2, bad)
 
-    def test_move_token(self):
+    def write_env(self, text, mode=0o600):
         agents = self.root / "agents"
-        agents.mkdir(mode=0o700)
+        agents.mkdir(mode=0o700, exist_ok=True)
         env_file = agents / "shared.env"
-        env_file.write_text(f"# Shared\nOTHER=1\nexport OP_SERVICE_ACCOUNT_TOKEN=\"{TOKEN}\"\nOP_BIOMETRIC_UNLOCK_ENABLED=false\n")
-        env_file.chmod(0o600)
-        out = self.sh(f"{GUARD} move-token {env_file}", token=False)
+        env_file.write_text(text)
+        env_file.chmod(mode)
+        return agents, env_file
+
+    def test_move_token(self):
+        agents, env_file = self.write_env(
+            f"# Shared\nOTHER=1\nexport OP_SERVICE_ACCOUNT_TOKEN=\"{TOKEN}\"\n"
+            f"  export   OP_SERVICE_ACCOUNT_TOKEN = '{TOKEN}'\nOP_BIOMETRIC_UNLOCK_ENABLED=false\n")
+        out = self.sh(f"op-guard move-token {env_file}", token=False)
         self.assertEqual(out.returncode, 0, out.stderr)
         self.assertNotIn(TOKEN, out.stdout + out.stderr)
         token_file = agents / "op-token"
@@ -160,19 +226,42 @@ class OpGuardTest(unittest.TestCase):
         self.assertEqual(stat.S_IMODE(env_file.stat().st_mode), 0o600)
         self.assertEqual(env_file.read_text(),
                          f"# Shared\nOTHER=1\nOP_BIOMETRIC_UNLOCK_ENABLED=false\nOP_AGENT_TOKEN_FILE={token_file}\n")
-        again = self.sh(f"{GUARD} move-token {env_file}", token=False)
+        self.assertEqual(sorted(p.name for p in agents.iterdir()), ["op-token", "shared.env"])
+        loaded = subprocess.run(["sh", str(SCRIPTS / "load-env.sh")], capture_output=True, text=True,
+                                env=self.env(False, {"AGENTS_SHARED_ENV": str(env_file)})).stdout
+        self.assertNotIn(TOKEN, loaded)
+        self.assertIn("OP_AGENT_TOKEN_FILE", loaded)
+        again = self.sh(f"op-guard move-token {env_file}", token=False)
         self.assertEqual(again.returncode, 0, again.stderr)
         self.assertIn("already", again.stdout)
 
-    def test_move_token_keeps_everything_when_the_token_fails(self):
-        env_file = self.root / "shared.env"
-        original = "OP_SERVICE_ACCOUNT_TOKEN=tok-bad\nOTHER=1\n"
-        env_file.write_text(original)
-        out = self.sh(f"{GUARD} move-token {env_file}", token=False)
+    def test_move_token_refuses_without_changing_anything(self):
+        original = f"OP_SERVICE_ACCOUNT_TOKEN={TOKEN}\nOTHER=1\n"
+        agents, env_file = self.write_env(original)
+        taken = agents / "taken"
+        taken.write_text("keep")
+        (agents / "a-dir").mkdir()
+        link = agents / "link.env"
+        link.symlink_to(env_file)
+        cases = [
+            f"op-guard move-token {env_file} {env_file}",
+            f"op-guard move-token {env_file} {taken}",
+            f"op-guard move-token {env_file} {agents / 'a-dir'}",
+            f"op-guard move-token {env_file} relative-token",
+            f"op-guard move-token {link}",
+        ]
+        for script in cases:
+            out = self.sh(script, token=False)
+            self.assertEqual(out.returncode, 2, script)
+            self.assertNotIn(TOKEN, out.stdout + out.stderr, script)
+            self.assertEqual(env_file.read_text(), original, script)
+            self.assertEqual(taken.read_text(), "keep", script)
+        self.assertEqual(sorted(p.name for p in agents.iterdir()), ["a-dir", "link.env", "shared.env", "taken"])
+        bad = self.write_env("OP_SERVICE_ACCOUNT_TOKEN=tok-bad\nOTHER=1\n")[1]
+        out = self.sh(f"op-guard move-token {bad}", token=False)
         self.assertEqual(out.returncode, 2)
         self.assertNotIn("tok-bad", out.stdout + out.stderr)
-        self.assertEqual(env_file.read_text(), original)
-        self.assertEqual(sorted(p.name for p in self.root.iterdir() if p.name.startswith(("op-token", "shared.env."))), [])
+        self.assertEqual(bad.read_text(), "OP_SERVICE_ACCOUNT_TOKEN=tok-bad\nOTHER=1\n")
 
 
 if __name__ == "__main__":

@@ -27,7 +27,9 @@ Check `op --version` and installed command help. Check whether authentication va
 are present without printing them, and use the route the authorization allows:
 
 - **Agent service account:** use the runtime's `OP_SERVICE_ACCOUNT_TOKEN`; it needs no
-  `op signin`. `OP_CONNECT_HOST` with `OP_CONNECT_TOKEN` overrides it, so clear those in
+  `op signin`. Where machine setup moved the token into a file, the runtime has
+  `OP_AGENT_TOKEN_FILE` instead and the guarded `op` reads it; that counts as the token
+  being present. `OP_CONNECT_HOST` with `OP_CONNECT_TOKEN` overrides it, so clear those in
   the command's environment first.
 - **Approved personal desktop access:** run `op --account <approved account>` without the
   service-account, Connect, or session variables. If machine setup disabled app

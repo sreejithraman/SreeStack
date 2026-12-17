@@ -60,7 +60,7 @@ with-secret --stdin '<reference>' -- some-command --password-stdin
 ```
 
 `--env` goes through `op run`, which masks the value in what the command prints; `--stdin`
-doesn't mask. A pipe (`op read '<reference>' | some-command`) or `$(op read ...)` inside a
+doesn't mask, so give it only a consumer that doesn't echo its input. A pipe (`op read '<reference>' | some-command`) or `$(op read ...)` inside a
 script also keeps the value out of your output. Never let a value reach your own output,
 and check that one arrived by its length or a hash, not by showing it. Masking doesn't
 cover transformed output, files, or browser artifacts. Dropping the token limits its

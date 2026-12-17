@@ -150,9 +150,9 @@ updates reach them:
 
 1. Find the folder that comes before the real `op` on PATH for every agent runtime: check
    each runtime's command PATH, or the provider processes' environments, not your login
-   shell's. Run `op-guard install <dir>` there (it links `op` and `with-secret`; a
-   root-owned folder needs the user's approved elevation). `op-guard check` from each
-   runtime then reports `guarded`.
+   shell's. Run `op-guard install <dir>` there (it links `op`, `with-secret` and
+   `op-guard`; a root-owned folder needs the user's approved elevation). `op-guard check`
+   from each runtime then reports `guarded`.
 2. Run `op-guard move-token [env file] [token file]`. It moves `OP_SERVICE_ACCOUNT_TOKEN`
    from the shared env file into a `0600` token file, checks it signs in, and leaves
    `OP_AGENT_TOKEN_FILE=<path>` in its place, which the guard reads. Running sessions keep
