@@ -84,7 +84,10 @@ class OpGuardTest(unittest.TestCase):
     def test_read_into_own_output_is_refused(self):
         for script in (f"op read {REF}", f"op read {REF} > /dev/stdout", f"op read {REF} >&2",
                        f"op --account x read {REF}", "op inject -i template", f"sh -c 'op read {REF}'",
-                       f"( op read {REF} )", f"bash -c 'true; op read {REF}'"):
+                       f"( op read {REF} )", f"bash -c 'true; op read {REF}'",
+                       # --cache takes no value, and an out-file can be the caller's own output.
+                       f"op --cache read {REF}", f"op read -o /dev/stdout {REF}",
+                       f"op read --out-file=/dev/stderr {REF}", f"op read -o/dev/fd/1 {REF}"):
             self.assert_refused(script)
 
     def test_harness_captures_are_refused(self):
@@ -133,6 +136,7 @@ class OpGuardTest(unittest.TestCase):
         self.assert_refused("op run -- true", extra={"OP_RUN_NO_MASKING": "true"})
         self.assertEqual(self.sh("op run -- true").returncode, 0)
         self.assertEqual(self.sh("op run -- true", extra={"OP_RUN_NO_MASKING": "false"}).returncode, 0)
+        self.assertEqual(self.sh("op run --no-masking=false -- true").returncode, 0)
 
     def token_file(self, content=TOKEN + "\n", mode=0o600):
         path = self.root / "op-token"
@@ -176,6 +180,18 @@ class OpGuardTest(unittest.TestCase):
         (other / "op").write_text("#!/bin/sh\n")
         refused = subprocess.run([str(GUARD), "install", str(other)], capture_output=True, text=True)
         self.assertEqual(refused.returncode, 2)
+
+    def test_a_second_guard_copy_is_skipped(self):
+        # A copied install earlier on PATH must find the real op, not bounce between guards.
+        copy = self.root / "copy-bin"
+        copy.mkdir()
+        (copy / "op").write_text(GUARD.read_text())
+        (copy / "op").chmod(0o755)
+        path = f"{copy}:{self.base_env['PATH']}"
+        out = subprocess.run(["timeout", "5", "sh", "-c", "op whoami && op-guard check"], capture_output=True,
+                             text=True, env={**self.env(), "PATH": path}, cwd=self.root)
+        self.assertEqual(out.returncode, 0, out)
+        self.assertIn(str(self.root / "real-bin/op"), out.stdout)
 
     def test_with_secret_env(self):
         out = self.sh(

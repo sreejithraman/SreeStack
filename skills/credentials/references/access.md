@@ -32,7 +32,7 @@ are present without printing them, and use the route the authorization allows:
   being present. `OP_CONNECT_HOST` with `OP_CONNECT_TOKEN` overrides it, so clear those in
   the command's environment first.
 - **Approved personal desktop access:** run `op --account <approved account>` without the
-  service-account, Connect, or session variables. If machine setup disabled app
+  service-account, Connect, or session variables, `OP_AGENT_TOKEN_FILE` included. If machine setup disabled app
   integration, set `OP_BIOMETRIC_UNLOCK_ENABLED=true` for that one invocation. The user
   approves the desktop prompt; a desktop authorization lasts the terminal session (ten
   minutes idle, twelve hours at most) and doesn't approve individual reads.
