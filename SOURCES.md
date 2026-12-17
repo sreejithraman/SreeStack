@@ -39,7 +39,7 @@ Local-only skills need just an origin note.
 
 ## credentials
 
-- Local: `skills/credentials` (SreeStack, named `agent-login` until 2026-12) routes for getting a key, saving a key, application sign-in, and machine setup.
+- Local: `skills/credentials` (SreeStack, named `agent-login` until 2026-12) routes for getting a key, saving a key, application sign-in, and machine setup, plus `with-secret` and `op-guard`, which keep values out of an agent's own output.
 - [openclaw/openclaw / skills/1password](https://github.com/openclaw/openclaw/tree/a229456f487f713315fc799767a97990f407bea6/skills/1password) — `SKILL.md`, `references/get-started.md`, and `references/cli-examples.md`; adaptation baseline commit `a229456f487f713315fc799767a97990f407bea6`. MIT notice in `licenses/openclaw.txt`.
 
 One automatically discoverable skill owns credential use, saving keys, and

@@ -16,8 +16,8 @@ route's finish line holds and every rule below holds.
 
 - **Values stay inside their consumer.** Keep credential values out of chat, output, tool
   arguments, logs, source, tracked files such as `.env` and fixtures, and verification
-  artifacts. Pass `op://` references, and let `op read` or `op run` resolve them inside
-  the process that uses them, with shell tracing off. Apply the user's capture policy.
+  artifacts. Pass `op://` references, and let `with-secret` or `op run` resolve them
+  inside the process that uses them, with shell tracing off. Apply the user's capture policy.
 - **Ask the user for a value only through the host's private secret prompt** (in T3,
   `request_secret` with `delivery: "file"`, read only inside the consuming command). Never
   ask in chat.
@@ -51,17 +51,26 @@ Pick the first source that applies:
 
 The broker returns references, never values. A lent key's references stop working when
 its approval ends, so resolve them when the command runs instead of keeping values.
-Deliver them to the consumer:
+Deliver them to the consumer with [`with-secret`](scripts/with-secret), which drops
+unrelated `op://` variables and the 1Password token from the command:
 
 ```sh
-API_KEY='op://<vault id>/<item id>/<field id>' op run -- env -u OP_SERVICE_ACCOUNT_TOKEN ./run-tests
-op read '<reference>' | some-command --password-stdin
+with-secret --env API_KEY='op://<vault id>/<item id>/<field id>' -- ./run-tests
+with-secret --stdin '<reference>' -- some-command --password-stdin
 ```
 
-`op run` resolves every `op://` reference in its environment, so unset unrelated inherited
-ones first. Dropping the token from a consumer that doesn't need `op` limits its spread;
-it isn't a sandbox. Masking doesn't cover transformed output, files, or browser
-artifacts. Read an OTP reference immediately before using it.
+`--env` goes through `op run`, which masks the value in what the command prints; `--stdin`
+doesn't mask, so give it only a consumer that doesn't echo its input. Never let a value
+reach your own output, and check that one arrived by its length or a hash
+(`with-secret --stdin '<reference>' -- wc -c`), not by showing it. Masking doesn't
+cover transformed output, files, or browser artifacts. Dropping the token limits its
+spread; it isn't a sandbox. Read an OTP reference immediately before using it.
+
+Where machine setup installed [`op-guard`](scripts/op-guard) as `op`, commands that print
+a value are refused for agents wherever their output goes, pipes and `$(...)` included:
+`op read`, `op inject` and `op document get` without `--out-file`, `op item get --reveal`,
+`--otp` or JSON, and `op run --no-masking`. Follow the alternatives the refusal gives
+rather than working around the guard.
 
 Done when the consumer authenticates or accepts the credential, or the missing
 prerequisite is named: no broker tools, denied or pending approval, missing runtime

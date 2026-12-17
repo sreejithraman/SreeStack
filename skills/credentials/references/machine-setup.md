@@ -34,8 +34,9 @@ are confirmed and the token is saved privately. The vault can start empty.
 
 ## Find the affected runtime
 
-Check `OP_SERVICE_ACCOUNT_TOKEN` presence inside the agent's command environment,
-printing only a boolean. A working T3 session does not establish access in the
+Check inside the agent's command environment whether `OP_SERVICE_ACCOUNT_TOKEN` is
+set or, after `op-guard move-token`, `OP_AGENT_TOKEN_FILE` is, printing only booleans
+(`${VAR+set}` for each). `op-guard check` names the one source `op` will use. A working T3 session does not establish access in the
 Codex desktop app. GUI apps may not inherit terminal exports, and existing
 processes keep their earlier environment.
 
@@ -140,18 +141,41 @@ does not reach commands. Resolve the specific inheritance or filter conflict
 while preserving unrelated settings; keep token values out of `config.toml`.
 ([Command environment](https://learn.chatgpt.com/docs/config-file/config-advanced#shell-environment-policy))
 
+## Install the output guard
+
+[`op-guard`](../scripts/op-guard) stands in front of the real `op` and refuses, whenever a
+service-account token is in use, the commands that print a value, wherever their output
+goes; a person's own `op` use, with no token, passes through. It also lets
+the token stay out of agents' environments. Set up both from the stable checkout, so
+updates reach them:
+
+1. Find the folder that comes before the real `op` on PATH for every agent runtime: check
+   each runtime's command PATH, or the provider processes' environments, not your login
+   shell's. Run `op-guard install <dir>` there (it links `op`, `with-secret` and
+   `op-guard`; a root-owned folder needs the user's approved elevation). `op-guard check`
+   from each runtime then reports `guarded`.
+2. Run `op-guard move-token [env file] [token file]`. It moves `OP_SERVICE_ACCOUNT_TOKEN`
+   from the shared env file into a `0600` token file, checks it signs in, and leaves
+   `OP_AGENT_TOKEN_FILE=<path>` in its place, which the guard reads. Running sessions keep
+   their old environment until they restart. A runtime whose `op` isn't the guard can no
+   longer sign in, which `op-guard check` shows.
+
+The guard stops mistakes, not an agent set on reading a secret: the real CLI and the token
+file stay reachable.
+
 ## Verify each runtime
 
 For **shared-file provisioning**, before transferring a token, use a harmless
 marker in an isolated Codex home to test `.env` loading into command subprocesses.
-Then start each installed runtime with `OP_SERVICE_ACCOUNT_TOKEN`, Connect
-variables, and `OP_SESSION_*` removed from its parent environment, using its
-actual Codex home. Check token presence without printing the value; inherited
-access can otherwise hide a broken file setup.
+Then start each installed runtime with `OP_SERVICE_ACCOUNT_TOKEN`,
+`OP_AGENT_TOKEN_FILE`, Connect variables, and `OP_SESSION_*` removed from its parent
+environment, using its actual Codex home. Check token presence without printing the
+value (after `move-token`: the file variable is set and the token variable isn't);
+inherited access can otherwise hide a broken file setup.
 
 For **every provisioning source**:
 
-1. From the affected runtime's command environment, check token presence and
+1. From the affected runtime's command environment, check token presence as above and
    capture `op whoami --format=json` privately. Compare its service-account
    identity with the designated identity. Check the exit status before parsing
    JSON; retry an unexplained empty failure once in a fresh subprocess, then

@@ -27,10 +27,12 @@ Check `op --version` and installed command help. Check whether authentication va
 are present without printing them, and use the route the authorization allows:
 
 - **Agent service account:** use the runtime's `OP_SERVICE_ACCOUNT_TOKEN`; it needs no
-  `op signin`. `OP_CONNECT_HOST` with `OP_CONNECT_TOKEN` overrides it, so clear those in
+  `op signin`. Where machine setup moved the token into a file, the runtime has
+  `OP_AGENT_TOKEN_FILE` instead and the guarded `op` reads it; that counts as the token
+  being present. `OP_CONNECT_HOST` with `OP_CONNECT_TOKEN` overrides it, so clear those in
   the command's environment first.
 - **Approved personal desktop access:** run `op --account <approved account>` without the
-  service-account, Connect, or session variables. If machine setup disabled app
+  service-account, Connect, or session variables, `OP_AGENT_TOKEN_FILE` included. If machine setup disabled app
   integration, set `OP_BIOMETRIC_UNLOCK_ENABLED=true` for that one invocation. The user
   approves the desktop prompt; a desktop authorization lasts the terminal session (ten
   minutes idle, twelve hours at most) and doesn't approve individual reads.
@@ -54,8 +56,8 @@ running app and its CLI integration, then retry.
 Prefer exact vault, item, and field IDs. If finding an approved item needs metadata
 discovery, limit it to the authorized vault; reading a field needs no whole-item export.
 See installed `op read --help` for field and OTP reference syntax. If `op run` can't serve
-a consumer, capture `op read` inside that process. Use a private temporary file with
-restrictive permissions, deleted afterward, only when the consumer must read a file. Real
+a consumer, use `with-secret --stdin`. Only when the consumer must read a file, use
+`op read --out-file` into a private temporary file, deleted afterward. Real
 reference names and IDs can be private metadata; keep project mappings in the project
 that needs them.
 
