@@ -51,17 +51,25 @@ Pick the first source that applies:
 
 The broker returns references, never values. A lent key's references stop working when
 its approval ends, so resolve them when the command runs instead of keeping values.
-Deliver them to the consumer:
+Deliver them to the consumer with [`with-secret`](scripts/with-secret), which drops
+unrelated `op://` variables and the 1Password token from the command:
 
 ```sh
-API_KEY='op://<vault id>/<item id>/<field id>' op run -- env -u OP_SERVICE_ACCOUNT_TOKEN ./run-tests
-op read '<reference>' | some-command --password-stdin
+with-secret --env API_KEY='op://<vault id>/<item id>/<field id>' -- ./run-tests
+with-secret --stdin '<reference>' -- some-command --password-stdin
 ```
 
-`op run` resolves every `op://` reference in its environment, so unset unrelated inherited
-ones first. Dropping the token from a consumer that doesn't need `op` limits its spread;
-it isn't a sandbox. Masking doesn't cover transformed output, files, or browser
-artifacts. Read an OTP reference immediately before using it.
+`--env` goes through `op run`, which masks the value in what the command prints; `--stdin`
+doesn't mask. A pipe (`op read '<reference>' | some-command`) or `$(op read ...)` inside a
+script also keeps the value out of your output. Never let a value reach your own output,
+and check that one arrived by its length or a hash, not by showing it. Masking doesn't
+cover transformed output, files, or browser artifacts. Dropping the token limits its
+spread; it isn't a sandbox. Read an OTP reference immediately before using it.
+
+Where machine setup installed [`op-guard`](scripts/op-guard) as `op`, commands that would
+print a value straight into the caller's output (`op read`, `op inject`, `op document get`,
+`op item get --reveal` or JSON, `op run --no-masking`) are refused with the alternatives;
+follow them rather than working around the guard.
 
 Done when the consumer authenticates or accepts the credential, or the missing
 prerequisite is named: no broker tools, denied or pending approval, missing runtime

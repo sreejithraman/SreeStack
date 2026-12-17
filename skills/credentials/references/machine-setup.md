@@ -140,6 +140,28 @@ does not reach commands. Resolve the specific inheritance or filter conflict
 while preserving unrelated settings; keep token values out of `config.toml`.
 ([Command environment](https://learn.chatgpt.com/docs/config-file/config-advanced#shell-environment-policy))
 
+## Install the output guard
+
+[`op-guard`](../scripts/op-guard) stands in front of the real `op` and refuses, whenever a
+service-account token is in use, the commands that would print a value straight into the
+caller's own output; a person's own `op` use, with no token, passes through. It also lets
+the token stay out of agents' environments. Set up both from the stable checkout, so
+updates reach them:
+
+1. Find the folder that comes before the real `op` on PATH for every agent runtime: check
+   each runtime's command PATH, or the provider processes' environments, not your login
+   shell's. Run `op-guard install <dir>` there (it links `op` and `with-secret`; a
+   root-owned folder needs the user's approved elevation). `op-guard check` from each
+   runtime then reports `guarded`.
+2. Run `op-guard move-token [env file] [token file]`. It moves `OP_SERVICE_ACCOUNT_TOKEN`
+   from the shared env file into a `0600` token file, checks it signs in, and leaves
+   `OP_AGENT_TOKEN_FILE=<path>` in its place, which the guard reads. Running sessions keep
+   their old environment until they restart. A runtime whose `op` isn't the guard can no
+   longer sign in, which `op-guard check` shows.
+
+The guard stops mistakes, not an agent set on reading a secret: the real CLI and the token
+file stay reachable.
+
 ## Verify each runtime
 
 For **shared-file provisioning**, before transferring a token, use a harmless
