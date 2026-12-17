@@ -92,7 +92,10 @@ class OpGuardTest(unittest.TestCase):
                        f"op read {REF} | tr -d x", f"echo \"$(op read {REF})\"", f"op read {REF} > /dev/null",
                        # --cache takes no value, and an out-file can be a device rather than a file.
                        f"op --cache read {REF}", f"op read -o /dev/stdout {REF}",
-                       f"op read --out-file=/dev/stderr {REF}", f"op read -o/dev/fd/1 {REF}"):
+                       f"op read --out-file=/dev/stderr {REF}", f"op read -o/dev/fd/1 {REF}",
+                       f"op read -o=/dev/stdout {REF}",
+                       # Every destination counts, not just the first file named.
+                       f"op read -o good --out-file= {REF}", f"op read -o good -o /dev/stderr {REF}"):
             self.assert_refused(script)
 
     def test_harness_captures_are_refused(self):
@@ -115,6 +118,10 @@ class OpGuardTest(unittest.TestCase):
             except BlockingIOError:
                 got = b""
             self.assertNotIn(b"secret:", got)
+
+    def test_help_passes_through(self):
+        for script in ("op read --help", "op item get -h", "op run --help"):
+            self.assertEqual(self.sh(script).returncode, 0, script)
 
     def test_an_out_file_is_allowed(self):
         out = self.sh(f"op read --out-file a {REF} && op read -o b {REF} && op read --out-file=c {REF} && op read -od {REF}")
@@ -160,13 +167,16 @@ class OpGuardTest(unittest.TestCase):
         self.assertIn("OP_AGENT_TOKEN_FILE", seen)
 
     def test_a_bad_token_file_stops_instead_of_falling_back(self):
-        cases = {"missing": {"OP_AGENT_TOKEN_FILE": str(self.root / "missing")},
-                 "empty": self.token_file(""),
-                 "group-readable": self.token_file(mode=0o640)}
-        for label, extra in cases.items():
-            out = self.sh(f"op read {REF} > out; s=$?; cat out; exit $s", token=False, extra=extra)
+        cases = {"missing": lambda: {"OP_AGENT_TOKEN_FILE": str(self.root / "missing")},
+                 "set but empty": lambda: {"OP_AGENT_TOKEN_FILE": ""},
+                 "empty": lambda: self.token_file(""),
+                 "group-readable": lambda: self.token_file(mode=0o640)}
+        for label, make in cases.items():
+            out = self.sh("op whoami && op item list", token=False, extra=make())
             self.assertEqual(out.returncode, 2, label)
-            self.assertNotIn("secret:", out.stdout, label)
+            self.assertIn("token file", out.stderr, label)
+            self.assertNotIn("ran:", out.stdout, label)
+        self.assertEqual(self.sh("op whoami", token=False, extra=self.token_file(mode=0o400)).returncode, 0)
 
     def test_check_and_install(self):
         out = self.sh("op-guard check")
@@ -191,7 +201,7 @@ class OpGuardTest(unittest.TestCase):
         (copy / "op").write_text(GUARD.read_text())
         (copy / "op").chmod(0o755)
         path = f"{copy}:{self.base_env['PATH']}"
-        out = subprocess.run(["timeout", "5", "sh", "-c", "op whoami && op-guard check"], capture_output=True,
+        out = subprocess.run(["sh", "-c", "op whoami && op-guard check"], capture_output=True, timeout=10,
                              text=True, env={**self.env(), "PATH": path}, cwd=self.root)
         self.assertEqual(out.returncode, 0, out)
         self.assertIn(str(self.root / "real-bin/op"), out.stdout)
@@ -239,7 +249,7 @@ class OpGuardTest(unittest.TestCase):
         out = self.sh(f"op-guard move-token {env_file}", token=False)
         self.assertEqual(out.returncode, 0, out.stderr)
         self.assertNotIn(TOKEN, out.stdout + out.stderr)
-        token_file = agents / "op-token"
+        token_file = agents.resolve() / "op-token"  # macOS temp folders sit behind a link
         self.assertEqual(token_file.read_text(), TOKEN + "\n")
         self.assertEqual(stat.S_IMODE(token_file.stat().st_mode), 0o600)
         self.assertEqual(stat.S_IMODE(env_file.stat().st_mode), 0o600)

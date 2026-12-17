@@ -34,8 +34,9 @@ are confirmed and the token is saved privately. The vault can start empty.
 
 ## Find the affected runtime
 
-Check `OP_SERVICE_ACCOUNT_TOKEN` presence inside the agent's command environment,
-printing only a boolean. A working T3 session does not establish access in the
+Check inside the agent's command environment whether `OP_SERVICE_ACCOUNT_TOKEN` is
+set or, after `op-guard move-token`, `OP_AGENT_TOKEN_FILE` is, printing only booleans
+(`op-guard check` reports both). A working T3 session does not establish access in the
 Codex desktop app. GUI apps may not inherit terminal exports, and existing
 processes keep their earlier environment.
 
@@ -166,14 +167,15 @@ file stay reachable.
 
 For **shared-file provisioning**, before transferring a token, use a harmless
 marker in an isolated Codex home to test `.env` loading into command subprocesses.
-Then start each installed runtime with `OP_SERVICE_ACCOUNT_TOKEN`, Connect
-variables, and `OP_SESSION_*` removed from its parent environment, using its
-actual Codex home. Check token presence without printing the value; inherited
-access can otherwise hide a broken file setup.
+Then start each installed runtime with `OP_SERVICE_ACCOUNT_TOKEN`,
+`OP_AGENT_TOKEN_FILE`, Connect variables, and `OP_SESSION_*` removed from its parent
+environment, using its actual Codex home. Check token presence without printing the
+value (after `move-token`: the file variable is set and the token variable isn't);
+inherited access can otherwise hide a broken file setup.
 
 For **every provisioning source**:
 
-1. From the affected runtime's command environment, check token presence and
+1. From the affected runtime's command environment, check token presence as above and
    capture `op whoami --format=json` privately. Compare its service-account
    identity with the designated identity. Check the exit status before parsing
    JSON; retry an unexplained empty failure once in a fresh subprocess, then
