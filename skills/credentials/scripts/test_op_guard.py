@@ -29,6 +29,7 @@ case $1 in
   run)
     [ -z "${OP_RUN_NO_MASKING:-}" ] || echo nomask > "$HOME/run-nomask"
     while [ $# -gt 0 ] && [ "$1" != -- ]; do shift; done
+    [ $# -gt 0 ] || exit 0  # no command, as with --help
     shift
     for v in $(env | sed -n 's/^\([A-Za-z_][A-Za-z0-9_]*\)=op:\/\/.*/\1/p'); do
       eval "r=\$$v"; export "$v=secret:$r"
