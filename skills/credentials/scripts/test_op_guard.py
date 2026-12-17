@@ -187,9 +187,9 @@ class OpGuardTest(unittest.TestCase):
         self.assertIn(str(self.root / "real-bin/op"), out.stdout)
         out = self.sh("op-guard check", token=False, extra=self.token_file())
         self.assertIn("token: file", out.stdout)
+        self.assertNotIn(TOKEN, out.stdout)
         out = self.sh("op-guard check", token=False, extra={"OP_AGENT_TOKEN_FILE": ""})
         self.assertIn("token: OP_AGENT_TOKEN_FILE set but empty", out.stdout)
-        self.assertNotIn(TOKEN, out.stdout)
         again = subprocess.run([str(GUARD), "install", str(self.guard_bin)], capture_output=True, text=True)
         self.assertEqual(again.returncode, 0, again.stderr)
         other = self.root / "other"
