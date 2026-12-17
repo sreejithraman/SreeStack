@@ -56,8 +56,8 @@ running app and its CLI integration, then retry.
 Prefer exact vault, item, and field IDs. If finding an approved item needs metadata
 discovery, limit it to the authorized vault; reading a field needs no whole-item export.
 See installed `op read --help` for field and OTP reference syntax. If `op run` can't serve
-a consumer, capture `op read` inside that process. Use a private temporary file with
-restrictive permissions, deleted afterward, only when the consumer must read a file. Real
+a consumer, use `with-secret --stdin`. Only when the consumer must read a file, use
+`op read --out-file` into a private temporary file, deleted afterward. Real
 reference names and IDs can be private metadata; keep project mappings in the project
 that needs them.
 

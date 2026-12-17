@@ -20,7 +20,9 @@ case $1 in
   read)
     out= ref=
     while [ $# -gt 0 ]; do
-      case $1 in --out-file|-o) out=$2; shift ;; op://*) ref=$1 ;; esac; shift
+      case $1 in
+        --out-file|-o) out=$2; shift ;; --out-file=*) out=${1#*=} ;; -o?*) out=${1#-o} ;; op://*) ref=$1 ;;
+      esac; shift
     done
     if [ -n "${FAKE_VALUE:-}" ]; then v=$FAKE_VALUE; else v="secret:$ref"; fi
     if [ -n "$out" ]; then printf %b "$v" > "$out"; else printf %b "$v"; fi ;;
@@ -72,7 +74,8 @@ class OpGuardTest(unittest.TestCase):
 
     def assert_refused(self, script, **kw):
         out = self.sh(script, **kw)
-        self.assertEqual(out.returncode, 2, (script, out))
+        if "|" not in script and "$(" not in script:  # these exit with another command's status
+            self.assertEqual(out.returncode, 2, (script, out))
         self.assertNotIn("secret:", out.stdout + out.stderr.replace(REF, ""))
         self.assertIn("refused", out.stderr)
         self.assertIn("with-secret", out.stderr)
@@ -81,11 +84,13 @@ class OpGuardTest(unittest.TestCase):
         out = self.sh(f"op read {REF}", token=False)
         self.assertEqual((out.returncode, out.stdout), (0, VALUE))
 
-    def test_read_into_own_output_is_refused(self):
+    def test_printing_a_value_is_refused_wherever_it_goes(self):
         for script in (f"op read {REF}", f"op read {REF} > /dev/stdout", f"op read {REF} >&2",
                        f"op --account x read {REF}", "op inject -i template", f"sh -c 'op read {REF}'",
                        f"( op read {REF} )", f"bash -c 'true; op read {REF}'",
-                       # --cache takes no value, and an out-file can be the caller's own output.
+                       # Pipes and $() too: a filter like tr or head would print the value.
+                       f"op read {REF} | tr -d x", f"echo \"$(op read {REF})\"", f"op read {REF} > /dev/null",
+                       # --cache takes no value, and an out-file can be a device rather than a file.
                        f"op --cache read {REF}", f"op read -o /dev/stdout {REF}",
                        f"op read --out-file=/dev/stderr {REF}", f"op read -o/dev/fd/1 {REF}"):
             self.assert_refused(script)
@@ -111,22 +116,19 @@ class OpGuardTest(unittest.TestCase):
                 got = b""
             self.assertNotIn(b"secret:", got)
 
-    def test_read_into_a_consumer_is_allowed(self):
-        out = self.sh(f"op read {REF} | cat > piped; x=$(op read {REF}); [ \"$x\" = {VALUE} ] && op read {REF} > file && cat piped")
-        self.assertEqual((out.returncode, out.stdout), (0, VALUE), out.stderr)
-        self.assertEqual((self.root / "file").read_text(), VALUE)
-        out = self.sh(f"op read --out-file f {REF}; op read -o f {REF}")
-        self.assertEqual(out.returncode, 0, out.stderr)
-        # A subshell inside $() (as bash 3.2 forks) and a redirect to /dev/null are consumers too.
-        out = self.sh(f"x=$( (op read {REF}) ); [ \"$x\" = {VALUE} ] && op read {REF} >/dev/null && bash -c 'y=$(op read {REF}); echo ${{#y}}'")
-        self.assertEqual((out.returncode, out.stdout.strip()), (0, str(len(VALUE))), out.stderr)
+    def test_an_out_file_is_allowed(self):
+        out = self.sh(f"op read --out-file a {REF} && op read -o b {REF} && op read --out-file=c {REF} && op read -od {REF}")
+        self.assertEqual((out.returncode, out.stdout), (0, ""), out.stderr)
+        for name in "abcd":
+            self.assertEqual((self.root / name).read_text(), VALUE)
 
-    def test_item_get_values_only_into_a_consumer(self):
+    def test_item_get_never_prints_values(self):
         for script in ("op item get x --reveal", "op item get x --reveal=true", "op item get x --otp",
-                       "op item get x --format json", "op item get x --format=json", "op document get x"):
+                       "op item get x --format json", "op item get x --format=json", "op document get x",
+                       "op item get x --reveal | cat >/dev/null"):
             self.assert_refused(script)
         self.assert_refused("op item get x --vault v", extra={"OP_FORMAT": "json"})
-        for ok in ("op item get x", "op item get x --reveal | cat >/dev/null", "op document get x --out-file d",
+        for ok in ("op item get x", "op document get x --out-file d",
                    "op item list --format json"):
             self.assertEqual(self.sh(ok).returncode, 0, ok)
 
@@ -146,8 +148,9 @@ class OpGuardTest(unittest.TestCase):
 
     def test_token_file_keeps_token_out_of_the_environment(self):
         extra = self.token_file()
-        out = self.sh(f"op whoami && op read {REF} | wc -c", token=False, extra=extra)
+        out = self.sh(f"op whoami && op read -o v {REF}", token=False, extra=extra)
         self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertEqual((self.root / "v").read_text(), VALUE)
         self.assert_refused(f"op read {REF}", token=False, extra=extra)
         # `op run` keeps the token from its command, but leaves the file so `op` inside still works.
         out = self.sh("op run -- sh -c 'env > seen; op whoami'", token=False, extra=extra)

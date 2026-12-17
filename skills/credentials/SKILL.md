@@ -16,8 +16,8 @@ route's finish line holds and every rule below holds.
 
 - **Values stay inside their consumer.** Keep credential values out of chat, output, tool
   arguments, logs, source, tracked files such as `.env` and fixtures, and verification
-  artifacts. Pass `op://` references, and let `op read` or `op run` resolve them inside
-  the process that uses them, with shell tracing off. Apply the user's capture policy.
+  artifacts. Pass `op://` references, and let `with-secret` or `op run` resolve them
+  inside the process that uses them, with shell tracing off. Apply the user's capture policy.
 - **Ask the user for a value only through the host's private secret prompt** (in T3,
   `request_secret` with `delivery: "file"`, read only inside the consuming command). Never
   ask in chat.
@@ -60,16 +60,17 @@ with-secret --stdin '<reference>' -- some-command --password-stdin
 ```
 
 `--env` goes through `op run`, which masks the value in what the command prints; `--stdin`
-doesn't mask, so give it only a consumer that doesn't echo its input. A pipe (`op read '<reference>' | some-command`) or `$(op read ...)` inside a
-script also keeps the value out of your output. Never let a value reach your own output,
-and check that one arrived by its length or a hash, not by showing it. Masking doesn't
+doesn't mask, so give it only a consumer that doesn't echo its input. Never let a value
+reach your own output, and check that one arrived by its length or a hash
+(`with-secret --stdin '<reference>' -- wc -c`), not by showing it. Masking doesn't
 cover transformed output, files, or browser artifacts. Dropping the token limits its
 spread; it isn't a sandbox. Read an OTP reference immediately before using it.
 
-Where machine setup installed [`op-guard`](scripts/op-guard) as `op`, commands that would
-print a value straight into the caller's output (`op read`, `op inject`, `op document get`,
-`op item get --reveal` or JSON, `op run --no-masking`) are refused with the alternatives;
-follow them rather than working around the guard.
+Where machine setup installed [`op-guard`](scripts/op-guard) as `op`, commands that print
+a value are refused for agents wherever their output goes, pipes and `$(...)` included:
+`op read`, `op inject` and `op document get` without `--out-file`, `op item get --reveal`,
+`--otp` or JSON, and `op run --no-masking`. Follow the alternatives the refusal gives
+rather than working around the guard.
 
 Done when the consumer authenticates or accepts the credential, or the missing
 prerequisite is named: no broker tools, denied or pending approval, missing runtime

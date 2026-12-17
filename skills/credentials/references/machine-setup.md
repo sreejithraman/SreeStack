@@ -143,8 +143,8 @@ while preserving unrelated settings; keep token values out of `config.toml`.
 ## Install the output guard
 
 [`op-guard`](../scripts/op-guard) stands in front of the real `op` and refuses, whenever a
-service-account token is in use, the commands that would print a value straight into the
-caller's own output; a person's own `op` use, with no token, passes through. It also lets
+service-account token is in use, the commands that print a value, wherever their output
+goes; a person's own `op` use, with no token, passes through. It also lets
 the token stay out of agents' environments. Set up both from the stable checkout, so
 updates reach them:
 
