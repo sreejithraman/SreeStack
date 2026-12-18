@@ -237,6 +237,7 @@ instructions rather than maintaining another API manual.
 | Review and repair | `review-fix-loop` coordinates, `review` assesses, `review-sweep` settles and fixes |
 | Publish and watch | `pr`; `gh-stack` manages dependent layers |
 | Land and clean up | `merge`, then `cleanup` |
+| Return to an old thread | [catch-up](skills/catch-up/SKILL.md) checks whether the work still matters and recommends continuing or dropping it. Read-only unless you also ask for action. |
 | Transfer context or improve the environment | Explicit `handoff` or `retro` |
 | Improve the stack's skills and checks from evidence | [tune-stack](skills/tune-stack/SKILL.md), started by you; chains `retro` and `correct`, and proves each change against the old version |
 
@@ -770,7 +771,7 @@ uses and adapts:
 - [Anomaly / OpenCode Browse](https://github.com/anomalyco/browse) — external browser CLI and Chromium extension used by `browse`.
 - [Robert C. Martin’s Crapper](https://github.com/unclebob/crapper), [Dryer](https://github.com/unclebob/dryer), and [Mutator](https://github.com/unclebob/mutator) — external tools used by `code-quality`.
 - [Uzair Ansar’s p3-stack](https://github.com/uzairansaruzi/p3-stack) — T3 workflow comparison informing app/runtime boundaries, PR monitoring, and continuity; no upstream prose or code copied.
-- [t3dotgg’s tstack](https://github.com/t3dotgg/tstack) — PR babysitting workflow comparison informing watcher ownership and handoff; no upstream prose or code copied.
+- [t3dotgg’s tstack](https://github.com/t3dotgg/tstack) — ideas for `catch-up` and PR watcher ownership and handoff; no upstream prose or code copied.
 - [Callstack’s SimLock](https://github.com/callstackincubator/simlock) — adapted skill entrypoint in `simulator-lifecycle`; runtime instructions stay with the installed tool. [MIT notice](licenses/callstackincubator-simlock.txt).
 - [Anthropic’s skills](https://github.com/anthropics/skills) — art-direction guidance used by `ui-design`.
 - [Anthropic’s Claude Plugins Community](https://github.com/anthropics/claude-plugins-community) — the `eli5` skill.
