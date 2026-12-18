@@ -95,20 +95,21 @@ limits.
      -f merge_action=direct_merge -f merge_method=<method> -f sha=<top verified head>
    ```
 
-   Submit only this way. `gh stack merge` sends no head SHA. `gh pr merge`, `pull_request_merge`,
-   and connectors can't all take a stack layer, and on a queue base they can arm auto-merge
-   instead of queueing. While the result's `status` is `pending`, poll
-   `gh api repos/<owner>/<repo>/pulls/<top PR>/merge-async/<uuid>`. `merged` or `enqueued` means
-   submitted. `failed` means nothing landed: read its message and return to step 2. A 404 means
-   the repository has no merge API: report that blocker. "Stack needs to be rebased" means a lower layer has commits the layer above lacks:
+   Submit only this way; it is the user's standing choice over a host's own PR tools.
+   `gh stack merge` sends no head SHA. `gh pr merge`, `pull_request_merge`, and connectors can't
+   all take a stack layer, and on a queue base they can arm auto-merge instead of queueing. A 404
+   on submission means the repository has no merge API: report that blocker. While the result's
+   `status` is `pending`, poll `gh api repos/<owner>/<repo>/pulls/<top PR>/merge-async/<uuid>`;
+   if polling fails, read the PRs on GitHub before you retry or report. `merged` or `enqueued`
+   means submitted. `failed` means nothing landed: read its message and return to step 2. "Stack needs to be rebased" means a lower layer has commits the layer above lacks:
    restack through gh-stack, or, where the project forbids rewriting its PR branches, merge each
    layer's base into it from the bottom up. Either way, take the new heads through step 2
    before you push them.
 
    The pin checks only the top PR's head, and only at submission. So before submitting a stack
-   or into a merge queue, confirm that each branch in the set is yours, or that every other
-   writer to it (people, threads, automation) has stopped until the set merges. If you can't
-   confirm that, return to the caller instead of submitting.
+   or into a merge queue, confirm that no one but you (people, threads, automation) will push to
+   any branch in the set until it merges. If you can't confirm that, return to the caller
+   instead of submitting.
 
    Confirm with `python3 <pr skill folder>/scripts/pr_state.py <number or URL> --head <verified head>`
    that each PR reports `merged`. Queued work is still pending. While it is queued, a read that
