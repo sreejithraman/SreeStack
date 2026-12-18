@@ -636,6 +636,15 @@ approval round; it returns the decisions and one Assuming block to its caller,
 and decisions it had to ask stay open until answered. The description lists
 triggers only.
 
+## catch-up
+
+- [t3dotgg/tstack / catch-up](https://github.com/t3dotgg/tstack/blob/b4260d887cf22bd26617cdf86847138577d46414/skills/catch-up/SKILL.md) — conceptual baseline `b4260d887cf22bd26617cdf86847138577d46414`. Independently written.
+
+Automatically discoverable in both hosts for thread orientation and relevance
+questions. Checks T3 history, delegated ownership and local work alongside live
+remote evidence. DROP and CONTINUE are advisory. Only a separate action request
+within existing permissions triggers execution, including in the same message.
+
 ## handoff
 
 - [mattpocock/skills / skills/productivity/handoff](https://github.com/mattpocock/skills/tree/6acc160e4e0cd062dbbbd7a1b26ae92855edf07e/skills/productivity/handoff) — v1.2.3, commit `6acc160e4e0cd062dbbbd7a1b26ae92855edf07e`.
