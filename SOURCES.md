@@ -172,6 +172,8 @@ saved-work lifecycle.
 - Screenshot device operations route through `simulator-lifecycle` and the host
   driver contract. Raw examples are limited to authorized unmanaged targets;
   disposable multi-locale work uses manager leases rather than hand-created devices.
+- Ad hoc distribution also covers temporary Tailscale Serve hosting for a
+  registered iPhone away from the signing Mac, using the host's OTA helper.
 
 Authentication reuses cached profiles and web sessions, verifies providers, and
 serializes interactive challenges. Developer Portal cache recovery follows

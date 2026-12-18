@@ -1,6 +1,6 @@
 ---
 name: app-store-connect
-description: Use when asked to check App Store Connect builds, investigate TestFlight crashes or feedback, distribute betas, prepare or submit a release, fix App Review blockers, update store listings, inspect or change pricing and schedules, manage in-app events, store assets, or Apple Ads, or run asc commands. Also use for signing, export, or notarization as part of app distribution. Excludes local Simulator debugging.
+description: Use when asked to check App Store Connect builds, investigate TestFlight crashes or feedback, distribute betas, install ad hoc builds on an iPhone over Tailscale, prepare or submit a release, fix App Review blockers, update store listings, inspect or change pricing and schedules, manage in-app events, store assets, or Apple Ads, or run asc commands. Also use for signing, export, or notarization as part of app distribution. Excludes local Simulator debugging.
 ---
 
 # App Store Connect usage
@@ -139,7 +139,7 @@ Native single-resource and child-list reads include `asc localizations view`, `a
 | Localize subscriptions and in-app purchases | [asc-subscription-localization](references/asc-subscription-localization/guide.md) |
 | Inspect subscription/IAP prices and schedules, or set PPP prices | [asc-ppp-pricing](references/asc-ppp-pricing/guide.md) |
 | Sync a RevenueCat product catalog | [asc-revenuecat-catalog-sync](references/asc-revenuecat-catalog-sync/guide.md) |
-| Distribute ad hoc builds | [asc-ad-hoc-distribution](references/asc-ad-hoc-distribution/guide.md) |
+| Distribute ad hoc builds via S3 or install on an iPhone away from home over Tailscale | [asc-ad-hoc-distribution](references/asc-ad-hoc-distribution/guide.md) |
 | Notarize macOS apps | [asc-notarization](references/asc-notarization/guide.md) |
 | Create an app record through the browser | [asc-app-create-ui](references/asc-app-create-ui/guide.md) |
 | Define repeatable asc workflows | [asc-workflow](references/asc-workflow/guide.md) |
