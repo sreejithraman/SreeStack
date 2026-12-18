@@ -46,8 +46,10 @@ work.
   against each immediate base, and post-push review status stamping cover them
   (and post-restack repair routing after rebases); route direct publication
   requests through [PR](../pr/SKILL.md).
-- Run `gh stack merge` only from [Merge](../merge/SKILL.md)'s land step so
-  authorization, readiness, and exact-head checks are never bypassed.
+- Land stack PRs only through [Merge](../merge/SKILL.md)'s land step, which
+  checks authorization and readiness and pins the verified heads. Never run
+  `gh stack merge`: it sends no head SHA, so it can land commits pushed after
+  review.
 
 ### Worktree capabilities
 
@@ -80,7 +82,7 @@ Use names from the task; branch names are used verbatim, including slashes.
 | Update branches without creating PRs | `gh stack push` |
 | Replay upper layers after a lower-layer edit | `gh stack rebase --upstack` |
 | Synchronize | `gh stack sync` |
-| Merge a scoped set | `gh stack merge <target> --yes` |
+| Merge a scoped set | Merge's land step, not `gh stack merge` |
 
 Stage specific files and commit the owning layer before moving up. After an edit
 below the top, rebase upstack, return to the top, then push. Read the affected
@@ -100,8 +102,9 @@ A merge target scopes the operation: a PR includes every unmerged PR below it;
 a stack number includes the whole unmerged stack. Bare numbers resolve as stack
 numbers first; confirm the selected set when IDs overlap. The selected set is
 all-or-nothing for direct merging. A base merge queue chooses the method despite
-method flags and can land separate groups. Use `gh stack merge`, following the
-caller's merge authorization. See [merge behavior](references/commands.md#merge).
+method flags and can land separate groups. Merge submits through the same API as
+`gh stack merge`, pinned to the top layer's head. See
+[merge behavior](references/commands.md#merge).
 
 Other public commands: `link`, `unstack` (see command behavior); `alias`,
 `feedback` (see installed help). `switch` and the `modify` editor are menu-only;

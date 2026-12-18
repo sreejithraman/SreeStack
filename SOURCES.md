@@ -591,7 +591,11 @@ operations do not substitute for thread links. Stacked publication gates
 (Prepare, per-layer Review, held `review-fix-loop` status stamping, and
 post-restack repair routing) live in `pr`, and landing gates live in `merge`;
 `gh-stack` keeps entry-boundary guardrails routing direct publish and merge
-requests to them.
+requests to them. Agents never run `gh stack merge`, which sends no head SHA;
+`merge` submits the same merge-async API with `sha` pinned to the top layer.
+The merge reference adds the stacked-PR `gh pr merge` failure, the `sha` and
+linear-history refusals, rebases after partial merges, and a no-rewrite
+fallback that lands layers one at a time.
 
 Ordinary publication uses `submit --auto --open` or `link --open`, with drafts only
 on request, to match `pr`. Branch deletion after a merge goes through `cleanup`
@@ -1158,7 +1162,7 @@ while retaining other nonignored untracked source.
   lens for failure-sensitive changes, or two-wave Primary/Ponytail/Thermo then
   first-discovery Adversarial for substantial work), and
   routes repairs with one unified rule (owner-verified wording polish and clean
-  disjoint rebases carry forward coverage; small or Pass 2+ repairs use one
+  disjoint rebases or base merges carry forward coverage; small or Pass 2+ repairs use one
   independent reviewer; large Pass-1 repairs fan out by changed concern;
   `scripts/convergence.py` gates Pass 2+ routing with deterministic
   `CONVERGING`, `PREMISE_CUT`, and `DEFER_AND_FINISH` modes; cumulative

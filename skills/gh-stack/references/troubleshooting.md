@@ -51,6 +51,28 @@ alone doesn't make its checks: it skips branches occupied in another worktree, b
 a branch's tip to the PR's merge-time head, so a merged branch that later got new commits can lose
 its ref.
 
+## Landing a stack without rewriting it
+
+GitHub merges a stack only with linear history between its branches. When it refuses ("Stack needs
+to be rebased") and the project forbids rebasing or force-pushing its PR branches, land the layers
+one at a time, bottom up. Each layer then needs its own CI run.
+
+1. `gh stack unstack <stack number>` so each PR can merge alone. This removes only the grouping.
+2. Land the bottom PR through Merge.
+3. For the next PR, `gh pr edit <number> --base <trunk>`, merge the trunk into its branch with
+   `git merge origin/<trunk>`, and push. Don't rebase. Then compare its diff against the trunk
+   with the diff that was reviewed. `<reviewed base>` is the head of the layer below at review time:
+
+   ```bash
+   [ "$(git diff <reviewed base>...<reviewed head> | git patch-id --stable)" = \
+     "$(git diff origin/<trunk>...HEAD | git patch-id --stable)" ] && echo same-diff
+   ```
+
+   With `same-diff` and no conflict resolutions in the merge, Review Fix Loop's clean base-merge
+   rule carries review coverage forward to the new head. Otherwise the new head needs a repair
+   pass. Land it through Merge.
+4. Repeat step 3 until every layer has merged.
+
 ## Local and remote stacks have diverged
 
 Divergence means the local stack and the stack on GitHub changed in different ways — for example

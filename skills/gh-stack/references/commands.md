@@ -206,7 +206,16 @@ Removes the stack **grouping** only. It never deletes pull requests or branches.
   than merged; the queue chooses the method and any method flag you passed is ignored with a
   warning. Queued PRs are submitted together but land as the queue processes them, so they may merge
   in separate groups rather than all at once.
-- `gh pr merge` cannot merge a stack. Always use `gh stack merge`.
+- `gh pr merge` cannot merge a stack layer. Into a merge-queue base it fails with "Auto-merge is not
+  supported for stacked pull requests".
+- `gh stack merge` calls
+  [`PUT /repos/{owner}/{repo}/pulls/{top}/merge-async`](https://docs.github.com/rest/pulls/pulls#merge-a-pull-request-asynchronously)
+  without a head SHA. The API's optional `sha` field rejects the request if the targeted PR's head
+  differs ("Pull request head branch was modified"). The stack must also have linear history between
+  its branches, so a lower layer with a commit the top head lacks fails with "Stack needs to be
+  rebased". Merge sends `sha`.
+- After a partial merge, GitHub retargets the lowest unmerged PR to the stack base and rebases the
+  layers above it. Their heads change, so each needs a passing `review-fix-loop` status again.
 
 ## Navigation
 

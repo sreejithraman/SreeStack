@@ -58,8 +58,7 @@ limits.
 3. **Land.** Capture what the user will want to see first with Show Me so `pr_state` is the last
    read before landing.
 
-   **Pre-merge gate:** before submitting any merge (`pull_request_merge`, `gh pr merge`,
-   `gh stack merge`, or a GitHub connector), run
+   **Pre-merge gate:** before submitting any merge, run
    `python3 <pr skill folder>/scripts/pr_state.py <number or URL> --head <verified head>`
    (outside the sandbox, per `watch.md`) on every PR in the set and verify all of the following
    for the whole set:
@@ -80,20 +79,31 @@ limits.
    submitting the merge. If any PR fails the gate, do not merge—on any stop, handle it per step 2
    and stop; otherwise return the gap to step 2. Land the set only when all of it is ready.
 
-   **Execute and confirm:** follow repository merge settings, protections, and queues. For one PR,
-   merge directly with an exact-head guard (`pull_request_merge` with
-   `expectedHeadSha: <verified head>` and without `auto: true` when host PR tools are available,
-   or `gh pr merge --match-head-commit <verified head>` otherwise), and leave branch deletion to
-   cleanup. Do not arm `auto: true` or `--auto` on a single PR; if a direct merge fails, read
-   GitHub and return to step 2. If the repository requires a merge queue, queue only when branch
-   protections or queue rules enforce current-head review on any later push (otherwise report the
-   blocker). For stacks, use `gh-stack` (which owns stack set selection and queue handling; never
-   `pull_request_merge` with `stack: true`). Because neither `gh stack merge` nor
-   `pull_request_merge` enforces per-layer head preconditions at submission (and earlier
-   `pr_state` reads do not guard against pushes before merge), land a stack only when branch
-   protections enforce current-head review on every layer (for example, required
-   `review-fix-loop` status or required approvals dismissed on new pushes); otherwise report the
-   blocker.
+   **Execute and confirm:** follow repository merge settings, protections, and queues, and leave
+   branch deletion to cleanup. Pin every submission to the verified head:
+   - **One PR:** use `pull_request_merge` with `expectedHeadSha: <verified head>` and without
+     `auto: true` when host PR tools are available, or `gh pr merge --match-head-commit
+     <verified head>` otherwise. Into a merge-queue base, this adds the PR to the queue. Do not arm
+     `auto: true` or `--auto`. If a direct merge fails, read GitHub and return to step 2.
+   - **A stack** (every unmerged layer up to the top PR you land): `gh pr merge` and
+     `pull_request_merge` can't take a stack layer (into a queue base, `gh pr merge` fails with
+     "Auto-merge is not supported for stacked pull requests"), and `gh stack merge` sends no
+     head. Submit GitHub's stack merge pinned to the top layer's verified head:
+
+     ```sh
+     gh api --method PUT repos/<owner>/<repo>/pulls/<top PR>/merge-async \
+       -f merge_action=default -f sha=<top verified head> [-f merge_method=<method>]
+     ```
+
+     Omit `merge_method` when the base has a merge queue (`isMergeQueueEnabled` on the bottom
+     PR); the queue picks the method. While the result's `status` is `pending`, poll
+     `gh api repos/<owner>/<repo>/pulls/<top PR>/merge-async/<uuid>`. `merged` or `enqueued`
+     means submitted. `failed` means nothing landed: read its message and return to step 2. For
+     "Stack needs to be rebased", rebase through gh-stack, or land layer by layer through
+     [gh-stack's fallback](../gh-stack/references/troubleshooting.md#landing-a-stack-without-rewriting-it)
+     when the project forbids rewriting its PR branches. The pin covers every layer, because
+     GitHub refuses a stack whose top head moved or whose lower layer gained a commit the top
+     head lacks.
 
    Confirm with `python3 <pr skill folder>/scripts/pr_state.py <number or URL> --head <verified head>`
    that each PR reports `merged`. Queued work is still pending. After a failed or timed-out
