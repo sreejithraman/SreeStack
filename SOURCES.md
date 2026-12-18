@@ -1465,8 +1465,9 @@ cases cannot be averaged away.
 
 Automatically discoverable capability skill with `agents/openai.yaml` metadata.
 Owns who does the work, self-contained briefs, communication by current
-responsibility, model dispatch with ordered standing availability fallbacks,
-return contracts, and artifact acceptance. The skill names no callers in
+responsibility with delivery into the recipient's running turn by default
+(T3 `auto` steering, `queue` only for after-turn work), model dispatch with
+ordered standing availability fallbacks, return contracts, and artifact acceptance. The skill names no callers in
 `SKILL.md`. Single-outcome threads edit directly by default (delegating for independent
 review/verification, Swarm fan-out, specialized models, or user-requested
 background work), Coordinator threads never edit project files directly, and
