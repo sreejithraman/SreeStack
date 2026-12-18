@@ -95,10 +95,12 @@ limits.
      -f merge_action=direct_merge -f merge_method=<method> -f sha=<top verified head>
    ```
 
-   Submit only this way; it is the user's standing choice over a host's own PR tools.
-   `gh stack merge` sends no head SHA. `gh pr merge`, `pull_request_merge`, and connectors can't
-   all take a stack layer, and on a queue base they can arm auto-merge instead of queueing. A 404
-   on submission means the repository has no merge API: report that blocker. While the result's
+   Use this call for every stack and every merge-queue submission. `gh stack merge` sends no head
+   SHA. `gh pr merge`, `pull_request_merge`, and connectors can't all take a stack layer, and on a
+   queue base they can arm auto-merge instead of queueing. For one unstacked PR without a merge
+   queue, a host merge tool that takes the expected head also works: `pull_request_merge` with its
+   repository, number, and `expectedHeadSha`, without `auto`. A 404 on submission means the
+   repository has no merge API: report that blocker. While the result's
    `status` is `pending`, poll `gh api repos/<owner>/<repo>/pulls/<top PR>/merge-async/<uuid>`;
    if polling fails, read the PRs on GitHub before you retry or report. `merged` or `enqueued`
    means submitted. `failed` means nothing landed: read its message and return to step 2. "Stack needs to be rebased" means a lower layer has commits the layer above lacks:
@@ -113,8 +115,9 @@ limits.
 
    Confirm with `python3 <pr skill folder>/scripts/pr_state.py <number or URL> --head <verified head>`
    that each PR reports `merged`. Queued work is still pending. While it is queued, a read that
-   shows `the head moved` on any PR is a stop: dequeue that PR (`dequeuePullRequest`; the stack
-   layers above it leave the queue too) and confirm before anything else. After a failed or
+   shows `the head moved` on any PR is a stop: dequeue the set's lowest queued PR (the stack
+   layers above it leave the queue too) and confirm before anything else:
+   `gh api graphql -f query='mutation{dequeuePullRequest(input:{id:"<PR node ID>"}){clientMutationId}}'`. After a failed or
    timed-out submission, read GitHub before you retry. If it reports `state: MERGED` with
    `the head moved`, commits you didn't verify landed; read them and tell the user what landed
    before you finish any issue.
