@@ -116,7 +116,8 @@ class LandTest(unittest.TestCase):
         self.assertIn("Stack needs to be rebased", report["message"])
 
     def test_no_merge_api_blocks(self):
-        fake = FakeGitHub({5: pr(5, H1)}, put=(1, {"message": "Not Found"}, "gh: Not Found (HTTP 404)"))
+        not_found = {"message": "Not Found", "status": "404"}
+        fake = FakeGitHub({5: pr(5, H1)}, put=(1, not_found, "gh: Not Found (HTTP 404)"))
         code, report = run(fake, f"5={H1}")
         self.assertEqual(code, 2)
         self.assertIn("no merge API", report["message"])
@@ -152,10 +153,43 @@ class LandTest(unittest.TestCase):
         code, report = run(fake, f"5={H1}")
         self.assertEqual((code, report["status"], fake.sent), (0, "merged", []))
 
-    def test_layer_merged_at_another_head_blocks(self):
+    def test_layer_merged_at_another_head_says_unverified_commits_landed(self):
         fake = FakeGitHub({5: pr(5, OTHER, state="MERGED")})
         code, report = run(fake, f"5={H1}")
         self.assertEqual(code, 2)
+        self.assertIn("commits you didn't verify landed", report["message"])
+
+    def test_validation_refusal_blocks(self):
+        invalid = {"message": "Invalid request.", "status": "422"}
+        fake = FakeGitHub({5: pr(5, H1)}, put=(1, invalid, "gh: Invalid request. (HTTP 422)"))
+        code, report = run(fake, f"5={H1}")
+        self.assertEqual(code, 2)
+        self.assertIn("HTTP 422", report["message"])
+
+    def test_lost_response_is_unknown_not_refused(self):
+        for put in [(1, "", "connection reset by peer"),
+                    (1, "<html>bad gateway</html>", "gh: HTTP 502")]:
+            code, report = run(FakeGitHub({5: pr(5, H1)}, put=put), f"5={H1}")
+            self.assertEqual((code, report), (1, None))
+
+    def test_resume_polls_without_submitting(self):
+        fake = FakeGitHub({5: pr(5, H1)}, polls=[(0, {"status": "enqueued", "details": {}}, "")])
+        code, report = run(fake, "--resume", "u1", f"5={H1}")
+        self.assertEqual((code, report["status"]), (0, "enqueued"))
+        self.assertEqual(fake.sent, [("poll", "repos/o/r/pulls/5/merge-async/u1")])
+
+    def test_conflicting_heads_for_one_pr_block(self):
+        fake = FakeGitHub(stack((1, OTHER), (2, H2)))
+        code, report = run(fake, f"1={H1}", f"1={OTHER}", f"2={H2}")
+        self.assertEqual(code, 2)
+        self.assertIn("two different heads", report["message"])
+        self.assertEqual(fake.sent, [])
+
+    def test_invalid_interval_sends_nothing(self):
+        fake = FakeGitHub({5: pr(5, H1)})
+        with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+            land.main(["--interval", "-1", f"5={H1}"], gh=fake)
+        self.assertEqual(fake.sent, [])
 
     def test_heads_must_be_full_shas(self):
         with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):

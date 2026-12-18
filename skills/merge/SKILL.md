@@ -100,12 +100,18 @@ limits.
    auto-merge on a queue base. For one unstacked PR without a merge queue, `pull_request_merge`
    with its repository, number, and `expectedHeadSha`, without `auto`, also works.
 
-   Act on its exit code: `0` means merged or enqueued. `2` means blocked, with nothing landed:
-   handle its message as in step 2. "Stack needs to be rebased" means a lower layer has commits
-   the layer above lacks: restack through gh-stack, or, where the project forbids rewriting its
-   PR branches, merge each layer's base into it from the bottom up; either way, take the new
-   heads through step 2 before you push them. `3` means still pending: rerun the same command,
-   which resumes that request. `1` means a read failed: read the PRs on GitHub before you retry.
+   Act on its exit code:
+   - `0`: merged or enqueued.
+   - `2`: this run landed nothing. If its message says a PR merged at another head, commits you
+     didn't verify landed: read them and tell the user. Otherwise handle the message as in
+     step 2. "Stack needs to be rebased" means a lower layer has commits the layer above lacks:
+     restack through gh-stack, or, where the project forbids rewriting its PR branches, merge
+     each layer's base into it from the bottom up. Either way, take the new heads through step 2
+     before you push them.
+   - `3`: still pending. Rerun with `--resume <uuid>` from its output, which only polls. Any
+     other rerun is a new submission and needs the pre-merge gate again.
+   - `1`: whether anything was submitted or landed is unknown. Read the PRs on GitHub with
+     `pr_state` before you retry.
 
    Confirm with `python3 <pr skill folder>/scripts/pr_state.py <number or URL> --head <verified head>`
    that each PR reports `merged`. Queued work is still pending. While it is queued, a read that
