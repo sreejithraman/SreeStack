@@ -18,7 +18,8 @@ heartbeat deleted; thread settled.
 ## Invariants
 
 - **Never edit project files directly.** Each outcome is carried by one [Implement](../implement/SKILL.md)
-  owner; [Orchestration](../orchestration/SKILL.md) owns model choice, briefs, recovery, and acceptance.
+  owner; [Orchestration](../orchestration/SKILL.md) owns model choice, briefs,
+  [messaging threads](../orchestration/SKILL.md#communicate), recovery, and acceptance.
 - **One coordinator per program.** Check whether any incoming request, report, direction, or pasted
   answer touches an existing program; only its `chief` acts on it and writes its record — otherwise
   forward under [coordinator move](references/coordinator-move.md).
