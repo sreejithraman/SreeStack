@@ -79,7 +79,8 @@ and subject to the user's explicit limits. Switching to the next listed fallback
 is a user-requested switch, including when the provider changes.
 
 1. **User limits win.** Honor explicit user model picks and effort, cost, and concurrency limits. A
-   named model permits no substitute unless the user authorized one.
+   user-selected model permits no substitute unless the user also authorized a fallback for that
+   selection. The job's default list alone does not grant that exception.
 2. **Match the job.** Pick the caller/project choice or the job's default in
    [models](references/models.md#choose-a-model).
 3. **Resolve live availability.** Check live host capabilities and any carried outage evidence. Use
