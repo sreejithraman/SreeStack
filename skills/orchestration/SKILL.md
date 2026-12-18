@@ -73,18 +73,21 @@ superseded ones, and leave intended after-turn work queued.
 
 ## Dispatch
 
-Select a model for initial launch and availability recovery in this order:
+**Standing authorization.** The user explicitly authorizes every provider and model combination
+listed for a job in [model defaults](references/models.md#model-defaults), in the listed order
+and subject to the user's explicit limits. Switching to the next listed fallback for that job
+is a user-requested switch, including when the provider changes.
 
 1. **User limits win.** Honor explicit user model picks and effort, cost, and concurrency limits. A
-   named model permits no substitute unless the user authorized one.
+   user-selected model permits no substitute unless the user also authorized a fallback for that
+   selection. The job's default list alone does not grant that exception.
 2. **Match the job.** Pick the caller/project choice or the job's default in
    [models](references/models.md#choose-a-model).
 3. **Resolve live availability.** Check live host capabilities and any carried outage evidence. Use
    the preferred provider, model, and effort when available.
-4. **Apply listed fallback.** On quota or an unavailable model/provider — including before initial
-   launch during a known outage — follow the job's listed entries in order and notify the user
-   without asking again (listed fallbacks are authorized standing choices). A review fallback still
-   starts a new independent task.
+4. **Apply listed fallback.** If quota runs out or a provider or model is unavailable, including
+   before the first launch, notify the user and proceed to the next available entry without asking
+   for approval. Start a new independent task for a review fallback.
 5. **Ask when exhausted.** When no listed available choice remains (all listed entries unavailable,
    unresolved model-ID ambiguity, or user limit), follow a caller's skip policy for optional work or
    ask the user for required work. Keep scope, verification bar, and review criteria intact;
