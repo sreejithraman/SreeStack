@@ -210,10 +210,10 @@ Removes the stack **grouping** only. It never deletes pull requests or branches.
   supported for stacked pull requests".
 - `gh stack merge` calls
   [`PUT /repos/{owner}/{repo}/pulls/{top}/merge-async`](https://docs.github.com/rest/pulls/pulls#merge-a-pull-request-asynchronously)
-  without a head SHA. The API's optional `sha` field rejects the request if the targeted PR's head
-  differs ("Pull request head branch was modified"). The stack must also have linear history between
-  its branches, so a lower layer with a commit the top head lacks fails with "Stack needs to be
-  rebased". Merge sends `sha`.
+  without its optional `sha`, which rejects the request when the targeted PR's head differs. GitHub
+  merges a stack only when each branch contains the one below it, by rebase or merge commit;
+  otherwise it fails with "Stack needs to be rebased". It doesn't compare lower layers with any
+  expected head.
 - After a partial merge, GitHub retargets the lowest unmerged PR to the stack base and rebases the
   layers above it. Their heads change, so each needs a passing `review-fix-loop` status again.
 

@@ -102,8 +102,7 @@ A merge target scopes the operation: a PR includes every unmerged PR below it;
 a stack number includes the whole unmerged stack. Bare numbers resolve as stack
 numbers first; confirm the selected set when IDs overlap. The selected set is
 all-or-nothing for direct merging. A base merge queue chooses the method despite
-method flags and can land separate groups. Merge submits through the same API as
-`gh stack merge`, pinned to the top layer's head. See
+method flags and can land separate groups. See
 [merge behavior](references/commands.md#merge).
 
 Other public commands: `link`, `unstack` (see command behavior); `alias`,

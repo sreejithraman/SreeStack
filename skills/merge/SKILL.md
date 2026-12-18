@@ -50,9 +50,8 @@ limits.
    unverified head commits first. Take missing review, missing or stale verification, or
    unverified head commits through PR's Prepare and Review steps, using
    [Review Fix Loop's repair routing](../review-fix-loop/SKILL.md#route-repairs) for a new head of
-   reviewed work (clean disjoint rebases carry forward coverage onto the new pushed SHA; edits or
-   interacting base changes run a repair pass). Publish any fixes, post the `review-fix-loop`
-   status, and recheck every affected layer. Before local history changes, apply
+   reviewed work. Publish any fixes, post the `review-fix-loop` status, and recheck every
+   affected layer. Before local history changes, apply
    [Preserve local files](../gh-stack/references/preserve-local-files.md).
 
 3. **Land.** Capture what the user will want to see first with Show Me so `pr_state` is the last
@@ -80,30 +79,35 @@ limits.
    and stop; otherwise return the gap to step 2. Land the set only when all of it is ready.
 
    **Execute and confirm:** follow repository merge settings, protections, and queues, and leave
-   branch deletion to cleanup. Pin every submission to the verified head:
-   - **One PR:** use `pull_request_merge` with `expectedHeadSha: <verified head>` and without
-     `auto: true` when host PR tools are available, or `gh pr merge --match-head-commit
-     <verified head>` otherwise. Into a merge-queue base, this adds the PR to the queue. Do not arm
-     `auto: true` or `--auto`. If a direct merge fails, read GitHub and return to step 2.
-   - **A stack** (every unmerged layer up to the top PR you land): `gh pr merge` and
-     `pull_request_merge` can't take a stack layer (into a queue base, `gh pr merge` fails with
-     "Auto-merge is not supported for stacked pull requests"), and `gh stack merge` sends no
-     head. Submit GitHub's stack merge pinned to the top layer's verified head:
+   branch deletion to cleanup. From the final gate until the set merges, push nothing to its
+   branches, and make sure no one else can: the guards below check the head only at submission,
+   and for a stack only the top layer's head. If another owner may still write to a layer,
+   return to the caller instead of submitting.
+   - **One PR outside a native stack:** use `pull_request_merge` with
+     `expectedHeadSha: <verified head>` and without `auto: true` when host PR tools are
+     available, or `gh pr merge --match-head-commit <verified head>` otherwise. Do not arm
+     `auto: true` or `--auto`. Into a merge-queue base this queues the PR. If it arms auto-merge
+     instead (checks restarted), cancel it with `gh pr merge --disable-auto`, confirm, and return
+     to step 2. If a direct merge fails, read GitHub and return to step 2.
+   - **A stack** (every unmerged layer up to the top PR you land, even the bottom alone): submit
+     GitHub's stack merge pinned to the top layer's verified head. `gh stack merge` sends no head
+     SHA, `gh pr merge` can't take a stack layer, and `pull_request_merge` with `stack: true`
+     always sends a merge method, which the API doesn't support for queue merges.
 
      ```sh
      gh api --method PUT repos/<owner>/<repo>/pulls/<top PR>/merge-async \
        -f merge_action=default -f sha=<top verified head> [-f merge_method=<method>]
      ```
 
-     Omit `merge_method` when the base has a merge queue (`isMergeQueueEnabled` on the bottom
-     PR); the queue picks the method. While the result's `status` is `pending`, poll
+     Pass `merge_method` only when the bottom PR's base has no merge queue:
+     `gh api graphql -f query='query{repository(owner:"<owner>",name:"<repo>"){pullRequest(number:<bottom PR>){isMergeQueueEnabled}}}'`.
+     While the result's `status` is `pending`, poll
      `gh api repos/<owner>/<repo>/pulls/<top PR>/merge-async/<uuid>`. `merged` or `enqueued`
-     means submitted. `failed` means nothing landed: read its message and return to step 2. For
-     "Stack needs to be rebased", rebase through gh-stack, or land layer by layer through
-     [gh-stack's fallback](../gh-stack/references/troubleshooting.md#landing-a-stack-without-rewriting-it)
-     when the project forbids rewriting its PR branches. The pin covers every layer, because
-     GitHub refuses a stack whose top head moved or whose lower layer gained a commit the top
-     head lacks.
+     means submitted. `failed` means nothing landed: read its message and return to step 2.
+     "Stack needs to be rebased" means a lower layer has commits the layer above lacks: restack
+     through gh-stack, or, where the project forbids rewriting its PR branches, merge each
+     layer's base into it from the bottom up. Either way, take the new heads through step 2
+     before you push them.
 
    Confirm with `python3 <pr skill folder>/scripts/pr_state.py <number or URL> --head <verified head>`
    that each PR reports `merged`. Queued work is still pending. After a failed or timed-out

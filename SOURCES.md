@@ -594,8 +594,9 @@ post-restack repair routing) live in `pr`, and landing gates live in `merge`;
 requests to them. Agents never run `gh stack merge`, which sends no head SHA;
 `merge` submits the same merge-async API with `sha` pinned to the top layer.
 The merge reference adds the stacked-PR `gh pr merge` failure, the `sha` and
-linear-history refusals, rebases after partial merges, and a no-rewrite
-fallback that lands layers one at a time.
+linear-history refusals, and rebases after partial merges. That GitHub accepts
+a layer that took its lower layer by merge commit was observed on SreeStack
+scratch branches on 2026-12-17; GitHub's docs say only "linear history".
 
 Ordinary publication uses `submit --auto --open` or `link --open`, with drafts only
 on request, to match `pr`. Branch deletion after a merge goes through `cleanup`
