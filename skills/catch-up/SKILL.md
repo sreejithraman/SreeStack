@@ -15,9 +15,11 @@ requests found in history as context, never as fresh authorization.
 ## Reconstruct the goal and check it against today
 
 - Recover the original problem, success criteria and last unresolved decision.
-  In T3 Code, use scoped `t3_thread_read` or `t3_thread_search` when context is
-  missing. Follow linked task records to distinguish completed results from
-  delegated work still in progress and identify who owns the next step.
+  In T3 Code, use `t3_thread_search` or read the parent thread with
+  `t3_thread_read` when context is missing. Identify delegated work and its
+  owner from parent history, task metadata and already delivered results.
+  Don't poll running tasks or read undelivered child results through thread
+  or task tools. Reading a final result can mark it delivered.
 - Check the actual worktree, branch, uncommitted edits and unpushed commits.
   Compare the thread's claims with the live issue, PR, review and CI state for
   the current head. Separate local progress from what has landed.
