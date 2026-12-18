@@ -47,9 +47,9 @@ work.
   (and post-restack repair routing after rebases); route direct publication
   requests through [PR](../pr/SKILL.md).
 - Land stack PRs only through [Merge](../merge/SKILL.md)'s land step, which
-  checks authorization and readiness and pins the verified heads. Never run
-  `gh stack merge`: it sends no head SHA, so it can land commits pushed after
-  review.
+  checks authorization and readiness and pins the top layer's verified head.
+  Never run `gh stack merge`: it sends no head SHA, so it can land commits
+  pushed after review.
 
 ### Worktree capabilities
 

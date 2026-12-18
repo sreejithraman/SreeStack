@@ -31,7 +31,10 @@ limits.
    merge request could refer to several PRs. If the work has no PR, publish it through
    [PR](../pr/SKILL.md#publish), then continue here. For stacks, use
    [gh-stack](../gh-stack/SKILL.md) to resolve the exact merge set and command target.
-   Authorization must cover every layer. An already merged PR skips to step 4.
+   Authorization must cover every layer. An already merged PR skips to step 4. Read whether the
+   landing branch has a merge queue from the PR, or a stack's bottom PR, and read it again if
+   that base changes:
+   `gh api graphql -f query='query{repository(owner:"<owner>",name:"<repo>"){pullRequest(number:<PR>){isMergeQueueEnabled}}}'`.
 
 2. **Bring to ready.** Follow PR's [watch](../pr/references/watch.md). Classify every state read
    before dispatching repairs or returning control: failures, comments, conflicts, and commits you
@@ -41,7 +44,7 @@ limits.
    **Handle stops first.** An open `## Provisional` section (`pr_state` blocker) is a stop; a
    merge request alone never clears it. On any stop (including a base mismatch or `## Provisional`
    blocker found on the final read), cancel any armed landing and confirm cancellation (`gh pr
-   merge --disable-auto`, or for a queue the `dequeuePullRequest` mutation), leave the PR open,
+   merge <PR URL> --disable-auto`, or for a queue the `dequeuePullRequest` mutation), leave the PR open,
    use [Show Me](../show-me/SKILL.md) to show the user what happened (including anything that
    landed first), and stop without repairing or landing.
 
@@ -79,28 +82,28 @@ limits.
    and stop; otherwise return the gap to step 2. Land the set only when all of it is ready.
 
    **Execute and confirm:** follow repository merge settings, protections, and queues, and leave
-   branch deletion to cleanup. From the final gate until the set merges, push nothing to its
-   branches, and make sure no one else can: the guards below check the head only at submission,
-   and for a stack only the top layer's head. If another owner may still write to a layer,
-   return to the caller instead of submitting.
-   - **One PR outside a native stack:** use `pull_request_merge` with
-     `expectedHeadSha: <verified head>` and without `auto: true` when host PR tools are
-     available, or `gh pr merge --match-head-commit <verified head>` otherwise. Do not arm
+   branch deletion to cleanup. Name the PR (number and repository, or URL) in every merge call
+   and cancellation; bare `gh pr merge` acts on the current branch's PR.
+   - **One PR outside a native stack:** use `pull_request_merge` with its repository, number, and
+     `expectedHeadSha: <verified head>`, without `auto: true`, when host PR tools are available,
+     or `gh pr merge <PR URL> --match-head-commit <verified head>` otherwise. Do not arm
      `auto: true` or `--auto`. Into a merge-queue base this queues the PR. If it arms auto-merge
-     instead (checks restarted), cancel it with `gh pr merge --disable-auto`, confirm, and return
-     to step 2. If a direct merge fails, read GitHub and return to step 2.
+     instead (checks restarted), cancel it with `gh pr merge <PR URL> --disable-auto`, confirm,
+     and return to step 2. If a direct merge fails, read GitHub and return to step 2.
    - **A stack** (every unmerged layer up to the top PR you land, even the bottom alone): submit
      GitHub's stack merge pinned to the top layer's verified head. `gh stack merge` sends no head
      SHA, `gh pr merge` can't take a stack layer, and `pull_request_merge` with `stack: true`
      always sends a merge method, which the API doesn't support for queue merges.
 
      ```sh
+     # merge queue on the base:
      gh api --method PUT repos/<owner>/<repo>/pulls/<top PR>/merge-async \
-       -f merge_action=default -f sha=<top verified head> [-f merge_method=<method>]
+       -f merge_action=merge_queue -f sha=<top verified head>
+     # no merge queue:
+     gh api --method PUT repos/<owner>/<repo>/pulls/<top PR>/merge-async \
+       -f merge_action=direct_merge -f merge_method=<method> -f sha=<top verified head>
      ```
 
-     Pass `merge_method` only when the bottom PR's base has no merge queue:
-     `gh api graphql -f query='query{repository(owner:"<owner>",name:"<repo>"){pullRequest(number:<bottom PR>){isMergeQueueEnabled}}}'`.
      While the result's `status` is `pending`, poll
      `gh api repos/<owner>/<repo>/pulls/<top PR>/merge-async/<uuid>`. `merged` or `enqueued`
      means submitted. `failed` means nothing landed: read its message and return to step 2.
@@ -109,11 +112,19 @@ limits.
      layer's base into it from the bottom up. Either way, take the new heads through step 2
      before you push them.
 
+   These guards check the head only at submission, and for a stack only the top layer's head.
+   So before submitting a stack or into a merge queue, confirm that each branch in the set is
+   yours, or that every other writer to it (people, threads, automation) has stopped until the
+   set merges. If you can't confirm that, return to the caller instead of submitting. A direct
+   merge of one PR needs no such check, because GitHub applies its head guard as it merges.
+
    Confirm with `python3 <pr skill folder>/scripts/pr_state.py <number or URL> --head <verified head>`
-   that each PR reports `merged`. Queued work is still pending. After a failed or timed-out
-   submission, read GitHub before you retry. If it reports `state: MERGED` with `the head moved`,
-   commits you didn't verify landed; read them and tell the user what landed before you finish
-   any issue.
+   that each PR reports `merged`. Queued work is still pending. While it is queued, a read that
+   shows `the head moved` on any PR is a stop: dequeue that PR (`dequeuePullRequest`; the stack
+   layers above it leave the queue too) and confirm before anything else. After a failed or
+   timed-out submission, read GitHub before you retry. If it reports `state: MERGED` with
+   `the head moved`, commits you didn't verify landed; read them and tell the user what landed
+   before you finish any issue.
 
 4. **Finish issues.** Check linked or task-scoped issues against their acceptance criteria and
    intended delivery branch. Confirm automatic closure, or close a fully resolved open issue as

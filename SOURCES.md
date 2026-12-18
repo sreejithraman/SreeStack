@@ -1184,7 +1184,7 @@ while retaining other nonignored untracked source.
 The local name and UI are `pr`, with automatic discovery. It owns PR text, publication, and
 watching. Fixing feedback moved to `review-sweep` and merging to `merge`. Publishing runs
 `show-dont-tell`, commits, runs `review-fix-loop` on that commit (allowing `## Provisional`
-drafts to defer review until ready and clean disjoint rebases to carry forward coverage),
+drafts to defer review until ready and clean disjoint base updates to carry forward coverage),
 pushes, posts the `review-fix-loop` commit status, and surfaces `Deferred` items and `Stops`
 to its caller.
 `scripts/pr_state.py` reads one head's checks, threads, comments, and reviews through every page,
