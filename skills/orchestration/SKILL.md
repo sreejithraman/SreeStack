@@ -62,14 +62,14 @@ overlapping work or assuming access to a shared resource. A finished turn or set
 end ownership by itself; when finishing work, close completed responsibilities or record the
 successor in the shared task record or handoff.
 
-Deliver into the recipient's current turn unless the message must wait for it to end. A message
+Deliver into the recipient's current turn unless the message is meant for after it. A message
 queued to a running thread waits for that whole turn, which can take an hour. In T3, send with
-`t3_thread_send` `mode: "auto"` and check that the result says `delivery: "steered"` or
-`"started"`. Queue (`mode: "queue"`) only work meant to start after the current turn; a send with
-`freshContext` or `outputSchema` always queues. A `"queued"` result waits for the turn to end; use
-`mode: "restart"` only when the turn must stop. When a thread has queued messages, promote ones
-still current into its running turn (`t3_queue` `promote_to_steer`) and cancel stale ones rather
-than letting them arrive late.
+`t3_thread_send` `mode: "auto"`, leaving out `freshContext` and `outputSchema` because each always
+gets a turn of its own, and check that the result says `delivery: "steered"` or `"started"`. Queue
+(`mode: "queue"`) only work meant to start after the current turn. A `"queued"` result waits for the
+turn to end; use `mode: "restart"` only when the turn must stop. When your earlier sends are still
+queued, promote the ones needed now into the running turn (`t3_queue` `promote_to_steer`), cancel
+superseded ones, and leave intended after-turn work queued.
 
 ## Dispatch
 
