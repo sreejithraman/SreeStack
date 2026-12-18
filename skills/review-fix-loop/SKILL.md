@@ -157,12 +157,15 @@ Choose the route by what changed:
 - **Wording, typo, or comment-only polish** (zero behavior or procedure change):
   verify directly without opening a new review pass; prior coverage carries
   forward onto the updated snapshot.
-- **Clean disjoint rebase or restack:** when a base update or restack has zero
-  conflict edits, identical commit patches (`git range-diff`), no semantic
-  overlap with the new base commits, and passing checks, prior review coverage
-  carries forward onto the new SHA without a new review pass. Any rebase with
-  conflict resolutions, code edits, or interacting base changes routes as a
-  repair pass below.
+- **Clean disjoint base update** (rebase, restack, or merge of the base into the
+  branch): when it has zero conflict edits, identical patches, no semantic overlap
+  with the new base commits, and passing checks, prior review coverage carries
+  forward onto the new SHA without a new review pass. For a rebase or restack,
+  compare patches with `git range-diff`. For a base merge, both
+  `git diff --binary --full-index <old base>...<reviewed head>` and
+  `git diff --binary --full-index <new base>...<new head>` must succeed and match
+  byte for byte. Any base update with conflict resolutions, code edits, or
+  interacting base changes routes as a repair pass below.
 - **Small repair** (one component, no new contract or failure-sensitive behavior)
   **or any Pass 2+ repair:** run **one** independent reviewer — the reviewer whose
   finding was fixed, or Primary when fixing findings from multiple reviewers.
@@ -184,7 +187,7 @@ initial discovery, ensure a fresh Primary assessment has checked **all accumulat
 repairs since initial discovery and their interactions** on the current snapshot
 (reusing a Primary pass only when its assessed scope already covered every repair
 with no later repair after it, or when that scope survived wording-polish or
-clean-rebase carry-forward). Process its results through Validate and settle.
+clean base-update carry-forward). Process its results through Validate and settle.
 
 ## Finish
 
@@ -194,7 +197,7 @@ substantive-instruction fixes remain. Missing required coverage, open accepted
 findings, and unresolved stops block completion.
 
 When reviewing a committed head, build and return the exact `review-fix-loop`
-commit status command for the final covered SHA (including a clean disjoint rebase
+commit status command for the final covered SHA (including a clean disjoint base-update
 or wording-polish SHA carrying forward its coverage), with a description of at most
 140 characters:
 
@@ -212,7 +215,7 @@ not fix it. A local-diff review with no PR planned finishes with its snapshot
 evidence.
 
 In the handoff to the caller, report:
-- reviewed base and final snapshot/SHA (plus any carried-forward rebase or polish note)
+- reviewed base and final snapshot/SHA (plus any carried-forward base-update or polish note)
 - child tasks mapped to workflow/pass, assignment, criteria, configured model,
   and which prior reviewer each follow-up followed
 - findings and dispositions, coverage gaps, and provider references used or

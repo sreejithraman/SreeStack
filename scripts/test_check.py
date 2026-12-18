@@ -73,6 +73,7 @@ class CheckRunnerTests(unittest.TestCase):
             "skills/coordinator/scripts/test_fixture.py": PASSING_TEST,
             "skills/create-image/scripts/test_fixture.py": PASSING_TEST,
             "skills/mac-work/scripts/test_fixture.py": PASSING_TEST,
+            "skills/merge/scripts/test_fixture.py": PASSING_TEST,
             "skills/pr/scripts/test_fixture.py": PASSING_TEST,
             "skills/review-fix-loop/scripts/test_fixture.py": PASSING_TEST,
             "skills/simulator-lifecycle/scripts/test_fixture.py": PASSING_TEST,
@@ -233,7 +234,7 @@ class CheckRunnerTests(unittest.TestCase):
     def test_parallel_runner_reports_seed_workers_and_proves_every_file_ran(self):
         self.preseed_environment()
         result = self.run_checks()
-        self.assertIn("Ran 9 tests across 9 files", result.stdout)
+        self.assertIn("Ran 10 tests across 10 files", result.stdout)
         self.assertIn("seed=", result.stdout)
 
         seeded = self.run_checks(env={"CHECK_SEED": "42", "CHECK_WORKERS": "2"})
@@ -243,7 +244,7 @@ class CheckRunnerTests(unittest.TestCase):
         self.write("skills/pr/scripts/nested/__init__.py", "")
         self.write("skills/pr/scripts/nested/test_nested.py", PASSING_TEST)
         nested = self.run_checks()
-        self.assertIn("Ran 10 tests across 10 files", nested.stdout)
+        self.assertIn("Ran 11 tests across 11 files", nested.stdout)
 
         # Notes written to _SREESTACK_TEST_CACHE/notes.log surface even when tests pass.
         self.write(
@@ -254,14 +255,14 @@ class CheckRunnerTests(unittest.TestCase):
             "        (pathlib.Path(os.environ['_SREESTACK_TEST_CACHE']) / 'notes.log').write_text('retry-note\\n')\n",
         )
         noted = self.run_checks()
-        self.assertIn("Ran 10 tests across 10 files", noted.stdout)
+        self.assertIn("Ran 11 tests across 11 files", noted.stdout)
         self.assertIn("retry-note", noted.stderr)
 
         # setUpModule SkipTest skips cleanly without failing coverage proof.
         self.write("skills/pr/scripts/nested/test_nested.py",
                    "import unittest\ndef setUpModule(): raise unittest.SkipTest('no chrome')\n" + PASSING_TEST)
         skipped = self.run_checks()
-        self.assertIn("Ran 9 tests across 10 files", skipped.stdout)
+        self.assertIn("Ran 10 tests across 11 files", skipped.stdout)
         self.assertIn("(skipped=1)", skipped.stdout)
 
         # Unexpected success fails and failure output is surfaced.
@@ -280,7 +281,7 @@ class CheckRunnerTests(unittest.TestCase):
         self.assertIn("nonexistent_module_xyz", broken_import.stderr)
         self.assertIn("ran skills", broken_import.stdout)
         self.assertIn("ran whitespace", broken_import.stdout)
-        self.assertIn("Ran 9 tests across 9 files", broken_import.stdout)
+        self.assertIn("Ran 10 tests across 10 files", broken_import.stdout)
 
         (self.repo / "skills/pr/scripts/nested/test_nested.py").unlink()
         (self.repo / "scripts/test_fixture.py").unlink()
@@ -304,7 +305,7 @@ class CheckRunnerTests(unittest.TestCase):
                  "commit", "--quiet", "-m", "touch pr skill")
 
         narrowed = self.run_checks(env={"CHECK_CHANGED_SINCE": "main"})
-        self.assertIn("selected 1/9 test dirs for skills pr", narrowed.stdout)
+        self.assertIn("selected 1/10 test dirs for skills pr", narrowed.stdout)
         self.assertIn("Ran 1 tests across 1 files", narrowed.stdout)
 
         # 2. Cross-skill rename selects both source and destination skills (--no-renames).
@@ -313,16 +314,16 @@ class CheckRunnerTests(unittest.TestCase):
         self.git("-c", "user.name=Test", "-c", "user.email=test@example.com",
                  "commit", "--quiet", "-m", "move note across skills")
         renamed = self.run_checks(env={"CHECK_CHANGED_SINCE": "feature"})
-        self.assertIn("selected 2/9 test dirs for skills mac-work, pr", renamed.stdout)
+        self.assertIn("selected 2/10 test dirs for skills mac-work, pr", renamed.stdout)
         self.assertIn("Ran 2 tests across 2 files", renamed.stdout)
 
-        # 3. Core/shared path change reruns all 9 test dirs and catches the hidden coordinator failure.
+        # 3. Core/shared path change reruns all 10 test dirs and catches the hidden coordinator failure.
         self.git("switch", "--quiet", "main")
         self.git("switch", "--quiet", "-c", "core-feature")
         self.write("scripts/shared_helper.py", "VALUE = 1\n")
         core = self.run_checks(code=1, env={"CHECK_CHANGED_SINCE": "main"})
         self.assertIn("full suite triggered by scripts/shared_helper.py", core.stdout)
-        self.assertIn("Ran 9 tests across 9 files", core.stdout)
+        self.assertIn("Ran 10 tests across 10 files", core.stdout)
         self.assertIn("hidden", core.stderr)
 
         # 4. Docs-only skill change selects 0 test dirs yet still runs check_skills.py and fails on it.
@@ -335,7 +336,7 @@ class CheckRunnerTests(unittest.TestCase):
         self.git("switch", "--quiet", "-c", "docs-feature")
         self.write("skills/docs-only/SKILL.md", "---\nname: docs-only\n---\n")
         docs_only = self.run_checks(code=1, env={"CHECK_CHANGED_SINCE": "main"})
-        self.assertIn("selected 0/9 test dirs for skills docs-only", docs_only.stdout)
+        self.assertIn("selected 0/10 test dirs for skills docs-only", docs_only.stdout)
         self.assertIn("Ran 0 tests across 0 files", docs_only.stdout)
         self.assertIn("broken link", docs_only.stderr)
 

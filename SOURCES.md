@@ -591,7 +591,12 @@ operations do not substitute for thread links. Stacked publication gates
 (Prepare, per-layer Review, held `review-fix-loop` status stamping, and
 post-restack repair routing) live in `pr`, and landing gates live in `merge`;
 `gh-stack` keeps entry-boundary guardrails routing direct publish and merge
-requests to them.
+requests to them. Agents never run `gh stack merge`, which sends no head SHA;
+`merge` submits the same merge-async API with `sha` pinned to the top layer.
+The merge reference adds the stacked-PR `gh pr merge` failure, the `sha` and
+linear-history refusals, and rebases after partial merges. That GitHub accepts
+a layer that took its lower layer by merge commit was observed on SreeStack
+scratch branches on 2026-12-17; GitHub's docs say only "linear history".
 
 Ordinary publication uses `submit --auto --open` or `link --open`, with drafts only
 on request, to match `pr`. Branch deletion after a merge goes through `cleanup`
@@ -886,7 +891,10 @@ Delegation, review, and delivery belong to the caller.
 
 ## merge
 
-- Local: `skills/merge` (SreeStack).
+- Local: `skills/merge` (SreeStack). `scripts/land.py` submits through GitHub's
+  merge-async API with `sha`; that `sha` guards stacked and unstacked PRs, and
+  that GitHub accepts layers updated by merge commit, were observed on SreeStack
+  scratch branches on 2026-12-17. Merge-queue behavior is unverified (#260).
 
 ## prototype
 
@@ -1158,7 +1166,7 @@ while retaining other nonignored untracked source.
   lens for failure-sensitive changes, or two-wave Primary/Ponytail/Thermo then
   first-discovery Adversarial for substantial work), and
   routes repairs with one unified rule (owner-verified wording polish and clean
-  disjoint rebases carry forward coverage; small or Pass 2+ repairs use one
+  disjoint rebases or base merges carry forward coverage; small or Pass 2+ repairs use one
   independent reviewer; large Pass-1 repairs fan out by changed concern;
   `scripts/convergence.py` gates Pass 2+ routing with deterministic
   `CONVERGING`, `PREMISE_CUT`, and `DEFER_AND_FINISH` modes; cumulative
@@ -1179,7 +1187,7 @@ while retaining other nonignored untracked source.
 The local name and UI are `pr`, with automatic discovery. It owns PR text, publication, and
 watching. Fixing feedback moved to `review-sweep` and merging to `merge`. Publishing runs
 `show-dont-tell`, commits, runs `review-fix-loop` on that commit (allowing `## Provisional`
-drafts to defer review until ready and clean disjoint rebases to carry forward coverage),
+drafts to defer review until ready and clean disjoint base updates to carry forward coverage),
 pushes, posts the `review-fix-loop` commit status, and surfaces `Deferred` items and `Stops`
 to its caller.
 `scripts/pr_state.py` reads one head's checks, threads, comments, and reviews through every page,

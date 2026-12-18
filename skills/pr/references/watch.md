@@ -48,7 +48,7 @@ when a result looks wrong.
   marking it ready. Otherwise take the head through PR's Prepare and Review steps,
   unless posting its status already failed; then report that blocker. A new head of reviewed work follows
   [Review Fix Loop's repair routing](../../review-fix-loop/SKILL.md#route-repairs) (clean
-  disjoint rebases carry forward coverage and stamp the new pushed SHA; edits or interacting
+  disjoint base updates carry forward coverage and stamp the new pushed SHA; edits or interacting
   base changes run a repair pass).
 - **A missing check:** explain it, including workflows filtered out by a stacked PR's base or
   by draft status.

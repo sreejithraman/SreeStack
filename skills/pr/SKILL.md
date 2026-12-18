@@ -36,7 +36,7 @@ layer in T3, and use Review Fix Loop's repair routing after a restack.
 2. **Get it reviewed.** Run [Review Fix Loop](../review-fix-loop/SKILL.md) on the committed
    head; record its `review-fix-loop` commit status only after Prepare covers this change. A
    new head of reviewed work, such as after a base update or restack, uses its
-   [repair routing](../review-fix-loop/SKILL.md#route-repairs) (clean disjoint rebases carry
+   [repair routing](../review-fix-loop/SKILL.md#route-repairs) (clean disjoint base updates carry
    forward coverage; edits or interacting base changes run a repair pass). Earlier review of
    this exact commit [finishes it](../review-fix-loop/SKILL.md#finish) and posts the status.
    A draft PR carrying `## Provisional` may skip Review Fix Loop until the provisional

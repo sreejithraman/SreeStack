@@ -38,6 +38,7 @@ TEST_DIRS = (
     "skills/coordinator/scripts",
     "skills/create-image/scripts",
     "skills/mac-work/scripts",
+    "skills/merge/scripts",
     "skills/pr/scripts",
     "skills/review-fix-loop/scripts",
     "skills/simulator-lifecycle/scripts",
