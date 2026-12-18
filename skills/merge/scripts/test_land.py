@@ -185,6 +185,12 @@ class LandTest(unittest.TestCase):
         self.assertIn("two different heads", report["message"])
         self.assertEqual(fake.sent, [])
 
+    def test_empty_resume_sends_nothing(self):
+        fake = FakeGitHub({5: pr(5, H1)})
+        with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+            land.main(["--resume", "", f"5={H1}"], gh=fake)
+        self.assertEqual(fake.sent, [])
+
     def test_invalid_interval_sends_nothing(self):
         fake = FakeGitHub({5: pr(5, H1)})
         with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):

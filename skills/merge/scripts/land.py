@@ -57,6 +57,12 @@ def positive(value):
     return number
 
 
+def uuid(value):
+    if not value.strip():
+        raise argparse.ArgumentTypeError("give the uuid from the pending output")
+    return value
+
+
 def target(value):
     pr, separator, head = value.rpartition("=")
     if not separator or not FULL_SHA.fullmatch(head):
@@ -125,7 +131,7 @@ def plan(reads, heads, method):
 def submit(gh, repo, number, body, resume, timeout, interval, sleep, clock):
     """PUT the request, or resume a pending one by UUID; poll until final or the timeout."""
     path = f"repos/{repo}/pulls/{number}/merge-async"
-    if resume:
+    if resume is not None:
         result = poll(gh, path, resume)
     else:
         code, out, err = gh(["api", "--method", "PUT", path, "--input", "-"], json.dumps(body))
@@ -192,7 +198,7 @@ def main(argv=None, gh=run_gh, sleep=time.sleep, clock=time.monotonic):
                              "up to the top one you land")
     parser.add_argument("--method", choices=sorted(METHODS),
                         help="merge method without a merge queue (default: the only one allowed)")
-    parser.add_argument("--resume", metavar="UUID",
+    parser.add_argument("--resume", metavar="UUID", type=uuid,
                         help="poll this pending request instead of submitting a new one")
     parser.add_argument("--timeout", type=positive, default=600, help="seconds to poll the request")
     parser.add_argument("--interval", type=positive, default=2, help="seconds between polls")
