@@ -82,41 +82,33 @@ limits.
    and stop; otherwise return the gap to step 2. Land the set only when all of it is ready.
 
    **Execute and confirm:** follow repository merge settings, protections, and queues, and leave
-   branch deletion to cleanup. Name the PR (number and repository, or URL) in every merge call
-   and cancellation; bare `gh pr merge` acts on the current branch's PR.
-   - **One PR outside a native stack:** use `pull_request_merge` with its repository, number, and
-     `expectedHeadSha: <verified head>`, without `auto: true`, when host PR tools are available,
-     or `gh pr merge <PR URL> --match-head-commit <verified head>` otherwise. Do not arm
-     `auto: true` or `--auto`. Into a merge-queue base this queues the PR. If it arms auto-merge
-     instead (checks restarted), cancel it with `gh pr merge <PR URL> --disable-auto`, confirm,
-     and return to step 2. If a direct merge fails, read GitHub and return to step 2.
-   - **A stack** (every unmerged layer up to the top PR you land, even the bottom alone): submit
-     GitHub's stack merge pinned to the top layer's verified head. `gh stack merge` sends no head
-     SHA, `gh pr merge` can't take a stack layer, and `pull_request_merge` with `stack: true`
-     always sends a merge method, which the API doesn't support for queue merges.
+   branch deletion to cleanup. Submit every landing, one PR or a stack, through GitHub's merge
+   API pinned to the verified head of its top PR: the PR itself, or the top layer you land (every
+   unmerged layer below it lands too).
 
-     ```sh
-     # merge queue on the base:
-     gh api --method PUT repos/<owner>/<repo>/pulls/<top PR>/merge-async \
-       -f merge_action=merge_queue -f sha=<top verified head>
-     # no merge queue:
-     gh api --method PUT repos/<owner>/<repo>/pulls/<top PR>/merge-async \
-       -f merge_action=direct_merge -f merge_method=<method> -f sha=<top verified head>
-     ```
+   ```sh
+   # merge queue on the base:
+   gh api --method PUT repos/<owner>/<repo>/pulls/<top PR>/merge-async \
+     -f merge_action=merge_queue -f sha=<top verified head>
+   # no merge queue:
+   gh api --method PUT repos/<owner>/<repo>/pulls/<top PR>/merge-async \
+     -f merge_action=direct_merge -f merge_method=<method> -f sha=<top verified head>
+   ```
 
-     While the result's `status` is `pending`, poll
-     `gh api repos/<owner>/<repo>/pulls/<top PR>/merge-async/<uuid>`. `merged` or `enqueued`
-     means submitted. `failed` means nothing landed: read its message and return to step 2.
-     "Stack needs to be rebased" means a lower layer has commits the layer above lacks: restack
-     through gh-stack, or, where the project forbids rewriting its PR branches, merge each
-     layer's base into it from the bottom up. Either way, take the new heads through step 2
-     before you push them.
+   Submit only this way. `gh stack merge` sends no head SHA. `gh pr merge`, `pull_request_merge`,
+   and connectors can't all take a stack layer, and on a queue base they can arm auto-merge
+   instead of queueing. While the result's `status` is `pending`, poll
+   `gh api repos/<owner>/<repo>/pulls/<top PR>/merge-async/<uuid>`. `merged` or `enqueued` means
+   submitted. `failed` means nothing landed: read its message and return to step 2. A 404 means
+   the repository has no merge API: report that blocker. "Stack needs to be rebased" means a lower layer has commits the layer above lacks:
+   restack through gh-stack, or, where the project forbids rewriting its PR branches, merge each
+   layer's base into it from the bottom up. Either way, take the new heads through step 2
+   before you push them.
 
-   These guards check the head only at submission, and for a stack only the top layer's head.
-   So before submitting a stack or into a merge queue, confirm that each branch in the set is
-   yours, or that every other writer to it (people, threads, automation) has stopped until the
-   set merges. If you can't confirm that, return to the caller instead of submitting. A direct
-   merge of one PR needs no such check, because GitHub applies its head guard as it merges.
+   The pin checks only the top PR's head, and only at submission. So before submitting a stack
+   or into a merge queue, confirm that each branch in the set is yours, or that every other
+   writer to it (people, threads, automation) has stopped until the set merges. If you can't
+   confirm that, return to the caller instead of submitting.
 
    Confirm with `python3 <pr skill folder>/scripts/pr_state.py <number or URL> --head <verified head>`
    that each PR reports `merged`. Queued work is still pending. While it is queued, a read that
