@@ -82,45 +82,38 @@ limits.
    and stop; otherwise return the gap to step 2. Land the set only when all of it is ready.
 
    **Execute and confirm:** follow repository merge settings, protections, and queues, and leave
-   branch deletion to cleanup. Submit every landing, one PR or a stack, through GitHub's merge
-   API pinned to the verified head of its top PR: the PR itself, or the top layer you land (every
-   unmerged layer below it lands too).
+   branch deletion to cleanup. The submission pins only the top PR's head, at submission. So
+   before submitting a stack or into a merge queue, confirm that no one but you (people, threads,
+   automation) will push to any branch in the set until it merges. If you can't confirm that,
+   return to the caller instead of submitting.
+
+   Submit every stack and every merge-queue landing with, outside the sandbox like `pr_state`:
 
    ```sh
-   # merge queue on the base:
-   gh api --method PUT repos/<owner>/<repo>/pulls/<top PR>/merge-async \
-     -f merge_action=merge_queue -f sha=<top verified head>
-   # no merge queue:
-   gh api --method PUT repos/<owner>/<repo>/pulls/<top PR>/merge-async \
-     -f merge_action=direct_merge -f merge_method=<method> -f sha=<top verified head>
+   python3 <merge skill folder>/scripts/land.py <PR>=<verified head> [<PR>=<verified head> ...] [--method <method>]
    ```
 
-   Use this call for every stack and every merge-queue submission. `gh stack merge` sends no head
-   SHA. `gh pr merge`, `pull_request_merge`, and connectors can't all take a stack layer, and on a
-   queue base they can arm auto-merge instead of queueing. For one unstacked PR without a merge
-   queue, a host merge tool that takes the expected head also works: `pull_request_merge` with its
-   repository, number, and `expectedHeadSha`, without `auto`. A 404 on submission means the
-   repository has no merge API: report that blocker. While the result's
-   `status` is `pending`, poll `gh api repos/<owner>/<repo>/pulls/<top PR>/merge-async/<uuid>`;
-   if polling fails, read the PRs on GitHub before you retry or report. `merged` or `enqueued`
-   means submitted. `failed` means nothing landed: read its message and return to step 2. "Stack needs to be rebased" means a lower layer has commits the layer above lacks:
-   restack through gh-stack, or, where the project forbids rewriting its PR branches, merge each
-   layer's base into it from the bottom up. Either way, take the new heads through step 2
-   before you push them.
+   Name every unmerged layer up to the top one you land. It re-reads every head, refuses a moved
+   one or an unnamed lower layer, then submits GitHub's merge API with the top head pinned (queue
+   or direct, from the base) and polls the result. `gh stack merge` pins nothing, and
+   `gh pr merge`, `pull_request_merge`, and connectors can't all take a stack layer and can arm
+   auto-merge on a queue base. For one unstacked PR without a merge queue, `pull_request_merge`
+   with its repository, number, and `expectedHeadSha`, without `auto`, also works.
 
-   The pin checks only the top PR's head, and only at submission. So before submitting a stack
-   or into a merge queue, confirm that no one but you (people, threads, automation) will push to
-   any branch in the set until it merges. If you can't confirm that, return to the caller
-   instead of submitting.
+   Act on its exit code: `0` means merged or enqueued. `2` means blocked, with nothing landed:
+   handle its message as in step 2. "Stack needs to be rebased" means a lower layer has commits
+   the layer above lacks: restack through gh-stack, or, where the project forbids rewriting its
+   PR branches, merge each layer's base into it from the bottom up; either way, take the new
+   heads through step 2 before you push them. `3` means still pending: rerun the same command,
+   which resumes that request. `1` means a read failed: read the PRs on GitHub before you retry.
 
    Confirm with `python3 <pr skill folder>/scripts/pr_state.py <number or URL> --head <verified head>`
    that each PR reports `merged`. Queued work is still pending. While it is queued, a read that
    shows `the head moved` on any PR is a stop: dequeue the set's lowest queued PR (the stack
    layers above it leave the queue too) and confirm before anything else:
-   `gh api graphql -f query='mutation{dequeuePullRequest(input:{id:"<PR node ID>"}){clientMutationId}}'`. After a failed or
-   timed-out submission, read GitHub before you retry. If it reports `state: MERGED` with
-   `the head moved`, commits you didn't verify landed; read them and tell the user what landed
-   before you finish any issue.
+   `gh api graphql -f query='mutation{dequeuePullRequest(input:{id:"<PR node ID>"}){clientMutationId}}'`.
+   If it reports `state: MERGED` with `the head moved`, commits you didn't verify landed; read
+   them and tell the user what landed before you finish any issue.
 
 4. **Finish issues.** Check linked or task-scoped issues against their acceptance criteria and
    intended delivery branch. Confirm automatic closure, or close a fully resolved open issue as

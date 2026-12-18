@@ -891,7 +891,10 @@ Delegation, review, and delivery belong to the caller.
 
 ## merge
 
-- Local: `skills/merge` (SreeStack).
+- Local: `skills/merge` (SreeStack). `scripts/land.py` submits through GitHub's
+  merge-async API with `sha`; that `sha` guards stacked and unstacked PRs, and
+  that GitHub accepts layers updated by merge commit, were observed on SreeStack
+  scratch branches on 2026-12-17. Merge-queue behavior is unverified (#260).
 
 ## prototype
 
