@@ -1,11 +1,42 @@
 # ASC ad hoc distribution
 
-Use the experimental `asc distribute` workflow to turn an existing iOS archive
-into a private, verified install link for registered devices. Use the [TestFlight](../asc-testflight-orchestration/guide.md) or
-[App Store release](../asc-release-flow/guide.md) guide instead when the build should go through Apple-hosted
-distribution.
+Choose a private install route for registered devices. For Apple-hosted
+distribution, use [TestFlight](../asc-testflight-orchestration/guide.md)
+or [App Store release](../asc-release-flow/guide.md).
 
-Confirm the installed contract before acting:
+## Install over a tailnet
+
+When the phone is away from the Mac and both can reach the same tailnet,
+use the signing host's temporary OTA helper. This route needs no bucket.
+
+1. Confirm the intended phone is in the [ad hoc profile](https://developer.apple.com/help/account/provisioning-profiles/create-an-ad-hoc-provisioning-profile/).
+   Check [signing setup](../asc-signing-setup/guide.md) before registering devices
+   or creating profiles. Get authorization for missing account changes. An install
+   can replace an existing app with the same bundle ID.
+2. On the signing Mac, [archive and export](../asc-xcode-build/guide.md) with
+   `--method release-testing`. Keep the IPA private. Check `asc distribute inspect --help`
+   and `asc distribute prepare --help`. Verify device membership privately if
+   needed. Never paste device lists into logs or chat.
+3. Find the OTA command in the host instructions and pass it the exported IPA.
+   The helper should run `asc distribute prepare` for local verification, then
+   serve only the install page, XML manifest and verified IPA over
+   [Tailscale Serve](https://tailscale.com/docs/reference/tailscale-cli/serve).
+   `prepare` alone generates no install URL. Keep existing routes intact and
+   never enable Funnel. If the helper is unavailable, report the missing
+   prerequisite before changing hosting or audience.
+4. From another tailnet node, check the page's `itms-services` link, fetch its
+   HTTPS manifest, and compare the referenced IPA's SHA-256 with the export.
+   Share the **HTTPS page** and expiry only with the intended tester through
+   an approved private channel. Keep the Mac awake and Tailscale connected.
+   Open in Safari, tap Install, then confirm the app launches on the phone.
+   Report download verification and device installation separately.
+5. Stop the temporary session after use or let it expire. Check that its
+   route is gone without resetting Serve.
+
+## Private S3-compatible hosting
+
+The experimental `asc distribute` workflow turns an existing iOS archive into
+a private, verified install link. Confirm the installed contract before acting.
 
 ```bash
 asc distribute --help
@@ -16,14 +47,14 @@ asc distribute status --help
 asc distribute verify --help
 ```
 
-## Choose the workflow
+### Choose the workflow
 
 - Use `plan` -> `apply` -> `resume`/`status` -> `verify` for an end-to-end,
   hash-authorized run starting from an `.xcarchive`.
 - Use `inspect` -> `prepare` -> `publish` only when the caller already owns the
   ad hoc IPA and wants to operate the lower-level boundaries separately.
 
-## Guardrails
+### Guardrails
 
 - Treat the distribution spec, devices file, PKCS#12 identity, password file,
   run state, and exact install-link artifact as private. Keep them out of Git and
@@ -43,7 +74,7 @@ asc distribute verify --help
 - Input drift, an immutable-object conflict, expired signing material, or an
   expired private link requires a new plan. Do not force the old run forward.
 
-## Preconditions
+### Preconditions
 
 - An existing iOS `.xcarchive` with one main app target. Embedded apps,
   extensions, Watch apps, and App Clips make the v1 plan not ready.
@@ -58,7 +89,7 @@ asc distribute verify --help
   certificates, and profiles.
 - An existing S3-compatible bucket and valid credentials.
 
-## 1. Create the private distribution spec
+### 1. Create the private distribution spec
 
 Relative paths resolve from the spec directory. The spec does not interpolate
 environment variables or accept credentials. A representative private config is:
@@ -105,7 +136,7 @@ chmod 600 ".asc/distribution/config.json" ".asc/distribution/devices.json"
 chmod 600 ".asc/signing/distribution.p12" ".asc/secrets/distribution-p12-password"
 ```
 
-## 2. Plan without mutation
+### 2. Plan without mutation
 
 ```bash
 asc distribute plan \
@@ -120,7 +151,7 @@ Inspect `ready`, `planHash`, signing validity, destination, and the complete
 ordered `effects` inventory. Resolve blockers and create a new plan when
 `ready` is false. Do not infer readiness from exit code alone.
 
-## 3. Apply the exact authorized plan
+### 3. Apply the exact authorized plan
 
 After approval of the exact effects, pass the full 64-character hash:
 
@@ -136,7 +167,7 @@ Missing, malformed, or unequal confirmation is rejected before side effects.
 Success means publication and live fetch verification completed; it does not
 mean a device installed or launched the app.
 
-## 4. Inspect, resume, and verify
+### 4. Inspect, resume, and verify
 
 Use the returned `runId`:
 
@@ -157,7 +188,7 @@ The exact private install URL is a bearer credential stored only in the
 owner-private link artifact reported by the completed run. Share it only with
 the intended tester through an approved private channel.
 
-## Lower-level IPA workflow
+### Lower-level IPA workflow
 
 Use this lane when signing and export are already complete. Pass the exact
 `bundleDir` returned by `prepare` to `publish`:
