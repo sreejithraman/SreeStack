@@ -55,6 +55,10 @@ complete. An explicit abandonment request establishes abandonment only for its i
 and task-owned changes. For housekeeping, verify completion or abandonment separately for each
 branch, folder, or task; preserve unique commits unless explicitly abandoned or authorized.
 
+Before calling a branch unfinished, look up PRs by its name
+(`gh pr list --head <branch> --state all --json number,state,headRefOid`). A squash merge leaves the
+branch's own commits out of the base, so commits ahead of the base do not show that work never landed.
+
 ## 3. Clean eligible resources
 
 - **Review surfaces, dev processes, Mac apps, simulators/emulators, and Xcode DerivedData:**
@@ -65,6 +69,13 @@ branch, folder, or task; preserve unique commits unless explicitly abandoned or 
   build folders or proven-disposable task directories while keeping retained app data and ignored
   user data. Remove a shared build cache only after user approval, when no build is active and no
   other worktree can use it.
+- **Git repositories inside a target** (including package clones in build folders): another checkout
+  can borrow their objects. Search the sibling checkouts for `objects/info/alternates` files that name
+  the target, and keep the repository while any does; removing it breaks every borrower.
+- **Saved copies:** when the user clears work that holds unique changes, save only what no command or
+  remote can bring back. Commit uncommitted changes and loose commits to
+  `refs/cleanup/<date>/<worktree>`, and move irreplaceable ignored files to one dated folder. List the
+  build output, logs, and downloads you leave out, and propose a date to delete the copies.
 - **Worktrees:** identify each exact inactive worktree and inspect its status, ignored files,
   `HEAD`, branch, and host ownership. Preserve active worktrees and user data; leave the current
   worktree in place for Codex. A clean detached worktree can still hold unique commits — remove
@@ -102,3 +113,7 @@ Confirm stopped processes have exited, kept devices have the expected power/inst
 temporary devices are absent from inventory, and removed folders or resources are absent on disk.
 When a repository is in scope, recheck changed refs, affected worktrees, and the local default
 branch against its upstream. Report the outcomes required above and state partial cleanup plainly.
+
+For each item kept or saved, say what it is, whether another copy exists, and whether you recommend
+keeping or deleting it. Before calling something the only copy, check where the project stores it (its
+remote, releases, or content bucket); if you did not check, say so.
