@@ -55,9 +55,15 @@ complete. An explicit abandonment request establishes abandonment only for its i
 and task-owned changes. For housekeeping, verify completion or abandonment separately for each
 branch, folder, or task; preserve unique commits unless explicitly abandoned or authorized.
 
-Before calling a branch unfinished, look up PRs by its name
-(`gh pr list --head <branch> --state all --json number,state,headRefOid`). A squash merge leaves the
+Before calling a branch or detached commit unfinished, look for its PR with
+`gh pr list --head <branch> --state all --json number,state,headRefOid,baseRefName`, or with
+`gh api "repos/{owner}/{repo}/commits/<sha>/pulls"` when the name finds none. A squash merge leaves the
 branch's own commits out of the base, so commits ahead of the base do not show that work never landed.
+Count it as landed only when the PR is merged into the intended base and its head equals or contains
+the tip; a reused branch name can match an unrelated PR.
+
+Before calling something the only copy, check where the project stores it (its remote, releases, or
+content bucket). If you did not check, say so.
 
 ## 3. Clean eligible resources
 
@@ -69,13 +75,20 @@ branch's own commits out of the base, so commits ahead of the base do not show t
   build folders or proven-disposable task directories while keeping retained app data and ignored
   user data. Remove a shared build cache only after user approval, when no build is active and no
   other worktree can use it.
-- **Git repositories inside a target** (including package clones in build folders): another checkout
-  can borrow their objects. Search the sibling checkouts for `objects/info/alternates` files that name
-  the target, and keep the repository while any does; removing it breaks every borrower.
-- **Saved copies:** when the user clears work that holds unique changes, save only what no command or
-  remote can bring back. Commit uncommitted changes and loose commits to
-  `refs/cleanup/<date>/<worktree>`, and move irreplaceable ignored files to one dated folder. List the
-  build output, logs, and downloads you leave out, and propose a date to delete the copies.
+- **Git repositories being removed** (clones, and package clones in build folders): a checkout you are
+  keeping can borrow their objects, and removal breaks it. Search the other known checkouts and their
+  build folders for `objects/info/alternates` files, and resolve each entry to its real path (relative
+  entries start at that `objects` folder). Keep a repository while a checkout outside the removal set
+  borrows from it, and report which folders you searched.
+- **Saved copies:** when the user asks to clear work that holds unique changes without saying to discard
+  them, save only what no command, remote, or project store can bring back, and verify each copy before
+  removing its source. Never commit secrets.
+  - Changes and loose commits: detach `HEAD` so the branch tip stays put, commit the changes, then give
+    each unique tip its own ref with
+    `git update-ref refs/cleanup/<date>/<worktree>-<short-sha> <commit> ""`, which fails if the ref exists.
+    If that repository is also being removed, write a `git bundle` of those refs.
+  - Bundles and irreplaceable ignored files: one dated folder outside every target and temporary folder.
+  - List the build output, logs, and downloads you leave out, and propose a date to delete the copies.
 - **Worktrees:** identify each exact inactive worktree and inspect its status, ignored files,
   `HEAD`, branch, and host ownership. Preserve active worktrees and user data; leave the current
   worktree in place for Codex. A clean detached worktree can still hold unique commits — remove
@@ -115,5 +128,4 @@ When a repository is in scope, recheck changed refs, affected worktrees, and the
 branch against its upstream. Report the outcomes required above and state partial cleanup plainly.
 
 For each item kept or saved, say what it is, whether another copy exists, and whether you recommend
-keeping or deleting it. Before calling something the only copy, check where the project stores it (its
-remote, releases, or content bucket); if you did not check, say so.
+keeping or deleting it.

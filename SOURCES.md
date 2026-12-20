@@ -881,10 +881,10 @@ Mac apps, processes, and simulators/emulators live in
 to its manager. Run receipts support recovery and host-output cleanup; legacy
 ownership can still be reconstructed without launch-time bookkeeping.
 Preserves shared installs, retained data, inspection lifetimes, and resources
-needed by unmerged stack layers. Looks up merged PRs by branch name before
-calling work unfinished, keeps repositories whose objects another checkout
-borrows, saves only irreplaceable work under dated refs, and gives a keep-or-delete
-recommendation for each item left.
+needed by unmerged stack layers. Looks up merged PRs by branch name
+or commit before calling work unfinished, keeps repositories whose objects a kept
+checkout borrows, saves only irreplaceable work under dated refs or in a dated
+folder, and gives a keep-or-delete recommendation for each item left.
 
 ## show-dont-tell
 
