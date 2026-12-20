@@ -49,11 +49,23 @@ multiple clear candidates separately.
 
 Inspect staged, unstaged, and untracked files in affected worktrees. For an explicitly scoped task
 directory, inspect its contents, ownership, retained or ignored user data, nested checkouts, and
-active consumers before treating the directory as disposable. A merged PR establishes completion
-only for its verified merge-time source head; a branch tip reachable from its intended base is also
-complete. An explicit abandonment request establishes abandonment only for its identified commits
-and task-owned changes. For housekeeping, verify completion or abandonment separately for each
-branch, folder, or task; preserve unique commits unless explicitly abandoned or authorized.
+active consumers before treating the directory as disposable.
+
+A commit has **landed** when it is reachable from its intended base, or when it equals or is an
+ancestor of the verified merge-time source head of a PR merged into that base. Landed work is
+complete; later commits on the same branch are not. An explicit abandonment request establishes
+abandonment only for its identified commits and task-owned changes. For housekeeping, verify
+completion or abandonment separately for each branch, folder, or task; preserve unique commits unless
+explicitly abandoned or authorized.
+
+Before calling a branch or detached commit unfinished, look for its PR with
+`gh pr list --head <branch> --state all --json number,state,headRefOid,baseRefName`. If no result's
+head matches or contains the tip, try `gh api "repos/{owner}/{repo}/commits/<sha>/pulls"`: a reused
+branch name can return an unrelated PR. A squash merge leaves the branch's own commits out of the
+base, so commits ahead of the base do not show that work never landed.
+
+Before calling something the only copy, check where the project stores it (its remote, releases, or
+content bucket). If you did not check, say so.
 
 ## 3. Clean eligible resources
 
@@ -65,17 +77,30 @@ branch, folder, or task; preserve unique commits unless explicitly abandoned or 
   build folders or proven-disposable task directories while keeping retained app data and ignored
   user data. Remove a shared build cache only after user approval, when no build is active and no
   other worktree can use it.
+- **Git repositories being removed** (clones, and package clones in build folders): a checkout you are
+  keeping can borrow their objects, and removal breaks it. Search the other known checkouts and their
+  build folders for `objects/info/alternates` files, and resolve each entry to its real path (relative
+  entries start at that `objects` folder). Keep a repository while a checkout outside the removal set
+  borrows from it, and report which folders you searched.
+- **Saved copies:** when the user asks to clear work that holds unique changes without saying to discard
+  them, save only what no command, remote, or project store can bring back, and verify each copy before
+  removing its source. Never commit secrets.
+  - Changes and loose commits: detach `HEAD` so the branch tip stays put, commit the changes, then give
+    each unique tip its own ref with
+    `git update-ref refs/cleanup/<date>/<worktree>-<short-sha> <commit> ""`, which fails if the ref exists.
+    If that repository is also being removed, write a `git bundle` of those refs.
+  - Bundles and irreplaceable ignored files: one dated folder outside every target and temporary folder.
+  - List the build output, logs, and downloads you leave out, and propose a date to delete the copies.
 - **Worktrees:** identify each exact inactive worktree and inspect its status, ignored files,
   `HEAD`, branch, and host ownership. Preserve active worktrees and user data; leave the current
   worktree in place for Codex. A clean detached worktree can still hold unique commits — remove
-  it only when `HEAD` is reachable from a retained ref or intended base, or the user explicitly
+  it only when `HEAD` has landed or is reachable from a retained ref, or the user explicitly
   abandoned those commits. Inspect any host cleanup command before using it; otherwise remove
   only a worktree that is clean or contains solely identified, explicitly abandoned task changes
   with no retained ignored data. When removing a worktree on macOS/Xcode, also clean its
   DerivedData under development resource cleanup.
 - **Branches and refs:** recheck each tip and worktree use immediately before deleting. For
-  merged work (including squash merges), the tip must still equal the verified merge-time source
-  head or be reachable from the intended base. Retain and report any branch that advanced beyond
+  merged work, the tip must still have landed. Retain and report any branch that advanced beyond
   completed or explicitly abandoned work (or whose eligibility cannot be proved). Retain any
   remote branch used as an open PR's head or base. Delete a remote branch only when eligible and
   in scope (merged task, explicitly abandoned task, or explicit request for that remote branch),
@@ -102,3 +127,6 @@ Confirm stopped processes have exited, kept devices have the expected power/inst
 temporary devices are absent from inventory, and removed folders or resources are absent on disk.
 When a repository is in scope, recheck changed refs, affected worktrees, and the local default
 branch against its upstream. Report the outcomes required above and state partial cleanup plainly.
+
+For each item kept or saved, say what it is, whether another copy exists, and whether you recommend
+keeping or deleting it.
