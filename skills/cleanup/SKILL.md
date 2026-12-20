@@ -49,18 +49,20 @@ multiple clear candidates separately.
 
 Inspect staged, unstaged, and untracked files in affected worktrees. For an explicitly scoped task
 directory, inspect its contents, ownership, retained or ignored user data, nested checkouts, and
-active consumers before treating the directory as disposable. A merged PR establishes completion
-only for its verified merge-time source head; a branch tip reachable from its intended base is also
-complete. An explicit abandonment request establishes abandonment only for its identified commits
-and task-owned changes. For housekeeping, verify completion or abandonment separately for each
-branch, folder, or task; preserve unique commits unless explicitly abandoned or authorized.
+active consumers before treating the directory as disposable.
+
+A commit has **landed** when it is reachable from its intended base, or when it equals or is an
+ancestor of the verified merge-time source head of a PR merged into that base. Landed work is
+complete; later commits on the same branch are not. An explicit abandonment request establishes
+abandonment only for its identified commits and task-owned changes. For housekeeping, verify
+completion or abandonment separately for each branch, folder, or task; preserve unique commits unless
+explicitly abandoned or authorized.
 
 Before calling a branch or detached commit unfinished, look for its PR with
-`gh pr list --head <branch> --state all --json number,state,headRefOid,baseRefName`, or with
-`gh api "repos/{owner}/{repo}/commits/<sha>/pulls"` when the name finds none. A squash merge leaves the
-branch's own commits out of the base, so commits ahead of the base do not show that work never landed.
-Count it as landed only when the PR is merged into the intended base and its head equals or contains
-the tip; a reused branch name can match an unrelated PR.
+`gh pr list --head <branch> --state all --json number,state,headRefOid,baseRefName`. If no result's
+head matches or contains the tip, try `gh api "repos/{owner}/{repo}/commits/<sha>/pulls"`: a reused
+branch name can return an unrelated PR. A squash merge leaves the branch's own commits out of the
+base, so commits ahead of the base do not show that work never landed.
 
 Before calling something the only copy, check where the project stores it (its remote, releases, or
 content bucket). If you did not check, say so.
@@ -92,14 +94,13 @@ content bucket). If you did not check, say so.
 - **Worktrees:** identify each exact inactive worktree and inspect its status, ignored files,
   `HEAD`, branch, and host ownership. Preserve active worktrees and user data; leave the current
   worktree in place for Codex. A clean detached worktree can still hold unique commits — remove
-  it only when `HEAD` is reachable from a retained ref or intended base, or the user explicitly
+  it only when `HEAD` has landed or is reachable from a retained ref, or the user explicitly
   abandoned those commits. Inspect any host cleanup command before using it; otherwise remove
   only a worktree that is clean or contains solely identified, explicitly abandoned task changes
   with no retained ignored data. When removing a worktree on macOS/Xcode, also clean its
   DerivedData under development resource cleanup.
 - **Branches and refs:** recheck each tip and worktree use immediately before deleting. For
-  merged work (including squash merges), the tip must still equal the verified merge-time source
-  head or be reachable from the intended base. Retain and report any branch that advanced beyond
+  merged work, the tip must still have landed. Retain and report any branch that advanced beyond
   completed or explicitly abandoned work (or whose eligibility cannot be proved). Retain any
   remote branch used as an open PR's head or base. Delete a remote branch only when eligible and
   in scope (merged task, explicitly abandoned task, or explicit request for that remote branch),
