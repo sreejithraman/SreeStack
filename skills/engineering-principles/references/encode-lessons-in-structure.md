@@ -8,6 +8,4 @@ those mechanisms cannot encode. Remove redundant reminders once the constraint
 enforces their rule; keep navigation to the supported path where it helps users.
 
 When proving a guard against a recurring failure class, test that an isolated
-historical failing case is rejected and the repaired path passes. This differs
-from building a lever for today's task: it prevents the next occurrence of a
-known failure class.
+historical failing case is rejected and the repaired path passes.

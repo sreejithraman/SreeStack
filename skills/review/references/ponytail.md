@@ -57,6 +57,14 @@ broken. Recommend fixing it once, where all callers route through.
   delegate, files exporting one thing, dead flags and config, and hand-rolled stdlib.
 - Two stdlib options, same size? Take the one that’s correct on edge cases.
   Lazy means writing less code, not picking the flimsier algorithm.
+- Hunt redundant prose: narration comments restating what the code does, section
+  banners, defensive `IMPORTANT` / `do not remove` comments or lint suppressions
+  without a real constraint, unasked READMEs or docs, and `AGENTS.md` reminders
+  that duplicate code or checks that already enforce them (fix confusing
+  structure or encode and verify a check before removing the comment or reminder
+  that covers it, fix the underlying bug before removing a correctness
+  suppression, and preserve legal notices, intentional negative-test assertions
+  such as `@ts-expect-error`, and genuine non-obvious constraints).
 
 Treat these as candidates to prove against actual uses and requirements. Judge
 helpers by reuse, the complexity they hide, or a useful independent name that

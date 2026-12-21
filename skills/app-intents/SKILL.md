@@ -1,6 +1,7 @@
 ---
 name: app-intents
-description: App Intents work on Apple platforms. Use when exposing app actions or content to Apple Intelligence, Siri, Shortcuts, Spotlight, widgets, controls, or hardware entry points; designing AppEntity queries; or diagnosing intent discovery and execution.
+description: Expose Apple-platform app actions and content via App Intents, Siri, Shortcuts, Spotlight, and widgets.
+disable-model-invocation: true
 ---
 
 # App Intents

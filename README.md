@@ -214,22 +214,21 @@ instructions rather than maintaining another API manual.
 | --- | --- |
 | Clarify requirements or architecture | `grilling`, `domain-modeling`, `codebase-design`; optional manual planning commands |
 | Shape a rough idea into ready work | [shape](skills/shape/SKILL.md), started by you; chains `reframe`, `grilling`, `prototype`, `show-me`, and `to-spec` |
-| Form or improve a task brief | `reframe`, requested directly or used by the responsible workflow |
+| Stretch or improve a task brief or prompt | [reframe](skills/reframe/SKILL.md), started by you (and used by `shape`) |
 | Write or maintain skills and agent instructions | [writing-for-agents](skills/writing-for-agents/SKILL.md) |
 | Choose engineering approaches | `engineering-principles`; workflows retain their procedures and checks |
 | Compare independent candidates and synthesize a result | `arena` |
-| Understand current code, historical decisions, or change risks | `how`, `why`, and `blast-radius`, respectively |
-| Explain simply, including for a PM or junior engineer | [explain](skills/explain/SKILL.md) |
+| Understand historical decisions or change risks | `why` and `blast-radius`, respectively |
+| Explain simply and visually, including for a PM or junior engineer | [explain](skills/explain/SKILL.md), started by you |
 | Design a consequential change and guide its implementation | `architect`, using `codebase-design`, `arena`, and experiments |
 | Prevent recurring code mistakes | `correct`, using shared design principles and historical proof |
 | Carry one outcome to its finish line | [implement](skills/implement/SKILL.md), using the relevant platform/domain methods |
 | Coordinate threads, or carry several outcomes to their finish lines | [coordinator](skills/coordinator/SKILL.md), with one Implement owner per outcome |
-| Diagnose or improve website search discoverability | [seo](skills/seo/SKILL.md), including deployed crawl verification |
+| Diagnose or improve website search discoverability | [seo](skills/seo/SKILL.md), started by you, including deployed crawl verification |
 | Run bounded parallel work | [swarm](skills/swarm/SKILL.md), returning results to its caller |
 | Delegate and accept results | `orchestration` supplies shared mechanics; `research` owns cited investigations |
 | Prove behavior | `verify` |
 | Share disposable simulators across agents and projects | [simulator-lifecycle](skills/simulator-lifecycle/SKILL.md), using SimLock |
-| Run complexity, duplication, or mutation tools | `code-quality` |
 | Show results and make them available to try | `show-me` shows results in the thread and makes them easy to try |
 | Get, save, or sign in with credentials | `credentials`; provider mechanics live in its references |
 | Control your real Chrome browser | [browse](skills/browse/SKILL.md), automatically discoverable; CLI-driven via `anomalyco/browse` for logged-in sessions, extensions, lent tabs, and human handoffs |
@@ -243,11 +242,12 @@ instructions rather than maintaining another API manual.
 | Transfer context or improve the environment | Explicit `handoff` or `retro` |
 | Improve the stack's skills and checks from evidence | [tune-stack](skills/tune-stack/SKILL.md), started by you; chains `retro` and `correct`, and proves each change against the old version |
 
-[SEO](skills/seo/SKILL.md) is automatically discoverable for website search work.
-For example, “Find why our public product pages aren't indexed and fix it”
-returns a diagnosis, supported fixes, and verification of deployed responses
-when the changes are live. Search Console access improves the evidence but is
-not required for repository and public-response checks.
+[SEO](skills/seo/SKILL.md) is user-invoked (`/seo` in Claude Code or `$seo` in
+Codex) for website search work. For example, “Find why our public product pages
+aren't indexed and fix it” returns a diagnosis, supported fixes, and
+verification of deployed responses when the changes are live. Search Console
+access improves the evidence but is not required for repository and
+public-response checks.
 
 Use only the skills triggered by the task. A small change needs no global mode,
 mandatory design panel, or planning registry. Specialists retain their current
@@ -263,22 +263,12 @@ For example, “Correct this skill's command example” uses a focused check, an
 “Rewrite this skill” starts fresh from its job and real requests. Context-savings
 claims need measured trials with validated isolation.
 
-[Reframe](skills/reframe/SKILL.md) forms a brief from the user's request and
-context. It scales to what is unsettled: a precise request may need only a
-concise confirmation. The calling workflow reuses the settled brief through
-execution and revisits it when evidence or user direction changes. Material
-scope or tradeoff changes need authorization; routine framing adds no approval
-checkpoint.
-
-You can also invoke `$reframe` in Codex or `/reframe` in Claude Code directly.
-For example, “Be more ambitious about helping users recover from upload errors,
-preserving existing upload behavior” returns a brief with a stronger outcome,
-methods, needed setup, and suitable evaluation. It can propose harder targets or
-a lasting workflow; execution follows the authorized scope. Ask to rewrite a
-prompt to receive a copyable version of that brief.
-It needs the task context and relevant evidence; investigation may need the
-project's tools. Reframing alone ends with the brief. When another workflow
-calls it, Reframe returns the brief to that owner, which continues execution.
+[Reframe](skills/reframe/SKILL.md) is user-invoked (`$reframe` in Codex or
+`/reframe` in Claude Code, and used inside `/shape`). For example, “Be more
+ambitious about helping users recover from upload errors, preserving existing
+upload behavior” returns a brief with a stronger outcome, methods, needed
+setup, and suitable evaluation, or a copyable prompt when prompt rewriting is
+asked. Reframing alone ends with the brief.
 
 [Shape](skills/shape/SKILL.md) turns a rough idea into ready work through
 conversation. Start it with `/shape` in Claude Code or `$shape` in Codex. It keeps
@@ -349,9 +339,9 @@ Implement and Swarm work on their own; Coordinator uses them as tools.
 all use: model selection, briefs, decision requests, holds, and acceptance.
 
 [Engineering Principles](skills/engineering-principles/SKILL.md) is automatically
-discoverable. Its task-based index links to 24 reference files, one per principle,
-for data and interface design, simplification, state and migration, evidence,
-and execution. Specialist workflows point to useful guidance for design and
+discoverable. Its task-based index links to 19 principle files plus a shared
+measurement-validity reference, for data and interface design, simplification,
+state and migration, evidence, and execution. Specialist workflows point to useful guidance for design and
 implementation.
 Review prompts retain their wording and criteria. The principles guide choices;
 the workflow owns its steps and completion criteria. For example, “Design this
@@ -472,15 +462,11 @@ a migration plan. Technical experiments cover interfaces, callers, state, and
 performance; [prototype](skills/prototype/SKILL.md) owns UI experiments. Both
 planning workflows keep production implementation for the requested finish line.
 
-[How](skills/how/SKILL.md), [Why](skills/why/SKILL.md), and
-[Blast Radius](skills/blast-radius/SKILL.md) answer three different questions:
-how the system works now, what decisions produced its shape, and what a proposed
-change could break elsewhere. All three support automatic discovery and direct
-invocation. For example, “How does our import retry flow work?” returns a traced
-explanation with key code locations and gaps; historical motivation and proposed
-redesign stay with their own workflows. How needs repository access; optional
-runtime checks need the project's tools, and historical investigations may need
-access to linked records.
+[Why](skills/why/SKILL.md) and [Blast Radius](skills/blast-radius/SKILL.md)
+answer two different questions: what decisions produced the code's shape, and
+what a proposed change could break elsewhere. Both support automatic discovery
+and direct invocation. Historical investigations may need access to linked
+records.
 
 If you linked `code-why` or `change-safety` from an earlier version, replace those
 skill symlinks with `why` and `blast-radius` after updating your clone.
@@ -503,22 +489,8 @@ prototypes to storyboard concept divergence and separate look passes;
 technical experiments test behavior and caller assumptions. Existing review
 and verification skills assess the integrated result.
 
-The [gauntlet-loop skill](skills/gauntlet-loop/SKILL.md) is also user-invoked:
-use `$gauntlet-loop` in Codex or `/gauntlet-loop` in Claude Code with a goal and
-optionally a specific reference. It returns a prompt for a builder-and-critic
-loop. Writing the prompt needs no extra tools; running it needs independent
-agents and access to the reference and generated output.
 Domain skills use `GLOSSARY.md` for new layouts and preserve configured or
 existing legacy `CONTEXT.md` glossary paths.
-
-[Show, Don't Tell](skills/show-dont-tell/SKILL.md) is automatically discoverable
-for code and documentation clarity passes and callable from other skills. Invoke
-`$show-dont-tell` in Codex or `/show-dont-tell` in Claude Code with files or a
-diff to reduce the explanations and reminders they need. It favors self-documenting
-code, one home for each rule, and ADRs for consequential decisions. Documentation
-earns its place by supplying necessary knowledge agents cannot cheaply and reliably
-obtain elsewhere; legal notices remain protected. PR preparation invokes it
-before the existing review; merge checks that current review includes the pass.
 
 [SreeStack setup](skills/setup-sreestack/SKILL.md) is the manual
 `setup-sreestack` entry point for project workflow conventions, glossary/ADR
@@ -543,8 +515,9 @@ map and reports drift. Project repositories supply the harnesses, so linking thi
 skill doesn't install a browser, device, or terminal tool.
 
 [Verification maps](skills/setup-sreestack/references/verification-map.md) are for
-your own repos. `setup-sreestack` creates and maintains them when you ask. [Reframe](skills/reframe/SKILL.md) plans how a result will be judged,
-including qualitative work and candidate comparisons.
+your own repos. `setup-sreestack` creates and maintains them when you ask.
+[Acceptance guidance](skills/verify/references/acceptance.md) plans how a result
+will be judged, including qualitative work and candidate comparisons.
 
 Authenticated checks reuse designated test accounts and their existing access
 setup. Verify checks credential access and secure delivery before login, and
@@ -613,29 +586,15 @@ Linking the skill alone does not install SimLock or integrate project runners.
 T3 interactive work requires its supported route to the same SimLock lease.
 Retained app data stays outside the disposable pool; expiry can wipe pooled data.
 
-### Code quality tools
-
-[Code Quality](skills/code-quality/SKILL.md) runs Crapper, Dryer, and Mutator and
-returns their reports. Invoke it with `$code-quality` in Codex or `/code-quality`
-in Claude Code. [Setup](skills/code-quality/references/setup.md) lives with the skill.
-
-### Store screenshot design
-
-The [koubou skill](skills/koubou/SKILL.md) designs and iterates on App Store
-screenshots from real app captures. It includes style intake, narrative and
-copy planning, device geometry, HTML/CSS composition, and visual verification.
-Follow its [setup guide](skills/koubou/references/setup.md) for the CLI and HTML
-renderer. App capture follows the project's run scripts and the host's device tooling.
-
 ### Product illustrations and demos
 
-The [stageshow skill](skills/stageshow/SKILL.md) creates faux product UI stills,
-animated cursor demos, and bento grids for marketing pages and docs. It includes
-the upstream React/CSS kit, examples, playground, and capture tools unchanged.
-Follow its [setup and usage guide](skills/stageshow/README.md) to run the examples.
-When copying kit or example source into another project, include the
-[Stageshow MIT notice](licenses/benjitaylor-stageshow.txt) and applicable
-[asset notices](skills/stageshow/NOTICE.md).
+The user-invoked [stageshow skill](skills/stageshow/SKILL.md) creates faux
+product UI stills, animated cursor demos, and bento grids for marketing pages
+and docs. It includes the upstream React/CSS kit, examples, playground, and
+capture tools unchanged. Follow its [setup and usage guide](skills/stageshow/README.md)
+to run the examples. When copying kit or example source into another project,
+include the [Stageshow MIT notice](licenses/benjitaylor-stageshow.txt) and
+applicable [asset notices](skills/stageshow/NOTICE.md).
 
 ### Visual taste and canvases
 
@@ -747,7 +706,6 @@ uses and adapts:
 - [DeepSeek Harness Team](https://github.com/deepseek-ai/dsh-superagent-prototype) — coordination, attention, handoff, and visual-comparison ideas; instructions are independently written.
 - [Lucide Icons and Contributors](https://github.com/lucide-icons/lucide), with Feather-derived work by Cole Bemis — coordinator command center icons.
 - [Suraj Sharma](https://x.com/suraj_sharma14/status/2116062550416871512) and [Rakesh Patel](https://x.com/rakeshpatelco/status/2116065801279291422) — website SEO coverage and deployed crawl verification ideas; instructions are independently written.
-- [David Collado / Koubou](https://github.com/bitomule/Koubou) — App Store screenshot design workflow and supporting references.
 - [Julien Thibeaut / ibelick skills](https://github.com/ibelick/skills) — the `extract-taste` and `create-canvas` skills.
 - [Benji Taylor / Stageshow](https://github.com/benjitaylor/skills) — product UI illustrations, animated demos, and the bundled React kit and examples.
 - [Matt Pocock](https://github.com/mattpocock/skills) — engineering and productivity skills, including implementation, multi-outcome coordination, and the Standards and Spec review rules.
@@ -755,7 +713,7 @@ uses and adapts:
 - John Ousterhout — deep-module and design-it-twice concepts used in Codebase Design.
 - David Khourshid — state-machine modeling and UI-independent logic informing Engineering Principles; no upstream prose or code copied.
 - [Felix Rieseberg](https://felixrieseberg.com/how-to-be-more-ambitious-a-tutorial-for-humans-with-models/) and [Ray Amjad](https://www.youtube.com/watch?v=RbfQayMNtJc) — outcome, depth, range, and verification ideas informing Reframe and goal execution; instructions are independently written.
-- [Jay E / RoboNuggets](https://github.com/robonuggets/gauntlet-loop) — the adapted `gauntlet-loop` prompt-writing skill (CC BY 4.0), based on [Matt Shumer's technique](https://github.com/mshumer/Claude-of-Duty/blob/main/prompt.md), and [be-ambitious](https://github.com/robonuggets/be-ambitious), which informed independently written Reframe guidance. Source records are in [SOURCES.md](SOURCES.md).
+- [Jay E / RoboNuggets](https://github.com/robonuggets/be-ambitious) — `be-ambitious`, which informed independently written Reframe guidance. Source records are in [SOURCES.md](SOURCES.md).
 - [HumanLayer / Dex Horthy](https://github.com/humanlayer/skills) — visual explanation guidance credited by Matt Pocock's PR skill.
 - [Emil Kowalski](https://github.com/emilkowalski/skills) — animation, motion and gesture behavior, typography and materials, interface access/input, and interface-review guidance.
 - [Jakub Antalík’s transitions.dev](https://github.com/Jakubantalik/transitions.dev) — motion pattern references and tuning guidance used by `animate`.
@@ -765,14 +723,12 @@ uses and adapts:
 - [Cursor](https://github.com/cursor/plugins) — the Thermo Nuclear Code Quality Review.
 - [OpenAI’s Codex plugin](https://github.com/openai/codex-plugin-cc) — adversarial review criteria.
 - [Gemini CLI’s code-review extension](https://github.com/gemini-cli-extensions/code-review) — review criteria used by Gemini reviewers.
-- [Lauren Tan’s pstack](https://github.com/cursor/plugins/tree/main/pstack) — `arena`, `architect`, `how`, `show-dont-tell`, `correct`, `engineering-principles`, and ideas for `explain`, `verify`, `blast-radius`, `why`, `codebase-design`, `diagnosing-bugs`, `pr`, `handoff`, `coordinator`, `swarm`, and `orchestration`.
+- [Lauren Tan’s pstack](https://github.com/cursor/plugins/tree/main/pstack) — `arena`, `architect`, `correct`, `engineering-principles`, and ideas for `explain`, `verify`, `blast-radius`, `why`, `codebase-design`, `diagnosing-bugs`, `pr`, `handoff`, `coordinator`, `swarm`, and `orchestration`.
 - [Anomaly / OpenCode Browse](https://github.com/anomalyco/browse) — external browser CLI and Chromium extension used by `browse`.
-- [Robert C. Martin’s Crapper](https://github.com/unclebob/crapper), [Dryer](https://github.com/unclebob/dryer), and [Mutator](https://github.com/unclebob/mutator) — external tools used by `code-quality`.
 - [Uzair Ansar’s p3-stack](https://github.com/uzairansaruzi/p3-stack) — T3 workflow comparison informing app/runtime boundaries, PR monitoring, and continuity; no upstream prose or code copied.
 - [t3dotgg’s tstack](https://github.com/t3dotgg/tstack) — ideas for `catch-up` and PR watcher ownership and handoff; no upstream prose or code copied.
 - [Callstack’s SimLock](https://github.com/callstackincubator/simlock) — adapted skill entrypoint in `simulator-lifecycle`; runtime instructions stay with the installed tool. [MIT notice](licenses/callstackincubator-simlock.txt).
 - [Anthropic’s skills](https://github.com/anthropics/skills) — art-direction guidance used by `ui-design`.
-- [Anthropic’s Claude Plugins Community](https://github.com/anthropics/claude-plugins-community) — the `eli5` skill.
 - [GitHub’s gh-stack](https://github.com/github/gh-stack) — the stacked PR skill.
 - [s0xDk](https://github.com/s0xDk/refactoring-ui-skill) — web-system guidance used by `ui-design`, based on Adam Wathan and Steve Schoger’s work.
 - [Vojta Holik / good-css](https://github.com/vojtaholik/good-css) — modern CSS layout, content, interaction, and motion recipes adapted into `ui-design` and `animate`.

@@ -1,6 +1,7 @@
 ---
 name: ios-haptics
-description: Design, implement, tune, or diagnose haptics in SwiftUI and UIKit iOS apps. Use for system tactile feedback, custom Core Haptics or AHAP patterns, and touch coordinated with motion or sound.
+description: Design, implement, tune, or diagnose system and Core Haptics / AHAP tactile feedback in iOS apps.
+disable-model-invocation: true
 ---
 
 # iOS haptics

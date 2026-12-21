@@ -14,7 +14,7 @@ Establish four things in the existing brief, task record, or temporary plan:
 - **Constraints:** what relevant behavior and obligations must hold.
 - **Evaluation:** how the result will be judged and by whom. For behavior, name
   each claim's independent expected result and how to run it.
-  [Verify](../../verify/SKILL.md) blocks a claim that lacks either.
+  Verify blocks a claim that lacks either.
 
 A few sentences can suffice. Reuse settled decisions and project knowledge;
 no fixed schema, new project document, or whole-app audit is required.
@@ -47,8 +47,9 @@ remains unfinished until they choose or accept it.
 
 For **research and strategy**, distinguish sourced facts, assumptions, and
 hypotheses. Assess source quality, coverage, reasoning, and unresolved questions.
-Validate empirical claims where possible; do not present a recommendation as
-an observed outcome. Use the relevant specialist workflow for the investigation.
+Validate empirical claims where possible (evaluate predictive claims on unseen
+evidence); do not present a recommendation as an observed outcome. Use the
+relevant specialist workflow for the investigation.
 
 Tasks can combine these methods. For example, an interface needs working
 behavior and an assessment of its clarity; neither substitutes for the other.

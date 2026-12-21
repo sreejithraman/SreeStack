@@ -72,9 +72,10 @@ steps into exact proposed changes, findings, and checks.
    exercise the supported touch, pointer, keyboard, focus, announcement, and
    VoiceOver reading paths. Use
    `verify` for visual or interactive acceptance checks. Use `animate` for
-   motion design, `ios-haptics` for iOS tactile feedback, `ui-design` for visual
-   hierarchy and token-system work, and
-   `diagnosing-bugs` when a failure or performance regression needs investigation.
+   motion design, `ui-design` for visual hierarchy and token-system work, and
+   `diagnosing-bugs` when a failure or performance regression needs investigation;
+   offer `/ios-haptics` (`$ios-haptics`) when dedicated iOS tactile feedback work
+   is needed.
 
 After performance diagnosis identifies the bottleneck, use the data-flow and
 composition guidance here to narrow invalidation or reduce body work without

@@ -1,6 +1,7 @@
 ---
 name: xcode-security-audit
-description: Audit or harden security-oriented Xcode build settings and capabilities. Use for compiler diagnostics, static analysis, Enhanced Security adoption, or unexplained security-setting exceptions in Apple-platform projects. Excludes certificate and profile management, notarization, ATS, and privacy manifests.
+description: Audit and harden security-oriented Xcode build settings and capabilities.
+disable-model-invocation: true
 ---
 
 # Xcode Security Audit

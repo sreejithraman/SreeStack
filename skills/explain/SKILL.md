@@ -1,6 +1,6 @@
 ---
 name: explain
-description: Explain technical topics or restate an answer as if explaining to a PM or junior engineer.
+description: Explain technical topics visually or restate an answer clearly for a PM or junior engineer.
 disable-model-invocation: true
 ---
 
@@ -9,6 +9,10 @@ disable-model-invocation: true
 Explain the requested topic, your last answer, or the item the user points to,
 for a capable person who lacks this context, like a PM or junior engineer. Keep
 the technical substance. Use everyday words, and give each real term once.
+
+Prefer a visual explanation whenever a visual makes the mechanism clearer; pick
+the visual form that fits best (inline HTML/SVG via host preview tools, diagram,
+table, or annotated example) instead of defaulting to prose.
 
 Say what it is and how it actually works. When they apply, include how it runs or
 gets triggered, where it lives, and what happens when something fails. Connect it

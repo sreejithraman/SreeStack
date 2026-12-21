@@ -30,11 +30,12 @@ when creating PRs or marking them ready), run each layer's held
 `review-fix-loop` status command unchanged once its SHA is pushed, link every
 layer in T3, and use Review Fix Loop's repair routing after a restack.
 
-1. **Prepare it.** Run [Show, Don't Tell](../show-dont-tell/SKILL.md) on the complete diff
-   against the immediate base, including docs-only changes, unless earlier evidence covers
-   this change. Then [commit](references/publish.md#commit).
+1. **Prepare it.** Check the diff for narration comments, unasked docs, and
+   prose reminders already covered by code or verified checks (fix confusing
+   structure or add and verify a check before removing the comment or reminder
+   that covers it), then [commit](references/publish.md#commit).
 2. **Get it reviewed.** Run [Review Fix Loop](../review-fix-loop/SKILL.md) on the committed
-   head; record its `review-fix-loop` commit status only after Prepare covers this change. A
+   head; record its `review-fix-loop` commit status once Prepare and review cover this change. A
    new head of reviewed work, such as after a base update or restack, uses its
    [repair routing](../review-fix-loop/SKILL.md#route-repairs) (clean disjoint base updates carry
    forward coverage; edits or interacting base changes run a repair pass). Earlier review of

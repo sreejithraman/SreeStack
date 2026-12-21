@@ -3,7 +3,7 @@
 Read this when pursuing a measurable target (performance, pass rate, accuracy, size) until it is met.
 
 - **Keep the target fixed.** Never relax the predicate to declare victory. Measure through
-  [acceptance guidance](../../reframe/references/acceptance.md).
+  [acceptance guidance](../../verify/references/acceptance.md).
 - **Run disciplined experiments.** Choose each attempt from what the previous one established; an
   equivalent retry is not a new attempt. Explore uncertain approaches reversibly, and reach for
   original inputs, stronger instruments, or cross-field methods when local tweaks stall.
