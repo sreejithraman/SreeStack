@@ -6,13 +6,13 @@ or override the model the user picked for a thread.
 ## Model defaults
 
 ### Work and coordination
-- **Coordinator:** Claude Opus 5.5 High → Devin Opus 5.5 Medium → Antigravity Gemini 4 Neon High → Codex GPT-6.3 Astra High
-- **UI implementation and fixes:** Codex GPT-6.3 Astra High → Claude Opus 5.5 High → Devin Opus 5.5 Medium → Devin Gemini 4 Neon High
-- **Simple implementation and fixes:** Codex GPT-6.3 Astra High → Devin Opus 5.5 Medium
-- **Standard implementation and fixes:** Codex GPT-6.3 Astra High → Claude Opus 5.5 High → Devin Gemini 4 Neon High → Antigravity Gemini 4 Neon High
+- **Coordinator:** Claude Opus 5.6 High → Devin Opus 5.6 Medium → Antigravity Gemini 4 Neon High → Codex GPT-6.3 Astra High
+- **UI implementation and fixes:** Codex GPT-6.3 Astra High → Claude Opus 5.6 High → Devin Opus 5.6 Medium → Devin Gemini 4 Neon High
+- **Simple implementation and fixes:** Codex GPT-6.3 Astra High → Devin Opus 5.6 Medium
+- **Standard implementation and fixes:** Codex GPT-6.3 Astra High → Claude Opus 5.6 High → Devin Gemini 4 Neon High → Antigravity Gemini 4 Neon High
 - **Hardest implementation and fixes:** Codex GPT-6.3 Astra X-High → Claude Fable 5.2 X-High
-- **Document writing and revision:** Antigravity Gemini 4 Neon High → Devin Gemini 4 Neon High → Claude Opus 5.5 Medium → Devin Opus 5.5 Medium → Antigravity Opus 5.5 Medium → Codex GPT-6.3 Astra High
-- **UI operation:** Codex GPT-6.3 Astra High → Claude Opus 5.5 High.
+- **Document writing and revision:** Antigravity Gemini 4 Neon High → Devin Gemini 4 Neon High → Claude Opus 5.6 Medium → Devin Opus 5.6 Medium → Antigravity Opus 5.5 Medium → Codex GPT-6.3 Astra High
+- **UI operation:** Codex GPT-6.3 Astra High → Claude Opus 5.6 High.
   Use Medium for simple linear flows and X-High for complex edge cases or costly false passes.
 
 ### Research and retrieval
@@ -22,9 +22,9 @@ or override the model the user picked for a thread.
 
 ### Reviews
 - **Primary review:** Antigravity Gemini 4 Neon High → Devin Gemini 4 Neon High → Codex GPT-6.3 Astra High
-- **Ponytail review:** Claude Opus 5.5 High → Devin Opus 5.5 Medium → Antigravity Opus 5.5 High → Codex GPT-6.3 Astra High
-- **Thermo review:** Codex GPT-6.3 Astra High → Claude Opus 5.5 High
-- **Adversarial review:** Claude Opus 5.5 High → Devin Opus 5.5 Medium → Antigravity Opus 5.5 High → Codex GPT-6.3 Astra High
+- **Ponytail review:** Claude Opus 5.6 High → Devin Opus 5.6 Medium → Antigravity Opus 5.5 High → Codex GPT-6.3 Astra High
+- **Thermo review:** Codex GPT-6.3 Astra High → Claude Opus 5.6 High
+- **Adversarial review:** Claude Opus 5.6 High → Devin Opus 5.6 Medium → Antigravity Opus 5.5 High → Codex GPT-6.3 Astra High
 
 Each row starts with the primary model, followed by its backups in order. On quota or unavailability,
 use only the listed backups. Match only the exact
