@@ -47,8 +47,9 @@ remains unfinished until they choose or accept it.
 
 For **research and strategy**, distinguish sourced facts, assumptions, and
 hypotheses. Assess source quality, coverage, reasoning, and unresolved questions.
-Validate empirical claims where possible; do not present a recommendation as
-an observed outcome. Use the relevant specialist workflow for the investigation.
+Validate empirical claims where possible (evaluate predictive claims on unseen
+evidence); do not present a recommendation as an observed outcome. Use the
+relevant specialist workflow for the investigation.
 
 Tasks can combine these methods. For example, an interface needs working
 behavior and an assessment of its clarity; neither substitutes for the other.

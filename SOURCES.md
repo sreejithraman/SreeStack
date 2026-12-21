@@ -340,12 +340,12 @@ is the shared measurement reference. Upstream principle paths use
 
 One automatically discoverable foundation index opens with its contract, groups
 direct links by task, and gives each principle a short applicability hint adapted
-to its local guidance. Five unreferenced principle files (`build-the-lever`,
+to its local guidance. Omits upstream's `build-the-lever`,
 `foundational-thinking`, `guard-the-context-window`, `never-block-on-the-human`,
-`sequence-work-into-verifiable-units`) were pruned; the remaining 19 principle
-filenames follow their full principle titles and match their source headings
-verbatim; `references/measurement-validity.md` supplies the shared measurement
-rules. Workflows retain procedures and completion
+and `sequence-verifiable-units`; the remaining 19 principle filenames follow
+their full principle titles and match their source headings verbatim, and
+`references/measurement-validity.md` supplies the shared measurement rules.
+Workflows retain procedures and completion
 criteria while generic decisions share one foundation home. Existing invocation
 choices stay intact. Tools and prototype counts fit the decision's cost and
 uncertainty;
@@ -398,9 +398,8 @@ using Git history. Discovery and invocation settings remain unchanged.
   [bro](https://github.com/cursor/plugins/blob/main/pstack/skills/bro/SKILL.md),
   [teach](https://github.com/cursor/plugins/blob/main/pstack/skills/teach/SKILL.md),
   and [in-your-own-words](https://github.com/cursor/plugins/blob/main/pstack/skills/in-your-own-words/SKILL.md),
-  checked 2026-11-01. Independently written, user-invoked only in both hosts;
-  prefers model-chosen visual explanations whenever a visual makes the
-  mechanism clearer. No upstream prose copied.
+  checked 2026-11-01. Independently written, user-invoked only in both hosts. No
+  upstream prose copied.
 
 ## coordinator
 
@@ -1087,8 +1086,11 @@ structural suggestions require evidence and a concrete benefit. Ponytail omits
 persistent modes, installation, benchmark displays, and whole-repo debt ledgers.
 Ponytail also assesses redundant defensive code through traced guarantees and
 error paths, preserves changing-state checks and resource lifetimes, and judges
-helpers by semantic value rather than caller count. Its findings require the
-smallest safe cut and the behavior to preserve.
+helpers by semantic value rather than caller count; it also hunts narration
+comments, section banners, unjustified defensive comments or lint suppressions
+(fixing the underlying bug first and preserving legal notices and intentional
+negative-test assertions), unasked docs, and redundant `AGENTS.md` reminders.
+Its findings require the smallest safe cut and the behavior to preserve.
 Structural findings connect the change to introduced or worsened friction and
 separate broader existing debt. Thermo uses Codebase Design's shared architecture
 signals. Its file-size guidance prompts investigation of responsibilities and
@@ -1457,8 +1459,7 @@ Matches upstream. Automatically discoverable in both hosts, as upstream.
 Retains upstream instructions, React kit, examples, playground, scripts,
 dependency lockfile, and license notices; `references/craft.md` and
 `references/motion.md` use plain-text section indexes without same-file anchor
-links. User-invoked only in both hosts (`disable-model-invocation: true` /
-`policy.allow_implicit_invocation: false`) with a concise person-facing
+links. User-invoked only in both hosts, with a concise person-facing
 description. Root `.gitattributes` preserves the upstream Discover SVG's CRLF
 and teaching reference's final blank line during whitespace checks without
 changing their bytes.

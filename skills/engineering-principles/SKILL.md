@@ -1,6 +1,6 @@
 ---
 name: engineering-principles
-description: Guide engineering design and implementation decisions. Use when choosing data models or interfaces, simplifying code, planning migrations, handling retries or shared state, evaluating evidence, or organizing substantial work.
+description: Guide engineering design and implementation decisions. Use when choosing data models or interfaces, simplifying code, planning migrations, handling retries or shared state, or evaluating evidence.
 ---
 
 # Engineering Principles

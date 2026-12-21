@@ -60,8 +60,10 @@ broken. Recommend fixing it once, where all callers route through.
 - Hunt redundant prose: narration comments restating what the code does, section
   banners, defensive `IMPORTANT` / `do not remove` comments or lint suppressions
   without a real constraint, unasked READMEs or docs, and `AGENTS.md` reminders
-  that duplicate code or enforceable checks (preserve legal notices and genuine
-  non-obvious constraints).
+  that duplicate code or enforceable checks (fix the underlying bug before
+  removing a correctness suppression, and preserve legal notices, intentional
+  negative-test assertions such as `@ts-expect-error`, and genuine non-obvious
+  constraints).
 
 Treat these as candidates to prove against actual uses and requirements. Judge
 helpers by reuse, the complexity they hide, or a useful independent name that

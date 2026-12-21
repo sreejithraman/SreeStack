@@ -339,9 +339,9 @@ Implement and Swarm work on their own; Coordinator uses them as tools.
 all use: model selection, briefs, decision requests, holds, and acceptance.
 
 [Engineering Principles](skills/engineering-principles/SKILL.md) is automatically
-discoverable. Its task-based index links to 24 reference files, one per principle,
-for data and interface design, simplification, state and migration, evidence,
-and execution. Specialist workflows point to useful guidance for design and
+discoverable. Its task-based index links to 19 principle files plus a shared
+measurement-validity reference, for data and interface design, simplification,
+state and migration, evidence, and execution. Specialist workflows point to useful guidance for design and
 implementation.
 Review prompts retain their wording and criteria. The principles guide choices;
 the workflow owns its steps and completion criteria. For example, “Design this

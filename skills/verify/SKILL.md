@@ -90,6 +90,8 @@ Find or ask for either if missing; otherwise mark the assertion `blocked`.
 Done when every changed behavior has an assertion or a stated reason for omission.
 
 Add specialist references only when needed:
+- Ambitious targets, qualitative criteria, competing candidates, or check
+  repairs: [acceptance contract](references/acceptance.md).
 - Component stress tests or content-dependent failures: [edge data](references/edge-data.md).
 - Visual, interaction, accessibility, or platform-material audits:
   [interface review](references/interface-review.md).
