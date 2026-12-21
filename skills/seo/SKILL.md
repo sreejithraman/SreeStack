@@ -1,7 +1,6 @@
 ---
 name: seo
-description: Diagnose and improve website SEO, structured data, crawlability, and deployed search appearance.
-disable-model-invocation: true
+description: Use for public website SEO, indexing, crawlability, structured data, or search appearance. Excludes paid ads and App Store listings.
 ---
 
 # SEO

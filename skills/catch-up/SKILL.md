@@ -1,6 +1,6 @@
 ---
 name: catch-up
-description: Use for “catch me up”, “where were we?” or “is this still relevant?” about an existing task or thread. Excludes questions about the history of a code decision, syncing a branch alone, and bulk Snip Snap or issue-tracker catch-up.
+description: Use for “catch me up”, “where were we?” or “is this still relevant?” on a task or thread. Excludes code history, branch sync alone, issue backlogs, and project snip triage.
 ---
 
 # Catch up

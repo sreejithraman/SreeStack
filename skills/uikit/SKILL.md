@@ -1,6 +1,6 @@
 ---
 name: uikit
-description: UIKit interface work. Use when building, reviewing, maintaining, or modernizing UIKit controllers, scenes, traits, adaptive layout, collections, component feedback, async or edge-state behavior, accessibility semantics, or Liquid Glass; or deciding whether an existing UIKit surface should adopt SwiftUI.
+description: Use for UIKit controllers, scenes, adaptive layout, collections, feedback, accessibility, Liquid Glass, modernization, or deciding whether to adopt SwiftUI.
 ---
 
 # UIKit
@@ -66,6 +66,5 @@ steps into exact proposed changes, findings, and checks.
    pointer, keyboard, focus, announcement, and VoiceOver reading paths.
    Use `verify` for visual or interactive acceptance checks, `animate` for
    motion, `ui-design` for visual hierarchy and token-system work, and
-   `diagnosing-bugs` for runtime failures or performance regressions; offer
-   `/ios-haptics` (`$ios-haptics`) when dedicated iOS tactile feedback work is
-   needed.
+   `diagnosing-bugs` for runtime failures or performance regressions. Use
+   [iOS Haptics](../ios-haptics/SKILL.md) for dedicated tactile feedback work.

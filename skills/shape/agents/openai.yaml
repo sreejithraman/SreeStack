@@ -2,5 +2,3 @@ interface:
   display_name: "Shape"
   short_description: "Shape a rough idea into a brief or spec"
   default_prompt: "Use $shape to turn this rough idea into a settled brief before we build it."
-policy:
-  allow_implicit_invocation: false

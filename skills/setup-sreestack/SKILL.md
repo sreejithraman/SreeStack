@@ -1,7 +1,6 @@
 ---
 name: setup-sreestack
-description: "Set up or update a repo for SreeStack workflows: project instructions, review and delivery conventions, domain docs, verification maps, optional issue tracking, or legacy glossary migration."
-disable-model-invocation: true
+description: Use when asked to configure repo workflows for SreeStack, migrate domain glossaries, or create or edit a verification map. Missing project docs alone never trigger setup.
 ---
 
 # SreeStack Setup
@@ -15,6 +14,8 @@ changes are separate tasks when requested. You are done when every check in Writ
 passes and your report covers it.
 
 ## Choose the scope
+
+Start only for requested setup or maintenance. Missing docs alone authorize no edits.
 
 - **Set up this repo:** establish workflow and domain-document conventions and the
   verification foundation below. Include tracker configuration when the project already uses

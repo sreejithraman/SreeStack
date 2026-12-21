@@ -1,6 +1,6 @@
 ---
 name: show-me
-description: Use before changing a screen or anything you'll measure, when a visible result first works or changes, when you or the user ask about or choose anything visual, before any stop or report on a result the user can open, run, or view, and when the user asks to see something or take a preview down.
+description: Use before editing a screen or anything you'll measure, when visible results first work or change, for any visual question or choice, before stops or reports on results users can open, run, or view, and on requests to show anything or remove a preview.
 ---
 
 # Show Me

@@ -1,7 +1,6 @@
 ---
 name: reframe
-description: Stretch and sharpen a task brief, prompt, or acceptance contract before building.
-disable-model-invocation: true
+description: Use when asked to sharpen or stretch a prompt, task brief, or acceptance criteria. Excludes direct implementation and code review.
 ---
 
 # Reframe

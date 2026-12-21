@@ -1,7 +1,6 @@
 ---
 name: xcode-security-audit
-description: Audit and harden security-oriented Xcode build settings and capabilities.
-disable-model-invocation: true
+description: Use when asked to audit or harden Xcode build settings, entitlements, or capabilities. Excludes general code security review.
 ---
 
 # Xcode Security Audit

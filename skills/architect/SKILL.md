@@ -1,6 +1,6 @@
 ---
 name: architect
-description: "Sketch caller usage, types, signatures, and module structure, then stay in the loop while implementation fills in. Use for architect requests or consequential interface and ownership decisions that need a design to guide implementation."
+description: Use for architect requests or consequential interface and ownership decisions that need a design before implementation.
 ---
 
 # Architect

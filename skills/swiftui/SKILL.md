@@ -1,6 +1,6 @@
 ---
 name: swiftui
-description: SwiftUI interface work on Apple platforms. Use when choosing SwiftUI versus UIKit; building, reviewing, or restructuring SwiftUI views, state flow, navigation, presentation, collection interactions, toolbars, remote images, document apps, accessibility semantics, Liquid Glass, or SDK migration fixes; or applying a diagnosed SwiftUI performance fix.
+description: Use for SwiftUI vs UIKit decisions, building or reviewing SwiftUI views, state, navigation, collections, accessibility, Liquid Glass, SDK migrations, or applying diagnosed performance fixes.
 ---
 
 # SwiftUI
@@ -74,8 +74,7 @@ steps into exact proposed changes, findings, and checks.
    `verify` for visual or interactive acceptance checks. Use `animate` for
    motion design, `ui-design` for visual hierarchy and token-system work, and
    `diagnosing-bugs` when a failure or performance regression needs investigation;
-   offer `/ios-haptics` (`$ios-haptics`) when dedicated iOS tactile feedback work
-   is needed.
+   use [iOS Haptics](../ios-haptics/SKILL.md) for dedicated tactile feedback work.
 
 After performance diagnosis identifies the bottleneck, use the data-flow and
 composition guidance here to narrow invalidation or reduce body work without

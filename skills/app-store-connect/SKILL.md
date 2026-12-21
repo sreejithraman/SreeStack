@@ -1,6 +1,6 @@
 ---
 name: app-store-connect
-description: Use when asked to check App Store Connect builds, investigate TestFlight crashes or feedback, distribute betas, install ad hoc builds on an iPhone over Tailscale, prepare or submit a release, fix App Review blockers, update store listings, inspect or change pricing and schedules, manage in-app events, store assets, or Apple Ads, or run asc commands. Also use for signing, export, or notarization as part of app distribution. Excludes local Simulator debugging.
+description: Use for App Store Connect, asc, TestFlight builds/crashes/feedback, ad hoc iPhone installs, signing/export for distribution, notarization, releases, App Review, store assets/listings, pricing, events, or Apple Ads. Excludes local Simulator debugging.
 ---
 
 # App Store Connect usage

@@ -1,7 +1,6 @@
 ---
 name: tune-stack
-description: Improve SreeStack skills and checks from session logs, run metrics, or a new model release, proving each change against the old version.
-disable-model-invocation: true
+description: Use when asked to prove or ship SreeStack improvements from session metrics, run logs, or a model release. Excludes single-session retrospectives, routine skill edits, and code review.
 ---
 
 # Tune Stack
@@ -20,16 +19,24 @@ sessions, [Correct](../correct/SKILL.md) handles recurring failures and their
 guards, [Writing for Agents](../writing-for-agents/SKILL.md) owns evaluation and
 comparison, and [Implement](../implement/SKILL.md) builds and delivers.
 
-## What invoking it allows
+## What the request allows
 
-- **A retrospective request** asks about past runs and asks for no change, such
-  as "what went wrong last week" or "is review worth its cost". It ends at
-  stage 2 with ranked recommendations and an offer to test the top
-  one. Save recommendations the user doesn't take up with Snip Snap only when
-  the user asks.
-- **Any other request** allows choosing one hypothesis, running its comparison,
-  and building the change through Implement to **Try**. Land only when the user
-  says Land. Publish a PR or merge only when the user asks.
+- **A retrospective request** asks about past runs without requesting a comparison
+  or change, such as "what went wrong last week" or "is review worth its cost". It
+  ends at stage 2 with ranked recommendations and an offer to test the top one.
+  Save recommendations the user doesn't take up with Snip Snap only when the user
+  asks.
+- **A comparison-only request** asks to test a candidate against the old version
+  without editing or delivering it. It goes from stage 3 to stage 4's
+  comparison-only path and stops at the evidence without modifying repos,
+  trackers, or saved snips.
+- **A model-release regression check** runs old-vs-new model trials only when
+  the user explicitly asks to benchmark or regression-check a model release;
+  otherwise propose the check and confirm before starting paid runs. A skill
+  edit follows only if the user asks to fix a found regression.
+- **A request to improve the stack** allows choosing one hypothesis, running its
+  comparison, and building the change through Implement to **Try**. Land only when
+  the user says Land. Publish a PR or merge only when the user asks.
 - **Overnight replays** of stack workflows run only when the user asks for them.
 
 Product bug hunting is a separate source: [Verify](../verify/SKILL.md)'s
@@ -115,38 +122,47 @@ calibration exist, or each missing one is named with what it blocks.
 
 ## 4. Change and compare
 
-Hand each change to Implement as one outcome with this brief:
+- **Comparison-only request:** skip Implement and leave repo files, trackers,
+  and saved snips unchanged. Compare the supplied or isolated candidate directly
+  against the frozen baseline under stage 3's declared test; if no candidate is
+  supplied, state what is missing (or build a disposable variant only when
+  authorized) and return the evidence.
+- **Improvement request:** hand each change to Implement as one outcome with this brief:
 
-- **Old snapshot:** the frozen commit and tree hash.
-- **Incidents:** the cited evidence behind the hypothesis.
-- **Cases** and their **expected results**.
-- **Target,** required cases, and **preserved behavior.**
-- **Finish line:** Try, or Land when the user said Land.
+  - **Old snapshot:** the frozen commit and tree hash.
+  - **Incidents:** the cited evidence behind the hypothesis.
+  - **Cases** and their **expected results**.
+  - **Target,** required cases, and **preserved behavior.**
+  - **Finish line:** Try, or Land when the user said Land.
 
-Implement builds it with Writing for Agents, or Correct for a guard. Compare the
-final candidate with the old version under the declared test. A later edit to
-anything a case loads makes its evidence stale, so rerun it. When a candidate
-fails or is inconclusive, revise it while the evidence points to a better
-attempt. Otherwise keep the old version and report the change as unproven.
+  Implement builds it with Writing for Agents, or Correct for a guard. Compare the
+  final candidate with the old version under the declared test. A later edit to
+  anything a case loads makes its evidence stale, so rerun it. When a candidate
+  fails or is inconclusive, revise it while the evidence points to a better
+  attempt. Otherwise keep the old version and report the change as unproven.
 
 Done when every selected change has a result on its final version that shows
 the declared improvement with every required case passing, or is reported as
-unproven with the old version kept.
+unproven with the old version kept (or, for a comparison-only request, the
+comparison result or missing-candidate gap is ready to report).
 
 ## 5. Finish
 
-Implement carries each change to its finish line: Try stops before review and
-the PR. Show the evidence with [Show Me](../show-me/SKILL.md): the score, the
-task table, and the evidence path.
+For an improvement request, Implement carries each change to its finish line:
+Try stops before review and the PR. Show the evidence with
+[Show Me](../show-me/SKILL.md): the score, the task table, and the evidence path.
 
-File each deferred concrete finding as a tracker issue (with its evidence and
-next action, after checking existing issues and plans; confirm first on an
-external repo or report it unfiled when no tracker is available), or save
-speculative exploration ideas with [Snip Snap](../snip-snap/SKILL.md) including
-their evidence and next exploration step.
+For a comparison-only request, stop after showing and reporting the evidence
+without filing issues or saving snips. Otherwise, file each deferred concrete
+finding as a tracker issue (with its evidence and next action, after checking
+existing issues and plans; confirm first on an external repo or report it
+unfiled when no tracker is available), or save speculative exploration ideas
+with [Snip Snap](../snip-snap/SKILL.md) including their evidence and next
+exploration step.
 
 Report, per change, the target, the result against the old version, the limits
 of the sample, and its disposition.
 
-Done when each change is at its finish line or reported unproven, the user can
-open the evidence, and every deferred finding is saved.
+Done when each change is at its finish line or reported unproven (or comparison
+evidence is delivered), the user can open the evidence, and any deferred findings
+for improvement requests are saved.

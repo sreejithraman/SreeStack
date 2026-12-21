@@ -1,6 +1,6 @@
 ---
 name: review-fix-loop
-description: Use when asked to review and fix a branch, PR, or local diff until clean or stopped. Excludes read-only review without fixes (review) and settling already-collected PR feedback or CI failures (review-sweep).
+description: Use when asked to review and fix a branch, PR, or diff until clean. Excludes read-only review and resolving existing feedback or CI failures.
 ---
 
 # Review Fix Loop

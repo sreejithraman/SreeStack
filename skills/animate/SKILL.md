@@ -1,6 +1,6 @@
 ---
 name: animate
-description: "Design, implement, and tune web, SwiftUI, and UIKit interface motion. Use for motion on those platforms when deciding whether to animate, building or reviewing transitions, shaping gesture-driven motion, or honoring reduced-motion preferences."
+description: Use for web, SwiftUI, or UIKit motion decisions, transitions, gesture-driven animation, and reduced-motion support.
 ---
 
 # Animate

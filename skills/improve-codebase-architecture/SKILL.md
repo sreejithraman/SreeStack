@@ -1,7 +1,6 @@
 ---
 name: improve-codebase-architecture
-description: Find structural improvements, compare designs, and produce evidence-backed architecture recommendations or migration plans. HTML reports are optional.
-disable-model-invocation: true
+description: Use when asked to find structural problems in existing code, propose structural refactors, or plan an architecture migration. Excludes routine diff review and new interface design.
 ---
 
 # Improve Codebase Architecture
@@ -50,10 +49,10 @@ point, use it; otherwise inspect recent commit history (`git log --oneline`) to
 prioritize actively changing hot spots before widening the net. Read `GLOSSARY.md`
 and relevant ADRs first.
 
-Assign a read-only exploration through [Orchestration](../orchestration/SKILL.md)
-with the scope, domain vocabulary, ADRs, and an evidence-backed findings report
-as its completion check. Direct the child to apply
-[preventing recurring mistakes](../codebase-design/references/preventing-mistakes.md),
+Explore read-only, delegating only as [Orchestration](../orchestration/SKILL.md)
+allows; pass a delegate the scope, domain vocabulary, ADRs, and questions below.
+In either path, require evidence for each finding.
+Apply [preventing recurring mistakes](../codebase-design/references/preventing-mistakes.md),
 [architecture signals](../codebase-design/references/architecture-signals.md),
 and the **deletion test** (would deleting a shallow module concentrate
 complexity or merely relocate it?) across these friction questions:
@@ -114,12 +113,12 @@ evidence, escalating only user-judgment or missing-access questions.
 - **Alternative interfaces:** compare structurally distinct designs through
   [Arena](../arena/SKILL.md) (comparison-only by default unless synthesis is
   requested) using [Design It Twice](../codebase-design/DESIGN-IT-TWICE.md).
-- **Glossary and ADRs:** in interactive mode, use
-  [Domain Modeling](../domain-modeling/SKILL.md) to add or sharpen terms in
-  `GLOSSARY.md` (creating it lazily) and offer an ADR when the user rejects a
-  candidate for a durable load-bearing reason (skip ephemeral or self-evident
-  reasons). In autonomous mode, record proposed glossary and ADR changes in the
-  plan instead of writing them.
+- **Glossary and ADRs:** use [Domain Modeling](../domain-modeling/SKILL.md) for
+  terminology and ADR criteria, but default to recording proposed glossary and
+  ADR changes in the recommendation or plan (offering an ADR when a candidate is
+  rejected for a durable load-bearing reason; skip ephemeral or self-evident
+  reasons). Write `GLOSSARY.md` or `docs/adr/` only when project documentation
+  edits are explicitly in scope.
 
 ## 4. Return a usable plan
 

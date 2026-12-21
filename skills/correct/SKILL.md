@@ -77,8 +77,8 @@ For requests outside single-outcome guard implementation:
   session caller, or offer [Coordinator](../coordinator/SKILL.md) when invoked
   directly by the user (stopping rather than silently dropping extra outcomes).
 - **Behavioral evaluation beyond guard proof:** never count guard proof as
-  behavioral proof; report behavioral evaluation as unmet and offer the
-  user-started `/tune-stack` workflow when invoked directly.
+  behavioral proof; report behavioral evaluation as unmet and offer
+  [Tune Stack](../tune-stack/SKILL.md) when invoked directly.
 
 Report each class as `planned`, `prevented`, `partly covered`,
 `resolved already`, or `deferred`, with evidence, checks, and remaining exposure.

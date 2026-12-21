@@ -1,6 +1,6 @@
 ---
 name: implement
-description: Use when asked to implement a spec, ticket, task, or feature, deliver a change as a PR or stack, or pursue a measurable target until it is met. Excludes multi-outcome program coordination (coordinator) and read-only research or review.
+description: Use when asked to implement a spec, ticket, task, or feature, deliver a PR or stack, or pursue a measurable target. Excludes multi-outcome coordination and read-only research or review.
 ---
 
 # Implement

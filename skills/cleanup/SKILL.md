@@ -1,6 +1,6 @@
 ---
 name: cleanup
-description: Use when asked to clean up finished or abandoned work, git worktrees, branches, Xcode DerivedData, task-owned dev apps/servers, simulators/emulators, disposable task folders, or run housekeeping. Excludes active work and unmerged stack layers still needed by another task.
+description: Use when asked to clean up finished or abandoned work or run housekeeping on worktrees, branches, DerivedData, task folders, dev apps, servers, or simulators/emulators. Excludes active work and needed stack layers.
 ---
 
 # Cleanup

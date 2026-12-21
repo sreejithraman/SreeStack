@@ -1,7 +1,6 @@
 ---
 name: explain
-description: Explain technical topics visually or restate an answer clearly for a PM or junior engineer.
-disable-model-invocation: true
+description: Use when asked for a visual explanation, simpler restatement, or walkthrough for a PM or junior engineer. Excludes ordinary technical questions.
 ---
 
 # Explain

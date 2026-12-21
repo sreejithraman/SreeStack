@@ -1,7 +1,6 @@
 ---
 name: retro
-description: "Conduct a retrospective on a coding session."
-disable-model-invocation: true
+description: Use when asked for a coding session retrospective or lessons for the agent environment. Excludes code review, routine skill edits, and controlled SreeStack benchmarks.
 ---
 
 # Retro

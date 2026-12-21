@@ -1,6 +1,6 @@
 ---
 name: browse
-description: Use before browser work—opening Chrome, interacting with logged-in sites or dashboards, reading an open tab, or needing extensions or 2FA/captcha handoffs—to route between real Chrome (`browse` CLI) and T3 `preview_*` (unauthenticated local dev previews). Excludes web search/fetch lookups and mobile simulators.
+description: Use before browser work, including local previews, Chrome tabs, signed-in sites, extensions, and 2FA or captcha handoffs. Excludes web search, fetch, and mobile simulators.
 ---
 
 # Browse

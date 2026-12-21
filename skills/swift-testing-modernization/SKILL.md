@@ -1,7 +1,6 @@
 ---
 name: swift-testing-modernization
-description: Modernize Swift unit or integration tests and migrate incrementally from XCTest to Swift Testing.
-disable-model-invocation: true
+description: Use when modernizing Swift unit or integration tests or migrating XCTest to Swift Testing. Excludes UI automation.
 ---
 
 # Swift Testing Modernization
