@@ -159,6 +159,8 @@ if LAYERS_FILE.is_file():
     if parsed and not isinstance(layer_config, dict):
         errors.append("scripts/skill_layers.json: expected a JSON object")
     elif parsed:
+        for key in sorted(set(layer_config) - {"layers", "allowed_upward_links"}):
+            errors.append(f"scripts/skill_layers.json: unknown top-level key {key!r}")
         raw_layers = layer_config.get("layers")
         if not isinstance(raw_layers, dict):
             errors.append("scripts/skill_layers.json: 'layers' must be an object mapping skill names to layers")
@@ -321,4 +323,7 @@ for src_rel, dst_rel in sorted(set(allowed_upward_links) - seen_upward_links):
 if errors:
     print("\n".join(errors), file=sys.stderr)
     sys.exit(1)
-print(f"Checked {len(skills)} skills, local Markdown paths/anchors, skill link hygiene, and skill layers.")
+if LAYERS_FILE.is_file():
+    print(f"Checked {len(skills)} skills, local Markdown paths/anchors, skill link hygiene, and skill layers.")
+else:
+    print(f"Checked {len(skills)} skills, local Markdown paths/anchors, and skill link hygiene.")

@@ -21,11 +21,17 @@ next.
 - Use [Snip Snap](../snip-snap/SKILL.md) to list and read open snips for the
   current project (or requested list), including older notes or completion
   evidence so finished work does not look open.
-- Check each candidate against the current default branch, recent commits, open
+- Check candidates against the current default branch, recent commits, open
   PRs, and open tracker issues using
-  [Issues Catch-up's bounded scan](../issues-catch-up/SKILL.md#bound-the-scan-and-check-ownership).
-  Never file issues on an external or non-maintained repo without explicit user
-  confirmation.
+  [Issues Catch-up's bounded scan](../issues-catch-up/SKILL.md#bound-the-scan-and-check-ownership)
+  for tracker resolution, ownership checks, and bounded listing (the
+  external-repo action rules below still govern snip triage).
+- When the bounded list did not cover all open issues (or on an external repo
+  scoped to your own issues), run one targeted search per **Move to Issues**
+  candidate (`gh issue list --state all --limit 10 --search "<key terms>"` on
+  GitHub) before recommending filing, so you do not create duplicate issues.
+  If a search still cannot rule out a duplicate, report it as *not found in N
+  inspected* rather than *untracked*.
 
 ## Sort what belongs in Issues vs. Snip Snap
 
@@ -39,7 +45,8 @@ snip ID and concrete evidence (commit, PR, issue `#N`, or file path):
    or settled work that belongs in the repo's tracker instead of Snip Snap
    (tag mechanical maintenance items with no open product decision as ready).
    Recommend filing an issue (or adding context to an existing one) and marking
-   the snip Done; flag when external-repo confirmation is required.
+   the snip Done; flag when external-repo confirmation is required or when no
+   tracker is available.
 3. **Keep to explore:** speculative feature idea or rough direction worth
    revisiting or shaping later.
 4. **Keep / drop:** personal reminder, non-repo note, or stale/ambiguous snip
@@ -56,8 +63,11 @@ End with one concrete next step or grouped approval ask.
 
 Carry out only the Snip Snap and tracker updates the user authorizes:
 
-- Create or update the replacement tracker issue first (confirming before
-  filing on an external repo) and verify the resulting issue URL.
+- Create or update the replacement tracker issue first and verify the resulting
+  issue URL. On an external or non-maintained repo, never create or comment on
+  an issue unless the user explicitly approves that specific outward-facing
+  action; if unapproved or when no tracker is available, keep the snip Not Done
+  and report it unfiled with the reason.
 - Mark the source snip Done under Snip Snap's
   [Complete saved work](../snip-snap/SKILL.md#complete-saved-work) rules only
   after its replacement issue exists, its completion is verified on the default

@@ -345,12 +345,14 @@ class MarkdownLinkChecks(unittest.TestCase):
         self.assertIn("scripts/skill_layers.json: invalid JSON", result.stderr)
         self.assertNotIn("'layers' must be an object", result.stderr)
 
-        # Unhashable layer value and non-list allowed_upward_links fail cleanly.
+        # Unhashable layer value, unknown top-level key, and non-list allowed_upward_links fail cleanly.
         result = self.check({
             "scripts/skill_layers.json": (
-                '{"layers": {"a": ["foundation"], "b": "workflow"}, "allowed_upward_links": {}}\n'
+                '{"layers": {"a": ["foundation"], "b": "workflow"}, '
+                '"allowed_upward_links": {}, "extra": 1}\n'
             ),
         }, succeeds=False)
+        self.assertIn("scripts/skill_layers.json: unknown top-level key 'extra'", result.stderr)
         self.assertIn("'a' has unknown layer ['foundation']", result.stderr)
         self.assertIn("'allowed_upward_links' must be a list of pointer objects", result.stderr)
 
