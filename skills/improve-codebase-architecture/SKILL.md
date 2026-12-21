@@ -1,6 +1,6 @@
 ---
 name: improve-codebase-architecture
-description: Use when asked to find structural problems in existing code, compare refactors, or plan an architecture migration. Excludes routine diff review and new interface design.
+description: Use when asked to find structural problems in existing code, propose structural refactors, or plan an architecture migration. Excludes routine diff review and new interface design.
 ---
 
 # Improve Codebase Architecture

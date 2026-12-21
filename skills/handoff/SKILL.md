@@ -1,6 +1,6 @@
 ---
 name: handoff
-description: Use when asked to write a handoff note or resume work from one. Excludes ordinary thread catch-up.
+description: Use when asked to write a portable handoff note or resume work from one. Excludes ordinary thread catch-up and moving a thread to another machine.
 argument-hint: "What will the next session be used for?"
 ---
 

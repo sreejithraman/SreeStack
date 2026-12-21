@@ -1460,14 +1460,15 @@ Matches upstream. Automatically discoverable in both hosts, as upstream.
 
 - [benjitaylor/skills / stageshow](https://github.com/benjitaylor/skills/tree/802057409787133703c56001080169e347305572/stageshow) — complete `stageshow/` folder; import baseline commit `802057409787133703c56001080169e347305572`. MIT notice in `licenses/benjitaylor-stageshow.txt`; bundled asset terms remain in `skills/stageshow/NOTICE.md` and its linked notices.
 
-Retains upstream instructions, React kit, examples, playground, scripts,
-dependency lockfile, and license notices; `references/craft.md` and
-`references/motion.md` use plain-text section indexes without same-file anchor
-links. Automatic discovery covers faux UI and cursor demos and excludes
-functional app UI. Treats the installed skill folder as read-only input
-(running rehearsal, installs, and filming in a scratch copy or authorized target
-project) and carries `LICENSE` and applicable `NOTICE.md` entries when copying
-`kit/`. Root `.gitattributes` preserves the upstream Discover SVG's CRLF
+Retains the upstream React kit, examples, playground, scripts, dependency
+lockfile, and license notices; `references/craft.md` and `references/motion.md`
+use plain-text section indexes without same-file anchor links. Automatic
+discovery covers faux UI and cursor demos and excludes functional app UI.
+Local edits in `SKILL.md`, `README.md`, and `references/rehearse.md` treat the
+installed skill folder as read-only input (running rehearsal, installs,
+typechecks, and filming in a scratch copy or authorized target project) and
+carry `LICENSE` and applicable `NOTICE.md` entries when copying `kit/`. Root
+`.gitattributes` preserves the upstream Discover SVG's CRLF
 and teaching reference's final blank line during whitespace checks without
 changing their bytes.
 

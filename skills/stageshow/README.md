@@ -5,7 +5,8 @@ motion design. Start with `SKILL.md`; follow its links for the task at hand.
 
 ## Preview
 
-Requires Node 20.19 or later. From this folder:
+Requires Node 20.19 or later. From a scratch copy of this folder (leave the
+installed skill folder read-only):
 
 ```sh
 npm install
@@ -25,7 +26,8 @@ controls stay outside the example's isolated clock.
 
 ## Use the kit
 
-Copy `kit/` into your React project. Its components import their own CSS:
+Copy `kit/` (along with `LICENSE` and applicable notices from `NOTICE.md`) into
+your React project. Its components import their own CSS:
 
 ```tsx
 import { Stage, Window, type Act } from './kit'

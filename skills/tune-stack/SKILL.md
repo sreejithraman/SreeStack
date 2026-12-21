@@ -1,6 +1,6 @@
 ---
 name: tune-stack
-description: Use when asked to assess or improve SreeStack from session logs, run metrics, or a model release. Excludes routine skill edits and code review.
+description: Use when asked to prove or ship SreeStack improvements from session metrics, run logs, or a model release. Excludes single-session retrospectives, routine skill edits, and code review.
 ---
 
 # Tune Stack
@@ -30,6 +30,10 @@ comparison, and [Implement](../implement/SKILL.md) builds and delivers.
   without editing or delivering it. It goes from stage 3 to stage 4's
   comparison-only path and stops at the evidence without modifying repos,
   trackers, or saved snips.
+- **A model-release regression check** runs old-vs-new model trials only when
+  the user explicitly asks to benchmark or regression-check a model release;
+  otherwise propose the check and confirm before starting paid runs. A skill
+  edit follows only if the user asks to fix a found regression.
 - **A request to improve the stack** allows choosing one hypothesis, running its
   comparison, and building the change through Implement to **Try**. Land only when
   the user says Land. Publish a PR or merge only when the user asks.

@@ -1,6 +1,6 @@
 ---
 name: retro
-description: Use when asked for a coding session retrospective or lessons for the agent environment. Excludes code review and routine skill edits.
+description: Use when asked for a coding session retrospective or lessons for the agent environment. Excludes code review, routine skill edits, and controlled SreeStack benchmarks.
 ---
 
 # Retro
