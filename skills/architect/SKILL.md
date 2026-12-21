@@ -14,12 +14,9 @@ scope. You are done when the requested finish line is met (design package,
 ordered migration plan, or verified implementation) with checked vs unproven
 claims separated.
 
-[Codebase Design](../codebase-design/SKILL.md) supplies the shared vocabulary
-(**module**, **interface**, **depth**, **seam**, **adapter**, **leverage**,
-**locality**). Routine changes with an established shape need no design panel.
-
-Open a task plan for the applicable phases: Ground, Sketch, Agree, Implement, and
-Scrap (when needed), and resolve the finish line from the request up front.
+Use [Codebase Design](../codebase-design/SKILL.md) terminology. Skip the panel
+for routine changes with an established shape. Set the finish line and open a
+task plan for Ground, Sketch, Agree, Implement and, if needed, Scrap.
 
 ## Phase A: Ground the problem
 
@@ -36,21 +33,16 @@ If the caller supplied a selected design, reuse its rationale, checked findings,
 and experiments while they still fit current callers and requirements; fill gaps
 and reopen only unresolved or invalidated choices without running a new panel.
 
-For a fresh design decision, run [Arena](../arena/SKILL.md) with the Phase A
-grounding and pass [design candidate brief](references/design-candidate.md) to
-each runner (model selection, isolation, and recovery follow
-[Orchestration](../orchestration/SKILL.md)):
+Write caller usage before deriving types. For fresh decisions give
+[Arena](../arena/SKILL.md) the grounding and [candidate brief](references/design-candidate.md).
+Require at least two independent whole designs per
+[Exhaust the Design Space](../engineering-principles/references/exhaust-the-design-space.md).
+Request synthesis for a design package unless comparison-only was explicitly
+requested. Record why constraints favor any consensus and which alternatives lost.
 
-- **Design it twice:** require at least two independent whole-shape candidates
-  per [Exhaust the Design Space](../engineering-principles/references/exhaust-the-design-space.md).
-  If candidates converge, use Arena's consensus branch—record why constraints
-  favor that shape and what was rejected instead of manufacturing differences.
-- **Screen before synthesis:** check every candidate against
-  [preventing recurring mistakes](../codebase-design/references/preventing-mistakes.md).
-  Prefer the design where an agent reading only a few files and copying the
-  nearest example stays right for the whole repo.
-- **Compare interface depth:** prefer hiding more complexity behind a smaller,
-  simpler public surface that keeps call chains short.
+- Before synthesis [screen every candidate’s contributor path](../codebase-design/references/preventing-mistakes.md).
+  Prefer designs where copying a nearby example with limited context preserves
+  repo-wide invariants. Favor deeper interfaces that keep call chains short.
 - **Test empirical questions:** use [Prototype](../prototype/SKILL.md) for UI
   interaction and
   [architecture experiments](../codebase-design/references/experiments.md) for
@@ -62,17 +54,12 @@ each runner (model selection, isolation, and recovery follow
   design-model evidence. Record what each experiment or model check proved and
   what stays unproven before finalizing synthesis.
 
-Arena returns one synthesized design package; its verdict fills the rationale's
-Synthesis decision section.
-
 ## Phase C: Agree (opt-in)
 
-For implementation requests, proceed directly unless the user explicitly asks
-for a checkpoint (*"architect with checkpoint"*, *"stop and show me before
-implementing"*); then present the design and wait for sign-off. Design-only
-requests finish here with the checked design; planning-only requests finish with
-the ordered migration plan specified under Outputs below without entering
-implementation.
+Stop at the checked design for design-only requests or the ordered migration
+plan for planning requests. For authorized implementation proceed directly
+unless the user requested a checkpoint. In that case show the design and wait
+for sign-off.
 
 The accepted design can be its own commit when commits are in scope. Keep
 temporary scaffolding inside development boundaries and restore delivery checks
@@ -104,28 +91,19 @@ the sketch instead of bolting fixes onto a wrong design per
 [Redesign From First Principles](../engineering-principles/references/redesign-from-first-principles.md)
 and [Fix Root Causes](../engineering-principles/references/fix-root-causes.md).
 
-Watch for recurring patterns (a few isolated edge cases or genuine data
-complexity do not condemn a design):
-- the same workaround recurring across unrelated code;
-- multiple unrelated edge cases requiring special-case branches;
-- type escape hatches (`any`, casts, always-set optionals) needed to compile;
-- reaching for a lock when the sketch assumed unshared state;
-- callers needing internal abstraction rules to use the interface;
-- two or more independent Phase D deviations of the same shape.
+Distinguish isolated cases or inherent data complexity from repeated workarounds
+across unrelated code, special branches for unrelated cases, type escapes
+(`any`, casts, always-set optionals), unexpected locks on supposedly unshared
+state, leaked internal rules or two independent deviations of the same shape.
 
-To scrap: (1) re-ground with the new caller and runtime evidence, (2) redesign
-with those constraints as day-one assumptions, (3)
+Re-ground with new caller and runtime evidence as day-one constraints.
 [Subtract Before You Add](../engineering-principles/references/subtract-before-you-add.md)
-so the new sketch starts smaller, and (4) return to Phase B within requested
-scope.
+so the redesign starts smaller, then return to Sketch within scope.
 
 ## Outputs
 
-Write caller usage first and derive the type sketch from it (one file for small
-changes; module map plus types for larger work). Ship the prose rationale per
-[design rationale](references/design-rationale.md), including usage sketch,
-synthesis decision, experiment commands and evidence, remaining gaps, and any
-requested plan or verified implementation, keeping proposed behavior separate
-from checked claims. A requested migration plan sequences verifiable units and
-names affected callers, dependencies, compatibility paths, and proof per unit
-after technical uncertainties are checked or explicitly bounded.
+Pair the type sketch (one file for small changes, module map plus types for
+larger ones) with the [design rationale](references/design-rationale.md).
+Record Arena's verdict or the supplied selection there. Check or explicitly
+bound technical uncertainties before delivering the requested plan. Include
+verified implementation only when authorized.

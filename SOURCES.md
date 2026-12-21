@@ -218,6 +218,7 @@ comparison remains conditional and defaults to recommendations, with synthesis
 requested separately. Candidate counts follow the decision rather than a fixed
 panel of three.
 
+The glossary unifies module relationships, interface questions and depth criteria.
 Deep-module vocabulary, deletion tests, seam techniques, alternative-interface
 criteria, and disposable technical experiments (`references/experiments.md`) live
 in this model-invoked foundation. Generic design, testability, measurement, and
@@ -228,7 +229,8 @@ recommendations. Legitimate adapters and compatibility paths remain supported.
 
 `references/architecture-signals.md` supplies shared discovery prompts for
 structural friction, including hidden caller obligations, invalid states,
-implicit state machines, scattered ownership, and validation. Architecture
+implicit state machines, scattered ownership, validation, and caller wiring
+left untested by pure-function extraction. Architecture
 exploration and Thermo use the same reference. Signals need evidence;
 size, layout, duplication, or wrapper counts alone do not justify a refactor.
 The diagnostic table stands on its own. Deeper reading requires a concrete
@@ -649,7 +651,7 @@ thread/task identity, ownership, and live-work state.
 - [mattpocock/skills / skills/engineering/improve-codebase-architecture](https://github.com/mattpocock/skills/tree/d81f3a183412e71a5b1e84ca21bc1a35eea03a60/skills/engineering/improve-codebase-architecture) — v1.2.3, commit `d81f3a183412e71a5b1e84ca21bc1a35eea03a60`.
 
 Returns findings, recommendations, and reasons in chat; creates an HTML report
-only on request.
+only on request, with delivery instructions in `HTML-REPORT.md`.
 
 Glossary examples use the upstream `GLOSSARY.md` / `GLOSSARY-MAP.md` names;
 resolution preserves configured or existing legacy paths, keeps one glossary per
@@ -670,7 +672,7 @@ exploration, planning, and glossary/ADR handling remain local.
 Selected designs can continue through architect within the requested scope,
 carrying forward checked findings and experiments.
 
-Exploration also uses Codebase Design's shared architecture signals, grounded in
+Codebase Design owns the vocabulary and investigation checklist, grounded in
 caller traces, state validity, and maintenance history rather than layout or size.
 Lifecycle candidates include a transition table, compare lifecycle ownership and
 caller obligations, carry observed event sequences into verification plans, and
@@ -689,11 +691,11 @@ discoverable in both hosts. Orchestration owns model defaults, host delegation,
 isolation, capacity, and bounded recovery. Candidates share the task and criteria;
 relevant uncommitted inputs are supplied explicitly to isolated candidates.
 Synthesis is the default; comparison-only requests return recommendations.
-Explicit candidate counts and requested choice gates stay intact, fewer than
-two usable candidates is incomplete, and synthesis gets its
-own evidence. UI and technical experiments, production verification, review,
-and publication use existing local owners. No Cursor model panel or tool syntax
-is required.
+Arena reports requested and achieved counts and unavailable model diversity.
+Requested choice gates stay intact. Fewer than two usable candidates is
+incomplete, and synthesis gets its own evidence. UI and technical experiments,
+production verification, review, and publication use existing local owners. No
+Cursor model panel or tool syntax is required.
 
 ## architect
 
@@ -704,9 +706,8 @@ competing whole designs; interface-depth comparison; the implementation contract
 and repeated-friction signals for restarting the design. Automatically
 discoverable in both hosts for consequential design work. Grounding uses local
 code, glossary, ADRs, and why. Codebase Design supplies vocabulary and
-ownership/enforcement checks rather than a second red-flag reference. Arena and
-orchestration own candidate synthesis and execution. Prototype and the shared
-architecture experiment reference resolve empirical questions; multi-actor,
+ownership/enforcement checks rather than a second red-flag reference. Arena and orchestration own candidate synthesis and execution. Prototype and the
+shared architecture experiment reference resolve empirical questions. Multi-actor,
 crash-recovery, cross-relaunch, or external-sync lifecycles (excluding
 single-actor UI state) can also reach `verify`'s formal-verification reference
 in scratch for design-model evidence. Design-only and
@@ -874,7 +875,8 @@ folder, and gives a keep-or-delete recommendation for each item left.
 
 Model-invoked UI exploration and prototyping for web, mobile, and desktop; no
 logic-prototype mode. Scales depth across three modes based on what is unsettled:
-Target prototype (default, runnable options on the real surface with a dev switcher),
+Target prototype (default, runnable options on the real surface with a dev switcher
+following `references/target-prototype.md`),
 Concept divergence (`references/concept-divergence.md`: storyboarded interaction models
 compared by an independent critic before the user picks), and Look pass (separate visual
 pass via `ui-design` art direction). Coordinates with `ui-design`, `create-canvas`,
@@ -1420,7 +1422,7 @@ cases cannot be averaged away.
 - [cursor/plugins / pstack/skills/swarm](https://github.com/cursor/plugins/tree/ecc249f1e306fc64ddf83c7bed16cacf7c2239db/pstack/skills/swarm) — commit `ecc249f1e306fc64ddf83c7bed16cacf7c2239db`. MIT notice in `licenses/lauren-tan-pstack.txt`.
 - Conceptual input: DeepSeek source and revision recorded under [coordinator](#coordinator); no code or prose copied.
 
-Automatically discoverable capability skill with `agents/openai.yaml` metadata.
+Automatically discoverable foundation skill with `agents/openai.yaml` metadata.
 Owns who does the work, self-contained briefs, communication by current
 responsibility with delivery into the recipient's running turn by default
 (T3 `auto` steering, `queue` only for after-turn work), model dispatch with

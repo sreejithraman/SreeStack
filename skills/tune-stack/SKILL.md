@@ -32,8 +32,14 @@ comparison, and [Implement](../implement/SKILL.md) builds and delivers.
   trackers, or saved snips.
 - **A model-release regression check** runs old-vs-new model trials only when
   the user explicitly asks to benchmark or regression-check a model release;
-  otherwise propose the check and confirm before starting paid runs. A skill
-  edit follows only if the user asks to fix a found regression.
+  otherwise propose the check and confirm before starting paid runs. This is a
+  regression check, not an improvement hypothesis: skip stage 2, select cases
+  whose rules assume an old-model limitation, keep cases and skill text fixed
+  across both models under stage 3's Controlled Comparison protocol, and report
+  old passes that now fail as regressions or "none found on N cases", never
+  equivalence. Stop at stage 5's report (and deferred-finding handling) unless
+  the user asks to fix a found regression (which then enters the normal
+  improvement workflow as a hypothesis).
 - **A request to improve the stack** allows choosing one hypothesis, running its
   comparison, and building the change through Implement to **Try**. Land only when
   the user says Land. Publish a PR or merge only when the user asks.
@@ -50,13 +56,7 @@ Read the request and the sources it names. Fix the evidence window, the hosts
 and models in it, the improvement the user wants, and what this request allows.
 For sessions and metrics, use the definitions and log cautions in
 [evidence](references/evidence.md); report each window with its denominator and
-missing records. For a new model release, run a regression check, not an
-improvement hypothesis. Pick the cases whose rules assume something the old
-model could not do, and run the same fixed skill text and cases on the old and
-the new model. A regression is a case the old model passed and the new one
-fails. Report the regressions found, or "none found on N cases", never
-equivalence. A skill edit follows only from a regression, as a normal
-hypothesis.
+missing records.
 
 Done when the source, window, models, desired improvement, and authority are
 stated in the thread.
@@ -96,26 +96,21 @@ required cases and the behavior to preserve.
 
 Declare one primary target before the experiment, such as fewer review rounds,
 a corrected observed failure, or lower cost at the same quality. Any failed
-required case vetoes the change. Equal pass rates are not a win, and three runs
-don't prove significance; add repeats where results vary. The user decides
-tradeoffs, and changing the target after seeing results starts a new experiment.
+required case vetoes the change. Equal pass rates alone are no win. Three runs
+cannot establish significance; add repeats where results vary. Leave tradeoffs
+to the user. Changing the target after seeing results starts a new experiment.
 
-Choose the cheapest proof that settles the claim:
+Use the cheapest sufficient proof under Controlled Comparison:
 
-- **A routing or handoff question:** a dry-run trial. Freeze the tree, write the
-  expected handoffs first, and have fresh sessions trace the scenario without
-  running it, under
+- For routing, run a dry-run trial: freeze the tree, write the expected handoffs
+  first, and have fresh sessions trace them without execution under
   [Run trials safely](../writing-for-agents/references/controlled-comparison.md#run-trials-safely).
-  It proves routing only, not tool effects, discovery, or cost.
-- **A deterministic check:** Correct's guard proof, historical rejection plus
-  valid-path success. Add a model run only when you also claim agent behavior
-  improves.
-- **Any other claim:** follow Controlled Comparison (confirm suite trust and isolation,
-  calibrate, and pilot before running the
-  [comparison runner](../writing-for-agents/scripts/compare.py) on
-  `claude plugin eval`). On hosts without `claude plugin eval`, run dry-run trials
-  and mark the measured claim unverified unless authenticated isolated behavioral runs
-  are available.
+  This proves only routing, never tool effects, discovery or cost.
+- For deterministic checks use Correct's historical rejection and valid-path
+  proof. Add model trials only for claims about agent behavior.
+- Otherwise follow the full comparison protocol, including trust and isolation
+  gates before evaluation, calibration, pilot, repeats and host fallback.
+  Mark measured claims unverified without authenticated isolated runs.
 
 Done when the old version, cases, expectations, target, and a passing
 calibration exist, or each missing one is named with what it blocks.
@@ -127,19 +122,15 @@ calibration exist, or each missing one is named with what it blocks.
   against the frozen baseline under stage 3's declared test; if no candidate is
   supplied, state what is missing (or build a disposable variant only when
   authorized) and return the evidence.
-- **Improvement request:** hand each change to Implement as one outcome with this brief:
+- **Improvement request:** give Implement one outcome with the frozen commit
+  and tree hash, cited incidents, cases and expectations, required cases,
+  preserved behavior, declared target and finish line (Try unless the user
+  said Land). Implement builds with Writing for Agents or Correct for a guard.
 
-  - **Old snapshot:** the frozen commit and tree hash.
-  - **Incidents:** the cited evidence behind the hypothesis.
-  - **Cases** and their **expected results**.
-  - **Target,** required cases, and **preserved behavior.**
-  - **Finish line:** Try, or Land when the user said Land.
-
-  Implement builds it with Writing for Agents, or Correct for a guard. Compare the
-  final candidate with the old version under the declared test. A later edit to
-  anything a case loads makes its evidence stale, so rerun it. When a candidate
-  fails or is inconclusive, revise it while the evidence points to a better
-  attempt. Otherwise keep the old version and report the change as unproven.
+Compare the final candidate against the frozen version under the declared test.
+Rerun every case whose inputs changed, including anything it loads. For failed
+or inconclusive improvements, revise only while evidence supports a better
+attempt. Otherwise keep the old version and report the change as unproven.
 
 Done when every selected change has a result on its final version that shows
 the declared improvement with every required case passing, or is reported as
@@ -154,15 +145,17 @@ Try stops before review and the PR. Show the evidence with
 
 For a comparison-only request, stop after showing and reporting the evidence
 without filing issues or saving snips. Otherwise, file each deferred concrete
-finding as a tracker issue (with its evidence and next action, after checking
-existing issues and plans; confirm first on an external repo or report it
-unfiled when no tracker is available), or save speculative exploration ideas
-with [Snip Snap](../snip-snap/SKILL.md) including their evidence and next
-exploration step.
+finding (including any unfixed regressions from a model-release check) as a
+tracker issue (with its evidence and next action, after checking existing issues
+and plans; confirm first on an external repo or report it unfiled when no
+tracker is available), or save speculative exploration ideas with
+[Snip Snap](../snip-snap/SKILL.md) including their evidence and next exploration
+step.
 
 Report, per change, the target, the result against the old version, the limits
 of the sample, and its disposition.
 
-Done when each change is at its finish line or reported unproven (or comparison
-evidence is delivered), the user can open the evidence, and any deferred findings
-for improvement requests are saved.
+Done when each change is at its finish line or reported unproven (or the
+comparison or release-check evidence is delivered), the user can open the
+evidence, and every deferred finding outside comparison-only requests has a
+destination.

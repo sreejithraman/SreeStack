@@ -8,15 +8,16 @@ Group symptoms with the same cause into one recommendation.
 
 | Signal | Evidence to seek |
 | --- | --- |
-| Hidden coupling | A caller must know an ordering rule, configuration choice, or shared-state detail that the interface leaves implicit. Trace where that obligation is established and consumed. |
+| Hidden coupling | Obligations leak across seams through implicit ordering, configuration, or shared state. Trace where each obligation arises and which callers rely on it. |
+| Test gaps | Behaviors are untested or hard to exercise through the interface, or extracting pure functions for testing left real bugs in caller wiring. Trace the failing path. |
 | Folders grouped by technical layer | One domain change repeatedly spans the same folders because ownership is scattered. Distinguish that friction from legitimate edits to separate adapters or contracts. |
 | Repeated logic | Multiple definitions own the same invariant and can drift. Check whether they change for the same reason before proposing shared ownership. |
 | Invalid states | A type or constructor permits contradictory combinations that callers must reject or interpret. Show a constructible state and how an actual consumer handles it. |
 | Implicit state machines | Interacting flags, scattered status writes, required call ordering, or repeated cancellation/retry patches hide a lifecycle. Trace a concrete event sequence that breaks a rule or leaves its outcome ambiguous, and identify which module could own the transitions. |
 | Too many responsibilities | A module combines independently changing concepts or forces callers to learn unrelated details. Use responsibilities and caller knowledge to assess cohesion. |
-| Scattered edits | A single rule requires coordinated edits across modules. Trace a real change or its required edits, and identify the knowledge that could have one owner. |
+| Scattered edits | A single rule requires coordinated edits across modules, or understanding one concept requires bouncing across many small modules. Trace a real change or its required edits, and identify the knowledge that could have one owner. |
 | Interface bypasses | Callers access implementation details through an available export, import, or mutable value. Cite the path that bypasses the intended owner. |
-| Pass-through wrappers | An extra interface adds caller knowledge without hiding complexity. Trace what callers would need to take over if it were removed, including validation, policy, substitution, and compatibility roles. |
+| Pass-through wrappers | An extra interface adds caller knowledge without hiding complexity, or a shallow module has an interface nearly as complex as its implementation. Trace what callers would need to take over if it were removed, including validation, policy, substitution, and compatibility roles. |
 | Misplaced validation or error handling | External values reach consumers before validation, internal callers repeat an established guarantee, or an error loses meaning needed for recovery. Trace the value or failure through its owning interface. |
 
 File length, folder names, similar text, and wrapper counts are clues. A large
