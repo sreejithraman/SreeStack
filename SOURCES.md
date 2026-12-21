@@ -1088,8 +1088,10 @@ Ponytail also assesses redundant defensive code through traced guarantees and
 error paths, preserves changing-state checks and resource lifetimes, and judges
 helpers by semantic value rather than caller count; it also hunts narration
 comments, section banners, unjustified defensive comments or lint suppressions
-(fixing the underlying bug first and preserving legal notices and intentional
-negative-test assertions), unasked docs, and redundant `AGENTS.md` reminders.
+(fixing confusing structure or verifying an enforcing check before removing the
+comment/reminder, fixing the underlying bug first, and preserving legal notices
+and intentional negative-test assertions), unasked docs, and redundant
+`AGENTS.md` reminders already enforced by code or checks.
 Its findings require the smallest safe cut and the behavior to preserve.
 Structural findings connect the change to introduced or worsened friction and
 separate broader existing debt. Thermo uses Codebase Design's shared architecture

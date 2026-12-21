@@ -31,7 +31,9 @@ when creating PRs or marking them ready), run each layer's held
 layer in T3, and use Review Fix Loop's repair routing after a restack.
 
 1. **Prepare it.** Check the diff for narration comments, unasked docs, and
-   redundant prose reminders, then [commit](references/publish.md#commit).
+   prose reminders already covered by code or verified checks (fix confusing
+   structure or add and verify a check before removing the comment or reminder
+   that covers it), then [commit](references/publish.md#commit).
 2. **Get it reviewed.** Run [Review Fix Loop](../review-fix-loop/SKILL.md) on the committed
    head; record its `review-fix-loop` commit status once Prepare and review cover this change. A
    new head of reviewed work, such as after a base update or restack, uses its
