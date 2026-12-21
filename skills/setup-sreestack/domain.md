@@ -16,7 +16,7 @@ configured paths and their consumers together.
 - **`GLOSSARY-MAP.md`** at the repo root if it exists: it points at one `GLOSSARY.md` per context. Read each one relevant to the topic.
 - **`docs/adr/`**: read ADRs that touch the area you're about to work in. In multi-context repos, also check `src/<context>/docs/adr/` for context-scoped decisions.
 
-If any of these files don't exist, **proceed silently**. Don't flag their absence; don't suggest creating them upfront. The `domain-modeling` skill (also used by `grill-with-docs` and, when project documentation edits are in scope, `improve-codebase-architecture`) creates them lazily when terms or decisions actually get resolved.
+If any of these files don't exist, **proceed silently**. Don't flag their absence; don't suggest creating them upfront. When the request authorizes documentation edits, `domain-modeling` creates them only as terms or decisions are resolved, including during `grilling` or `improve-codebase-architecture`.
 
 ## File structure
 

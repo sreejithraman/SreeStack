@@ -30,30 +30,14 @@ or setup gap is reported.
 
 ## Check readiness once
 
-If you have not confirmed a connected browser in this session, or after any
-connection error, run:
-
-```bash
-browse status
-```
+Run `browse status` unless you have confirmed a connected browser this session.
+Run it again after any connection error.
 
 If `browse status` reports `Extension: connected` (or `browse status --json`
 shows a connected browser), proceed—ignore `Agents: none has browse. Run
 'browse install'.`, because this setup intentionally uses the CLI without
-per-provider MCP registration. Otherwise, follow this order:
-
-1. **Try a linked environment when delegation is allowed.** If `browse` is
-   missing or the extension is not connected on this host, check whether a
-   linked environment has the user's signed-in Chrome and delegate the `browse`
-   step there before asking the user to click through a web console manually.
-   If your assignment disallows delegation, return the browser gap to your
-   caller instead of stopping with manual console steps for the user.
-2. **Otherwise report the exact local blocker and stop** (do not retry-loop):
-   if `browse` is missing, tell the user to install it with
-   `curl -fsSL https://opencode.ai/browse/install | bash -s -- --agent none`
-   and add the Chrome Web Store extension it opens; if the extension is not
-   connected or paired, pass the exact next step from `browse status` (or
-   `nextStep` from `browse status --json`).
+per-provider MCP registration. Otherwise follow
+[connection recovery](references/connection-recovery.md).
 
 Never run `browse install`, `update`, `uninstall`, `set hostname`, or
 `settings` changes unless the user asks.
@@ -99,9 +83,7 @@ inside a private per-run directory rather than a fixed shared `/tmp` filename.
   `browse execute --file - --tab <id>` (`page`, `snapshot()`, `ref()`,
   `handoff()`, `browse.<tool>()`, `state`). Scripts run in QuickJS on the
   relay—no Node, `fs`, or `fetch` (use `page.evaluate` for page requests).
-- **Look up other operations live.** Run `browse tools` to list all commands
-  (`wait_for`, `network`, `console`, `recording`, `emulate`, `dialog`,
-  `upload`, `demonstrate`, `webmcp`, `screenshot_diff`) and
+- **Look up other operations live.** Use `browse tools` to list commands and
   `browse <tool> --help` for flags.
 - **Watch for output truncation or zoom crop.** Narrow large `eval` queries or
   use `--ref=<id>`/`--selector=<css>` on screenshots if results look truncated

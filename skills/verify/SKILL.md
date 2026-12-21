@@ -5,13 +5,10 @@ description: Use to prove real product workflows or changes, reproduce behavior,
 
 # Verify
 
-Prove claims about a change through the entry points its users reach. Start from
-claims in a brief, request, or diff. Leave a verdict and readable evidence for
-each claim. You are done when every selected assertion has a verdict and its kept
-proof survives cleanup.
-
-An **assertion** is one observable expected result; a **workflow** is one user
-path with its assertions.
+Prove claims from the brief, request or diff through public entry points. A
+**workflow** is one user path with its **assertions**, each an observable expected
+result. Finish when every selected assertion has a verdict and readable proof
+that survives cleanup.
 
 - **Formal checks:** for an invariant, race, or event ordering to prove, a
   request to maintain a formal check, or changed code covered by an existing
@@ -26,20 +23,16 @@ path with its assertions.
 
 ## Keep proof, not runs
 
-Separate disposable **run scratch** from **kept proof** from the start:
-
-- **Run scratch** holds reproducible artifacts: plans, helper/rerun scripts,
-  per-step snapshots, result bundles, intermediate reruns, and non-reused builds.
-  Create it with `mktemp -d` (under `$TMPDIR`) and delete it when the run ends,
-  pass or fail. Only a checkout's sole builder leaves builds in the build
-  system's default path (see [iOS build output](references/ios.md#build-output)).
-  Record builds by build identity rather than copying builds or inputs such as
-  source trees or Pods.
-- **Kept proof** holds only what proves the verdicts: the verdict table, captures
-  behind each verdict (visual for visual claims: screenshots, recordings,
-  transcripts, responses), cited log excerpts, and build identity (commit SHA
-  plus hash of the installed or tested product). For repeated attempts, keep
-  outcome counts plus captures only for open findings.
+Separate disposable artifacts from proof at the start.
+- **Run scratch** (`mktemp -d` under `$TMPDIR`) holds plans, helper and rerun scripts,
+  step snapshots, result bundles, intermediate reruns and non-reused builds. Delete
+  it at run end, pass or fail. Only a checkout's sole builder leaves builds in the
+  default path (see [iOS build output](references/ios.md#build-output)).
+- **Kept proof** contains only the verdict table, supporting captures (screenshots,
+  recordings, transcripts or responses), cited log excerpts and build identity
+  (commit SHA plus hash of the installed or tested product). Never copy builds or
+  inputs like source trees or Pods. Visual claims require visual proof. For repeated
+  attempts keep all outcome counts, retaining captures only for open findings.
 
 Write each run's kept proof to a new folder. In a linked worktree on a branch
 (where `git rev-parse --path-format=absolute --git-dir --git-common-dir` prints
@@ -56,31 +49,25 @@ in the report that it lasts only for the session.
 
 ## Choose what to prove
 
-Read the request, session context, diff, and project instructions.
+Read the request, session context, diff and project instructions.
+- **With a map**, read its index, shared setup and affected recipes. Follow links
+  to affected behavior and search recursively without an index. A map cannot
+  prove whole-app coverage.
+- **Without a map**, write a temporary plan in run scratch. Leave existing project verification
+  skills in place. Use their launch or control facts only as invocation policy
+  allows (explicit-only requires the user). Check facts against the current app,
+  revision and environment.
 
-- **With a verification map:** read its index, shared setup, and affected feature
-  recipes (following links when linked behavior is affected; search recursively if
-  there is no index). A map is working knowledge, not proof of whole-app coverage.
-- **Without a map:** write a temporary plan in run scratch. An existing project
-  verification skill may supply launch or control facts if its invocation policy
-  allows it; verify those facts against the current app, revision, and environment,
-  and leave it in place. Reach explicit-only skills only through the user.
+Default to every changed behavior and workflows sharing its dependencies.
+Named workflows, surfaces or suites need no diff. Treat each required suite test
+as an assertion. For requested whole-app checks, inventory user-facing capabilities
+across mapped features and important unmapped surfaces and disclose gaps.
 
-Pick coverage by request:
-
-- **This change (default):** every changed behavior and workflows sharing its
-  dependencies.
-- **Named workflow, surface, or suite:** needs no diff; each required test in a
-  named suite is an assertion.
-- **Whole app:** when asked; inventory user-facing capabilities across mapped
-  features and important unmapped surfaces, disclosing gaps.
-
-Cover the main path, reachable error and edge cases, persistence, distinct entry
-points, and every required assertion in a recipe. For stateful flows, exercise
-supported sequences—repeated input while pending, failure/retry, interruption,
-cancellation, and late completion—including architecture-discovered sequences,
-with expectations from product requirements rather than the transition table
-(reducer or unit tests alone do not prove product wiring).
+Cover the main path, reachable errors and edges, persistence, distinct entry points
+and all required recipe assertions. Exercise supported stateful sequences, including
+those found in architecture, repeated input while pending, failure/retry, interruption,
+cancellation and late completion. Derive expectations from product requirements,
+never the transition table. Reducer or unit tests alone cannot prove product wiring.
 
 Write each assertion's expected result before driving. Every assertion requires:
 1. **An independent expectation:** a requirement, spec, trusted example, design
@@ -101,23 +88,20 @@ Add specialist references only when needed:
 
 ## Get a known starting point
 
-Load the matching platform guide: [web](references/web.md), [iOS](references/ios.md),
-[macOS](references/macos.md), or
-[terminal and services](references/terminal-and-service.md); for anything else,
-use the best tool that shows the public interaction and its result. For simulators and
-emulators, follow [Simulator Lifecycle](../simulator-lifecycle/SKILL.md). For
-physical-device installs, read
-[device delivery](../show-me/references/native-device-delivery.md). For login or
-authenticated commands, read
+Load [web](references/web.md), [iOS](references/ios.md), [macOS](references/macos.md)
+or [terminal and services](references/terminal-and-service.md) as appropriate.
+Otherwise use the best tool showing the public interaction and result.
+Follow [Simulator Lifecycle](../simulator-lifecycle/SKILL.md) for simulators and
+emulators, and [device delivery](../show-me/references/native-device-delivery.md)
+for physical-device installs. For login or authenticated commands, read
 [authenticated verification](references/authenticated-verification.md) before
-retrieving credentials or driving a login. Follow
-[Orchestration's UI rule](../orchestration/references/models.md#operate-a-ui) for
-who drives an interface; the driver reports observations and you keep verdicts.
+retrieving credentials or driving a login.
+Follow [Orchestration's UI rule](../orchestration/references/models.md#operate-a-ui)
+to choose the driver. The driver reports observations and you keep verdicts.
 
-Find the launch command, readiness signal, prerequisites, fixtures, and isolation
-options in the repo and environment. Prefer a run-scratch script for repeatable
-setup, driving, and capture; when a check repeats on a later commit, offer to
-turn it into a committed test or recipe.
+Find launch commands, readiness signals, prerequisites, fixtures and isolation options
+in the repo and environment. Prefer run-scratch scripts for repeatable setup, driving
+and capture. If a check recurs on a later commit, offer a committed test or recipe.
 
 - **Run a read-only doctor first:** run the map's doctor if present, then check
   anything uncovered without mutating state—right instance and build (including
@@ -188,14 +172,13 @@ interaction.
 
 ## Judge
 
-Compare observed results against written expectations plus usability (layout,
-readability, focus, input, navigation, and loading, empty, disabled, and error
-states). For qualitative work or competing candidates, agree on concrete
-criteria, references, and the judge up front; never invent numeric scores to
-make taste appear objective, and leave any user-approval gate unfinished until
-accepted. Verify saved data or output files via a fresh read outside the current
-screen and record what was read. If tests, fixtures, or measurements changed,
-confirm they still detect failure and measure the same work.
+Check written expectations and usability (layout, readability, focus, input,
+navigation, loading, empty, disabled and error states). For qualitative work or
+competing candidates, agree on concrete criteria, references and judge up front. Never
+invent scores for taste. Keep approval gates open until the user accepts.
+Read saved data or files afresh outside the current screen and record what you
+read. Confirm changed tests, fixtures or measurements still detect failure and
+measure the same work.
 
 Classify every mismatch:
 - **Drift:** recipe or doc is wrong; adjust steps for this run, rerun, report the
@@ -211,12 +194,10 @@ do not show that—and state comparison limits.
 
 ## Clean up and report
 
-Pass or fail, stop only processes and sessions this run started, remove their
-disposable data, delete run scratch, and leave reused services and source fixtures
-alone. Open the kept proof afterward to confirm it survived.
-
-Report each workflow's entry point, actions, expected and observed results, kept
-proof absolute path, and one verdict per assertion:
+Pass or fail, stop only this run's processes and sessions, remove their disposable
+data and run scratch, and leave reused services and source fixtures alone.
+Reopen kept proof after cleanup. Report each workflow's entry point, actions,
+expected and observed results, absolute proof path, and one verdict per assertion:
 - `passed`: observed result matched.
 - `failed`: observed result differed.
 - `blocked`: missing prerequisite prevented the check.

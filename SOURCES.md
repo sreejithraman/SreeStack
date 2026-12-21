@@ -597,10 +597,6 @@ discovery to stacked branches and dependent PRs.
 Numeric merge targets are checked for stack-number precedence before selecting
 the requested PR set.
 
-## grill-with-docs
-
-- [mattpocock/skills / skills/engineering/grill-with-docs](https://github.com/mattpocock/skills/tree/6acc160e4e0cd062dbbbd7a1b26ae92855edf07e/skills/engineering/grill-with-docs) — v1.2.3, commit `6acc160e4e0cd062dbbbd7a1b26ae92855edf07e`.
-
 ## grilling
 
 - [mattpocock/skills / skills/productivity/grilling](https://github.com/mattpocock/skills/tree/6acc160e4e0cd062dbbbd7a1b26ae92855edf07e/skills/productivity/grilling) — v1.2.3, commit `6acc160e4e0cd062dbbbd7a1b26ae92855edf07e`.
@@ -615,7 +611,9 @@ justify it, and a recommendable detail that is easy to change later goes under
 Assuming. The user's substantive answers are the confirmation, with no separate
 approval round; it returns the decisions and one Assuming block to its caller,
 and decisions it had to ask stay open until answered. The description lists
-triggers only.
+triggers only. Routes resolved terms and ADR candidates to Domain Modeling
+only when the request authorizes the relevant documentation edits. Accepting
+assumptions grants no write permission.
 
 ## catch-up
 
