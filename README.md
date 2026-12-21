@@ -196,7 +196,7 @@ stale; lasting knowledge belongs in the repo as code, checks, or a short
 [auto memory](https://code.claude.com/docs/en/memory#auto-memory).
 
 In a fresh T3 Claude session, check that `orchestration` is discoverable and
-invoke `/grill-with-docs` to check direct invocation. Inspect `/skills` in Claude Code to
+invoke `/grilling` to check direct invocation. Inspect `/skills` in Claude Code to
 confirm which files load; personal skills can replace same-named bundled skills.
 T3 must also have the provider enabled and authenticated. Test a small delegated
 task to confirm execution. Local links configure Claude Code on this machine;
@@ -210,9 +210,8 @@ model defaults, bounded assignments, review criteria, acceptance checks, and
 handoff artifacts. Skills use those app capabilities through the host's current
 instructions rather than maintaining another API manual.
 
-Every skill except [`grill-with-docs`](skills/grill-with-docs/SKILL.md) supports
-automatic discovery in both hosts. You can name any skill. Discovery grants no
-permission to edit, publish, or delegate.
+Every skill supports automatic discovery in both hosts. You can name any skill.
+Discovery grants no permission to edit, publish, or delegate.
 
 | Task | Owner |
 | --- | --- |

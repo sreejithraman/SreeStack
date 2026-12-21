@@ -384,8 +384,9 @@ context, and creates new files lazily. Cross-skill calls use host-neutral wordin
 `references/glossary-paths.md` is the shared compatibility rule for writers and
 readers; glossary reading alone does not invoke domain modeling.
 
-The entrypoint keeps term resolution and immediate recording together; layout
-examples live in the glossary format. Path precedence lives only in the shared
+The entrypoint keeps term resolution and recording together (updating project
+docs when edits are in scope for the request or caller, and returning proposals
+otherwise); layout examples live in the glossary format. Path precedence lives only in the shared
 path reference, and the three ADR criteria live in the entrypoint at the stable
 `offer-adrs-sparingly` anchor, alongside the rule that code stays the source of
 truth and ADRs add why. ADR formatting preserves system/context placement,
@@ -597,10 +598,6 @@ discovery to stacked branches and dependent PRs.
 Numeric merge targets are checked for stack-number precedence before selecting
 the requested PR set.
 
-## grill-with-docs
-
-- [mattpocock/skills / skills/engineering/grill-with-docs](https://github.com/mattpocock/skills/tree/6acc160e4e0cd062dbbbd7a1b26ae92855edf07e/skills/engineering/grill-with-docs) — v1.2.3, commit `6acc160e4e0cd062dbbbd7a1b26ae92855edf07e`.
-
 ## grilling
 
 - [mattpocock/skills / skills/productivity/grilling](https://github.com/mattpocock/skills/tree/6acc160e4e0cd062dbbbd7a1b26ae92855edf07e/skills/productivity/grilling) — v1.2.3, commit `6acc160e4e0cd062dbbbd7a1b26ae92855edf07e`.
@@ -615,7 +612,10 @@ justify it, and a recommendable detail that is easy to change later goes under
 Assuming. The user's substantive answers are the confirmation, with no separate
 approval round; it returns the decisions and one Assuming block to its caller,
 and decisions it had to ask stay open until answered. The description lists
-triggers only.
+triggers only. Consults Domain Modeling on settled terms and durable decisions
+to return glossary and qualifying ADR proposals in the session, writing project
+docs only within the scope the request explicitly authorizes. Accepting
+assumptions grants no write permission.
 
 ## catch-up
 
