@@ -29,8 +29,8 @@ heartbeat deleted; thread settled.
 - **No silent stops or empty turns.** Never end a program turn while `status` is `runnable`, and
   end every program turn with `record.py status --turn-end`. Never stop on a decision whose
   recommended option is reversible: build on it provisionally, keep the decision open in the Inbox,
-  and state that in `meanwhile`. Never end any turn with empty text (ACP harnesses such as Devin CLI
-  reject empty turns as provider errors).
+  and state that in `meanwhile`. Never end any turn with empty text (some ACP
+  harnesses reject empty turns as provider errors).
 - **Re-read and local times.** Re-read this `SKILL.md` on resume and whenever a heartbeat prints
   `wake` or `done` (skip it on `quiet`). Show user-facing times in the user's local time zone,
   never UTC (`record.py` stamps ISO UTC in the record).
