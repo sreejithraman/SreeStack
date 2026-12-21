@@ -108,8 +108,9 @@ evidence, and report stalled disputes rather than repeating equivalent passes.
   final report so the caller routes it — surfacing `shared-contract` or
   `requested-scope` impact promptly, and treating an unauthorized split of
   requested scope as a stop. When running standalone directly for the user, give
-  each `Defer` item a real durable home (a tracker issue or Snip Snap ID) before
-  finishing and report it.
+  each `Defer` item a durable home per
+  [Review Sweep's Defer handling](../review-sweep/references/classification.md#handling-defer)
+  and report it.
 
 ## Route repairs
 

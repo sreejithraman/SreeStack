@@ -1,0 +1,124 @@
+{
+  "layers": {
+    "animate": "capability",
+    "app-intents": "capability",
+    "app-store-connect": "capability",
+    "architect": "workflow",
+    "arena": "workflow",
+    "blast-radius": "capability",
+    "browse": "capability",
+    "catch-up": "capability",
+    "cleanup": "capability",
+    "code-quality": "capability",
+    "codebase-design": "foundation",
+    "coordinator": "workflow",
+    "correct": "workflow",
+    "create-canvas": "capability",
+    "create-image": "capability",
+    "credentials": "capability",
+    "diagnosing-bugs": "workflow",
+    "domain-modeling": "foundation",
+    "eli5": "capability",
+    "engineering-principles": "foundation",
+    "explain": "capability",
+    "extract-taste": "capability",
+    "gauntlet-loop": "capability",
+    "gh-stack": "capability",
+    "grill-with-docs": "capability",
+    "grilling": "capability",
+    "handoff": "capability",
+    "how": "capability",
+    "implement": "workflow",
+    "improve-codebase-architecture": "workflow",
+    "ios-haptics": "capability",
+    "issues-catch-up": "capability",
+    "koubou": "capability",
+    "mac-work": "capability",
+    "merge": "workflow",
+    "orchestration": "foundation",
+    "pr": "workflow",
+    "prototype": "workflow",
+    "react-best-practices": "foundation",
+    "react-doctor": "capability",
+    "reframe": "capability",
+    "research": "capability",
+    "retro": "capability",
+    "review": "capability",
+    "review-fix-loop": "workflow",
+    "review-sweep": "capability",
+    "seo": "capability",
+    "setup-sreestack": "workflow",
+    "shape": "workflow",
+    "show-dont-tell": "capability",
+    "show-me": "capability",
+    "simulator-lifecycle": "capability",
+    "snip-snap": "capability",
+    "snipsnap-catch-up": "capability",
+    "stageshow": "capability",
+    "swarm": "capability",
+    "swift-testing-modernization": "capability",
+    "swiftui": "capability",
+    "tdd": "capability",
+    "to-spec": "capability",
+    "to-tasks": "capability",
+    "tune-stack": "workflow",
+    "ui-design": "capability",
+    "uikit": "capability",
+    "verify": "capability",
+    "why": "capability",
+    "writing-for-agents": "capability",
+    "xcode-security-audit": "capability"
+  },
+  "allowed_upward_links": [
+    {
+      "from": "skills/gh-stack/SKILL.md",
+      "to": "skills/merge/SKILL.md",
+      "reason": "Entry-boundary guardrail routing direct stack merges to Merge."
+    },
+    {
+      "from": "skills/gh-stack/SKILL.md",
+      "to": "skills/pr/SKILL.md",
+      "reason": "Entry-boundary guardrail routing direct stack publication to PR."
+    },
+    {
+      "from": "skills/gh-stack/references/stack-design.md",
+      "to": "skills/pr/SKILL.md",
+      "reason": "Entry-boundary guardrail routing single-result work to an ordinary PR."
+    },
+    {
+      "from": "skills/how/SKILL.md",
+      "to": "skills/architect/SKILL.md",
+      "reason": "Entry-boundary scope pointer for proposed design changes."
+    },
+    {
+      "from": "skills/how/SKILL.md",
+      "to": "skills/diagnosing-bugs/SKILL.md",
+      "reason": "Entry-boundary scope pointer for active defects."
+    },
+    {
+      "from": "skills/retro/SKILL.md",
+      "to": "skills/correct/SKILL.md",
+      "reason": "Entry-boundary scope pointer for repository-wide failure prevention."
+    },
+    {
+      "from": "skills/retro/SKILL.md",
+      "to": "skills/tune-stack/SKILL.md",
+      "reason": "Entry-boundary scope pointer for proving stack changes."
+    },
+    {
+      "from": "skills/show-me/SKILL.md",
+      "to": "skills/prototype/SKILL.md",
+      "reason": "Entry-boundary scope pointer when comparing interactive behavior."
+    },
+    {
+      "from": "skills/swarm/SKILL.md",
+      "to": "skills/arena/SKILL.md",
+      "reason": "Entry-boundary scope pointer for grafting competing candidates."
+    },
+    {
+      "from": "skills/verify/SKILL.md",
+      "to": "skills/setup-sreestack/references/verification-map.md",
+      "reason": "Entry-boundary pointer routing user-requested verification-map creation or edits to SreeStack Setup."
+    }
+  ]
+}

@@ -39,8 +39,9 @@ when a result looks wrong.
   held replies, and read the state again. When Review Sweep returns a **held deferred reply**
   waiting on a recorded durable home (even with no code edit or push): if no parent workflow owns
   routing (a direct user request to PR or Merge), record an unrelated deferral's durable home
-  yourself (tracker issue or Snip Snap ID), post the reply, resolve the thread, and read the state
-  again (returning a stop only if routing needs a scope or permission decision); if a parent
+  yourself as a repo tracker issue, post the reply, resolve the thread, and read the state
+  again (returning a stop only if routing needs a scope or external-repo permission decision,
+  or no tracker is available); if a parent
   workflow owns routing, return the deferred item and thread ID to the caller, and once the
   recorded home comes back, post the held reply, resolve the thread, and read the state again.
 - **No passing review status:** for a requested draft PR still carrying `## Provisional`,

@@ -202,6 +202,183 @@ class MarkdownLinkChecks(unittest.TestCase):
         self.assertIn("skills/coordinator/SKILL.md: estimated", result.stderr)
         self.assertIn("exceeds 3800-token re-attach budget", result.stderr)
 
+    def test_skill_layers_rejects_unclassified_and_unknown_skills(self):
+        result = self.check({
+            "SOURCES.md": "\n## core\n\n## tool\n",
+            "skills/core/SKILL.md": "---\nname: core\ndescription: Core.\n---\n\n# Core\n",
+            "skills/tool/SKILL.md": "---\nname: tool\ndescription: Tool.\n---\n\n# Tool\n",
+            "scripts/skill_layers.json": (
+                '{\n'
+                '  "layers": {\n'
+                '    "core": "foundation",\n'
+                '    "ghost": "capability",\n'
+                '    "bad": "invalid"\n'
+                '  }\n'
+                '}\n'
+            ),
+        }, succeeds=False)
+        self.assertIn("skills/tool: missing layer in scripts/skill_layers.json", result.stderr)
+        self.assertIn("scripts/skill_layers.json: unknown skill 'ghost'", result.stderr)
+        self.assertIn("scripts/skill_layers.json: 'bad' has unknown layer 'invalid'", result.stderr)
+
+    def test_skill_layers_enforces_downward_only_and_allowlist(self):
+        base = {
+            "SOURCES.md": "\n## base\n\n## cap\n\n## peer\n\n## flow\n",
+            "skills/base/SKILL.md": "---\nname: base\ndescription: Base.\n---\n\n# Base\n",
+            "skills/peer/SKILL.md": "---\nname: peer\ndescription: Peer.\n---\n\n# Peer\n",
+            "skills/cap/SKILL.md": (
+                "---\nname: cap\ndescription: Cap.\n---\n\n"
+                "Uses [base](../base/SKILL.md) and [peer](../peer/SKILL.md).\n"
+            ),
+            "skills/flow/SKILL.md": (
+                "---\nname: flow\ndescription: Flow.\n---\n\n"
+                "Chains [cap](../cap/SKILL.md) and [base](../base/SKILL.md).\n"
+            ),
+            "skills/flow/references/internals.md": "# Internals\n",
+            "scripts/skill_layers.json": (
+                '{\n'
+                '  "layers": {\n'
+                '    "base": "foundation",\n'
+                '    "cap": "capability",\n'
+                '    "peer": "capability",\n'
+                '    "flow": "workflow"\n'
+                '  }\n'
+                '}\n'
+            ),
+        }
+        self.check(base)
+
+        # Upward links from SKILL.md and references/*.md fail by default.
+        result = self.check({
+            "skills/base/SKILL.md": (
+                "---\nname: base\ndescription: Base.\n---\n\n"
+                "Leaks to [cap](../cap/SKILL.md).\n"
+            ),
+            "skills/cap/references/guide.md": "Leaks to [flow](../../flow/SKILL.md).\n",
+        }, succeeds=False)
+        self.assertIn(
+            "skills/base/SKILL.md: upward dependency base (foundation) -> cap (capability)",
+            result.stderr,
+        )
+        self.assertIn(
+            "skills/cap/references/guide.md: upward dependency cap (capability) -> flow (workflow)",
+            result.stderr,
+        )
+
+        # Exact allowlisted entry-boundary pointers pass.
+        exact_allowlist = (
+            '{\n'
+            '  "layers": {\n'
+            '    "base": "foundation",\n'
+            '    "cap": "capability",\n'
+            '    "peer": "capability",\n'
+            '    "flow": "workflow"\n'
+            '  },\n'
+            '  "allowed_upward_links": [\n'
+            '    {"from": "skills/base/SKILL.md", "to": "skills/cap/SKILL.md", "reason": "Test exception."},\n'
+            '    {"from": "skills/cap/references/guide.md", "to": "skills/flow/SKILL.md", "reason": "Entry-boundary guardrail."}\n'
+            '  ]\n'
+            '}\n'
+        )
+        self.check({"scripts/skill_layers.json": exact_allowlist})
+
+        # A second upward target between the same skill pair still fails (no skill-pair wildcard).
+        result = self.check({
+            "skills/cap/references/guide.md": (
+                "Routes to [flow](../../flow/SKILL.md) and reads "
+                "[internals](../../flow/references/internals.md).\n"
+            ),
+        }, succeeds=False)
+        self.assertIn(
+            "skills/cap/references/guide.md: upward dependency cap (capability) -> flow (workflow) "
+            "via ../../flow/references/internals.md",
+            result.stderr,
+        )
+
+        # Stale, duplicate, non-upward, peer, unknown-skill, or reasonless allowlist entries fail.
+        result = self.check({
+            "skills/base/SKILL.md": "---\nname: base\ndescription: Base.\n---\n\n# Base\n",
+            "skills/cap/references/guide.md": "Routes to [flow](../../flow/SKILL.md).\n",
+            "scripts/skill_layers.json": (
+                '{\n'
+                '  "layers": {\n'
+                '    "base": "foundation",\n'
+                '    "cap": "capability",\n'
+                '    "peer": "capability",\n'
+                '    "flow": "workflow"\n'
+                '  },\n'
+                '  "allowed_upward_links": [\n'
+                '    {"from": "skills/base/SKILL.md", "to": "skills/cap/SKILL.md", "reason": "Stale exception."},\n'
+                '    {"from": "skills/cap/references/guide.md", "to": "skills/flow/SKILL.md", "reason": ""},\n'
+                '    {"from": "skills/cap/references/guide.md", "to": "skills/flow/SKILL.md", "reason": "Duplicate."},\n'
+                '    {"from": "skills/flow/SKILL.md", "to": "skills/cap/SKILL.md", "reason": "Downward."},\n'
+                '    {"from": "skills/cap/SKILL.md", "to": "skills/peer/SKILL.md", "reason": "Same layer."},\n'
+                '    {"from": "skills/cap/SKILL.md", "to": "skills/ghost/SKILL.md", "reason": "Unknown."},\n'
+                '    {"from": "README.md", "to": "skills/flow/SKILL.md", "reason": "Bad path."}\n'
+                '  ]\n'
+                '}\n'
+            ),
+        }, succeeds=False)
+        self.assertIn(
+            "stale allowed_upward_links entry (skills/base/SKILL.md -> skills/cap/SKILL.md)",
+            result.stderr,
+        )
+        self.assertIn("allowed_upward_links[1] needs a non-empty reason", result.stderr)
+        self.assertIn("duplicate allowed_upward_links entry", result.stderr)
+        self.assertIn("is not an upward link (flow is workflow, cap is capability)", result.stderr)
+        self.assertIn("is not an upward link (cap is capability, peer is capability)", result.stderr)
+        self.assertIn("allowed_upward_links[5] references an unknown skill", result.stderr)
+        self.assertIn("allowed_upward_links[6] must use 'skills/<name>/...' paths", result.stderr)
+
+    def test_skill_layers_rejects_malformed_manifests_and_symlinks(self):
+        base = {
+            "SOURCES.md": "\n## a\n\n## b\n",
+            "skills/a/SKILL.md": "---\nname: a\ndescription: A.\n---\n\n# A\n",
+            "skills/b/SKILL.md": "---\nname: b\ndescription: B.\n---\n\n# B\n",
+        }
+        # JSON null must fail rather than silently disabling layer checks.
+        result = self.check({**base, "scripts/skill_layers.json": "null\n"}, succeeds=False)
+        self.assertIn("scripts/skill_layers.json: expected a JSON object", result.stderr)
+
+        # Invalid JSON fails cleanly without cascading schema errors.
+        result = self.check({"scripts/skill_layers.json": "{bad json\n"}, succeeds=False)
+        self.assertIn("scripts/skill_layers.json: invalid JSON", result.stderr)
+        self.assertNotIn("'layers' must be an object", result.stderr)
+
+        # Unhashable layer value, unknown top-level key, and non-list allowed_upward_links fail cleanly.
+        result = self.check({
+            "scripts/skill_layers.json": (
+                '{"layers": {"a": ["foundation"], "b": "workflow"}, '
+                '"allowed_upward_links": {}, "extra": 1}\n'
+            ),
+        }, succeeds=False)
+        self.assertIn("scripts/skill_layers.json: unknown top-level key 'extra'", result.stderr)
+        self.assertIn("'a' has unknown layer ['foundation']", result.stderr)
+        self.assertIn("'allowed_upward_links' must be a list of pointer objects", result.stderr)
+
+        # Symlinked upward target resolves to the higher skill and fails.
+        link_path = self.root / "skills/a/references/alias.md"
+        link_path.parent.mkdir(parents=True, exist_ok=True)
+        link_path.symlink_to("../../b/SKILL.md")
+        result = self.check({
+            "skills/a/SKILL.md": (
+                "---\nname: a\ndescription: A.\n---\n\nSee [alias](references/alias.md).\n"
+            ),
+            "scripts/skill_layers.json": '{"layers": {"a": "foundation", "b": "workflow"}}\n',
+        }, succeeds=False)
+        self.assertIn("upward dependency a (foundation) -> b (workflow)", result.stderr)
+
+        # Broken symlink manifest fails rather than silently skipping layer checks.
+        layers_path = self.root / "scripts/skill_layers.json"
+        layers_path.unlink()
+        layers_path.symlink_to("missing.json")
+        result = self.check({"skills/a/SKILL.md": "---\nname: a\ndescription: A.\n---\n\n# A\n"}, succeeds=False)
+        self.assertIn("scripts/skill_layers.json: expected a regular file", result.stderr)
+
+    def test_repo_has_skill_layers_manifest(self):
+        layers_file = Path(__file__).with_name("skill_layers.json")
+        self.assertTrue(layers_file.is_file(), "Expected scripts/skill_layers.json in repository")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -19,12 +19,14 @@ Reply to a thread with `addPullRequestReviewThreadReply` and close it with
 
 - **No edit needed:** reply with the reason and evidence, then resolve rejected, handled,
   duplicate, or noise threads.
-- **Deferred:** when a durable home is already recorded (issue/snip link or
-  caller tracking ID), reply with the decision and that home, then resolve. When
+- **Deferred:** when a durable home is already recorded (verified tracker issue URL
+  or caller tracking ID), reply with the decision and that home, then resolve. When
   a parent workflow must route the deferral first, leave the thread open and
   return a **held deferred reply** keyed by thread ID and canonical issue ID so
   the caller can reply with the recorded home and resolve it once routed (never
-  resolve on an unbacked prose promise).
+  resolve on an unbacked prose promise). When running standalone and filing needs
+  external-repo confirmation or no tracker is available, treat it as a **Stop**
+  below so the thread stays open until resolved.
 - **Stop:** reply naming who decides under classification's Continue or stop rules,
   and keep the thread open. Once the stop is settled, reply and resolve as for its result.
 - **Accepted edit:** return a held reply to your caller. Once the fix is in the remote head, the

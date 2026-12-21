@@ -1,6 +1,6 @@
 ---
 name: snip-snap
-description: Use when the user asks to save something for later, manage Snip Snap snips or lists, or work on a saved snip's task. Also use when an agent discovers a concrete improvement outside current and planned work.
+description: Use when the user asks to save something for later, manage Snip Snap snips or lists, or work on a saved snip's task, or when an agent spots a speculative feature idea worth exploring later. Excludes unprompted saving of concrete repo bugs, tech debt, or deferred review findings (use the repo's issue tracker), and project snip catch-up.
 ---
 
 # Snip Snap
@@ -9,11 +9,19 @@ Use `snipsnap --help` to discover commands. The CLI starts the app when needed.
 
 ## Save for later
 
-Save text when the user asks. Write deferred actions as standalone todos.
+Save text whenever the user asks (quick captures, rough or half-formed ideas,
+reminders, snippets, personal todos). Write deferred actions as standalone todos.
 
-When you discover a concrete, worthwhile improvement, check the current task
-and any readily available plan or backlog. Save it only when it is outside
-both, as a note naming the area, action, and reason. Continue the current work.
+**Snip Snap is not an issue tracker.** Never save concrete repo bugs, tech debt,
+stale docs, missing tests, or deferred review findings to Snip Snap on your own;
+those belong in the repo's issue tracker (or report them to the user when no
+tracker is available or the repo is external).
+
+**Agent-discovered ideas:** Save unprompted only when you spot a speculative
+feature idea or promising direction worth exploring later that is outside the
+current task, existing plans, open issues, and saved snips. Write it as a short
+note naming the area, idea, and why it might be worth exploring, then continue
+the current work.
 
 ## Complete saved work
 

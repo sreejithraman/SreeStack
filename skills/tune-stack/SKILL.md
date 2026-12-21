@@ -32,9 +32,9 @@ comparison, and [Implement](../implement/SKILL.md) builds and delivers.
   says Land. Publish a PR or merge only when the user asks.
 - **Overnight replays** of stack workflows run only when the user asks for them.
 
-Product bug hunting is a separate chore source: [Verify](../verify/SKILL.md)'s
+Product bug hunting is a separate source: [Verify](../verify/SKILL.md)'s
 exploratory and edge-data checks, [Diagnosing Bugs](../diagnosing-bugs/SKILL.md)
-for failures, confirmed bugs saved with Snip Snap, and fixes through Implement.
+for failures, confirmed bugs filed in the repo's issue tracker, and fixes through Implement.
 Use only its evidence that the stack missed bugs.
 
 ## 1. Ground
@@ -139,8 +139,11 @@ Implement carries each change to its finish line: Try stops before review and
 the PR. Show the evidence with [Show Me](../show-me/SKILL.md): the score, the
 task table, and the evidence path.
 
-Save each deferred finding with [Snip Snap](../snip-snap/SKILL.md), with its
-evidence and next action, after checking existing snips and plans for it.
+File each deferred concrete finding as a tracker issue (with its evidence and
+next action, after checking existing issues and plans; confirm first on an
+external repo or report it unfiled when no tracker is available), or save
+speculative exploration ideas with [Snip Snap](../snip-snap/SKILL.md) including
+their evidence and next exploration step.
 
 Report, per change, the target, the result against the old version, the limits
 of the sample, and its disposition.

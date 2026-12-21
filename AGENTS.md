@@ -7,6 +7,11 @@ skill folders. Built-in and plugin-managed skills stay with their hosts.
   especially a large one, reconsider its structure as if writing it from scratch.
   Preserve useful behavior and important details, not inherited file layouts or
   wording. Merge overlap and resolve conflicting guidance.
+- Assign every skill one layer (`foundation`, `capability`, or `workflow`) in
+  `scripts/skill_layers.json` and keep cross-skill dependencies downward-only.
+  `scripts/check_skills.py` enforces cross-layer links mechanically (only exact
+  entry-boundary routing pointers may be allowlisted as upward links); ordering
+  between lower and higher workflows stays a review check.
 - Organize references by the task, concept, or interaction they teach. Link them
   from `SKILL.md` where an agent needs them. Source authors and upstream skill
   boundaries must not shape the skill's instructions or reference groups.
