@@ -5,10 +5,10 @@ description: Use to prove real product workflows or changes, reproduce behavior,
 
 # Verify
 
-Prove claims from the brief, request or diff through public entry points. A
+Prove claims from the brief, request, or diff through public entry points. A
 **workflow** is one user path with its **assertions**, each an observable expected
-result. Finish when every selected assertion has a verdict and readable proof
-that survives cleanup.
+result. Cover every requested claim with assertions; finish when each claim and
+selected assertion has a verdict and readable proof that survives cleanup.
 
 - **Formal checks:** for an invariant, race, or event ordering to prove, a
   request to maintain a formal check, or changed code covered by an existing
@@ -27,12 +27,14 @@ Separate disposable artifacts from proof at the start.
 - **Run scratch** (`mktemp -d` under `$TMPDIR`) holds plans, helper and rerun scripts,
   step snapshots, result bundles, intermediate reruns and non-reused builds. Delete
   it at run end, pass or fail. Only a checkout's sole builder leaves builds in the
-  default path (see [iOS build output](references/ios.md#build-output)).
+  default path (see [iOS build output](references/ios.md#build-output)). Record
+  builds by build identity rather than copying builds or inputs like source trees or
+  Pods.
 - **Kept proof** contains only the verdict table, supporting captures (screenshots,
   recordings, transcripts or responses), cited log excerpts and build identity
-  (commit SHA plus hash of the installed or tested product). Never copy builds or
-  inputs like source trees or Pods. Visual claims require visual proof. For repeated
-  attempts keep all outcome counts, retaining captures only for open findings.
+  (commit SHA plus hash of the installed or tested product). Visual claims require
+  visual proof. For repeated attempts keep all outcome counts, retaining captures
+  only for open findings.
 
 Write each run's kept proof to a new folder. In a linked worktree on a branch
 (where `git rev-parse --path-format=absolute --git-dir --git-common-dir` prints
@@ -64,9 +66,9 @@ as an assertion. For requested whole-app checks, inventory user-facing capabilit
 across mapped features and important unmapped surfaces and disclose gaps.
 
 Cover the main path, reachable errors and edges, persistence, distinct entry points
-and all required recipe assertions. Exercise supported stateful sequences, including
-those found in architecture, repeated input while pending, failure/retry, interruption,
-cancellation and late completion. Derive expectations from product requirements,
+and all required recipe assertions. Exercise supported stateful sequences—repeated
+input while pending, failure/retry, interruption, cancellation, late completion—and
+any found in the architecture. Derive expectations from product requirements,
 never the transition table. Reducer or unit tests alone cannot prove product wiring.
 
 Write each assertion's expected result before driving. Every assertion requires:
@@ -88,8 +90,8 @@ Add specialist references only when needed:
 
 ## Get a known starting point
 
-Load [web](references/web.md), [iOS](references/ios.md), [macOS](references/macos.md)
-or [terminal and services](references/terminal-and-service.md) as appropriate.
+Load the matching platform guide: [web](references/web.md), [iOS](references/ios.md),
+[macOS](references/macos.md), or [terminal and services](references/terminal-and-service.md).
 Otherwise use the best tool showing the public interaction and result.
 Follow [Simulator Lifecycle](../simulator-lifecycle/SKILL.md) for simulators and
 emulators, and [device delivery](../show-me/references/native-device-delivery.md)
@@ -172,7 +174,7 @@ interaction.
 
 ## Judge
 
-Check written expectations and usability (layout, readability, focus, input,
+Compare observed results with written expectations and usability (layout, readability, focus, input,
 navigation, loading, empty, disabled and error states). For qualitative work or
 competing candidates, agree on concrete criteria, references and judge up front. Never
 invent scores for taste. Keep approval gates open until the user accepts.
@@ -196,8 +198,8 @@ do not show that—and state comparison limits.
 
 Pass or fail, stop only this run's processes and sessions, remove their disposable
 data and run scratch, and leave reused services and source fixtures alone.
-Reopen kept proof after cleanup. Report each workflow's entry point, actions,
-expected and observed results, absolute proof path, and one verdict per assertion:
+Reopen kept proof after cleanup to confirm it survived. Report each workflow's
+entry point, actions, expected and observed results, absolute proof path, and one verdict per assertion:
 - `passed`: observed result matched.
 - `failed`: observed result differed.
 - `blocked`: missing prerequisite prevented the check.

@@ -611,8 +611,9 @@ justify it, and a recommendable detail that is easy to change later goes under
 Assuming. The user's substantive answers are the confirmation, with no separate
 approval round; it returns the decisions and one Assuming block to its caller,
 and decisions it had to ask stay open until answered. The description lists
-triggers only. Routes resolved terms and ADR candidates to Domain Modeling
-only when the request authorizes the relevant documentation edits. Accepting
+triggers only. Consults Domain Modeling on settled terms and durable decisions
+to return glossary and qualifying ADR proposals in the session, writing project
+docs only within the scope the request explicitly authorizes. Accepting
 assumptions grants no write permission.
 
 ## catch-up
