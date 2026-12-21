@@ -448,13 +448,6 @@ for the commands you need.
 Installing or copying only the GUI app does not expose the CLI automatically.
 A Snip Snap Homebrew cask release that declares the bundled `snipsnap` binary does.
 
-Use [Snip Snap Catch-up](skills/snipsnap-catch-up/SKILL.md) to triage a
-project's saved snips against live code and issues, sort what belongs in Issues
-versus Snip Snap, and apply approved cleanups or moves. Use
-[Issues Catch-up](skills/issues-catch-up/SKILL.md) for a bounded, read-only
-briefing on a repo's open issues page (with contributor framing and no close
-recommendations on external repos). Both are read-only until you ask.
-
 The [retro skill](skills/retro/SKILL.md) reviews a coding session for improvements
 to the agent environment. Invoke it explicitly; it returns recommendations.
 [Tune Stack](skills/tune-stack/SKILL.md) improves SreeStack's own skills and

@@ -89,10 +89,12 @@ Record every `Defer` with its origin, evidence, reason, and impact:
 When called by a parent workflow, return `Deferred` items in the grouped report so
 the caller routes them (flagging `shared-contract` and `requested-scope` items
 prominently). When running standalone directly for the user, give each `Defer` a
-real durable home now — a repo tracker issue (confirming first on an external
-repo, or reporting explicitly to the user when no tracker is available; never
-Snip Snap for concrete bugs or debt), never an unbacked prose promise — and
-report it.
+durable home as a verified repo tracker issue — never an unbacked prose promise —
+and record one of three explicit outcomes in `Home`: the verified issue URL/ID,
+`"caller to route"` (parent workflow owns routing), or `"unfiled — <reason>"`
+when filing requires confirmation on an external repo or no tracker is available
+(report unfiled items explicitly to the user; on a PR thread that needs a durable
+home before resolving, leave the thread open and return a stop).
 
 For example, two reports of the same reachable data-loss bug produce one
 `Must-fix` issue and one repair, with both reports retained. A repeat after a

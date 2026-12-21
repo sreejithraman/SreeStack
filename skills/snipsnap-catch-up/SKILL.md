@@ -22,33 +22,28 @@ next.
   current project (or requested list), including older notes or completion
   evidence so finished work does not look open.
 - Check each candidate against the current default branch, recent commits, open
-  PRs, and open tracker issues (read `docs/agents/issue-tracker.md` if present;
-  otherwise use `gh` with a single bounded list call, capped at 30 issues unless
-  a targeted search is needed). Never paginate an unbounded issue backlog.
-- Check repo ownership and permission once (`gh repo view --json
-  nameWithOwner,owner,viewerPermission,defaultBranchRef` on GitHub). Never file
-  issues on an external repo you do not maintain without explicit user
+  PRs, and open tracker issues using
+  [Issues Catch-up's bounded scan](../issues-catch-up/SKILL.md#bound-the-scan-and-check-ownership).
+  Never file issues on an external or non-maintained repo without explicit user
   confirmation.
 
 ## Sort what belongs in Issues vs. Snip Snap
 
 Apply Snip Snap's [Save for later](../snip-snap/SKILL.md#save-for-later)
-boundary to assign every open snip to one bucket with its snip ID and concrete
-evidence (commit, PR, issue `#N`, or file path):
+boundary and assign every open snip to the **first** matching bucket, with its
+snip ID and concrete evidence (commit, PR, issue `#N`, or file path):
 
-- **Done / already covered:** fixed on the default branch, obsolete, or already
-  tracked by an open issue (`#N`). Recommend marking Done.
-- **Move to Issues:** concrete repo bug, tech debt, stale doc, missing test, or
-  settled work that belongs in the repo's tracker instead of Snip Snap.
-  Recommend filing an issue (or adding context to an existing one) and marking
-  the snip Done; flag when external-repo confirmation is required.
-- **Ready mechanical chore:** small, verifiable maintenance item already in
-  Snip Snap with no open product decision. Recommend moving to Issues, or
-  flagging it as ready to pick up with its snip ID.
-- **Keep to explore:** speculative feature idea or rough direction worth
-  revisiting or shaping later.
-- **Keep / drop:** personal reminder, non-repo note, or stale/ambiguous snip
-  needing a user call.
+1. **Done / already covered:** fixed on the default branch, obsolete, or
+   already tracked by an open issue (`#N`). Recommend marking Done.
+2. **Move to Issues:** concrete repo bug, tech debt, stale doc, missing test,
+   or settled work that belongs in the repo's tracker instead of Snip Snap
+   (tag mechanical maintenance items with no open product decision as ready).
+   Recommend filing an issue (or adding context to an existing one) and marking
+   the snip Done; flag when external-repo confirmation is required.
+3. **Keep to explore:** speculative feature idea or rough direction worth
+   revisiting or shaping later.
+4. **Keep / drop:** personal reminder, non-repo note, or stale/ambiguous snip
+   needing a user call.
 
 ## Brief the user
 
@@ -65,7 +60,9 @@ Carry out only the Snip Snap and tracker updates the user authorizes:
   filing on an external repo) and verify the resulting issue URL.
 - Mark the source snip Done under Snip Snap's
   [Complete saved work](../snip-snap/SKILL.md#complete-saved-work) rules only
-  after its replacement issue exists or its completion is already verified on
-  the default branch.
-- If the user asks to work on selected snips next, keep those snips Not Done
-  and carry their IDs forward under Snip Snap's completion rules.
+  after its replacement issue exists, its completion is verified on the default
+  branch, or the user explicitly approves closing an obsolete or dropped snip.
+- If the user asks to work on a snip next without moving it to an issue, keep
+  that snip Not Done and carry its ID forward under Snip Snap's completion
+  rules. If they move it to an issue and work on it next, mark the snip Done
+  once the issue is verified and track the work through the issue.

@@ -10,12 +10,13 @@ current default branch, open PRs, and live code without exhausting API limits
 or mutating someone else's tracker. You are done when every inspected issue has
 an evidence-backed grouping, the inspected count versus total open count (and
 any filter) is stated, and no issue or repo state changed unless explicitly
-requested.
+requested on a maintained repo.
 
 A catch-up alone is read-only. Never close, comment on, edit, label, assign, or
 start implementing issues until the user explicitly asks. This skill audits the
-issues backlog and applies requested tracker updates; building or shaping
-selected issues belongs to the workflow the user starts next.
+issues backlog and applies requested tracker updates on maintained repos;
+building or shaping selected issues belongs to the workflow the user starts
+next.
 
 ## Bound the scan and check ownership
 
@@ -24,17 +25,21 @@ selected issues belongs to the workflow the user starts next.
 - Check repo ownership, permission, default branch, and open issue total once
   (`gh repo view --json nameWithOwner,owner,viewerPermission,defaultBranchRef,issues`
   on GitHub).
-- **Respect API and context limits:** fetch open issues in one bounded list
-  call (default cap: 30 most recently updated open issues, unless the user
-  passes a narrower filter such as a label, milestone, author, assignee, search
-  query, or specific issue numbers) and open PRs in one bounded list call.
-  Never paginate an entire large backlog unasked.
-- **External or non-maintained repos** (no write, maintain, or admin
-  permission, or someone else's repo): stay strictly read-only and never
-  recommend closing, labeling, or editing other people's issues. If no filter
-  was given and open issues exceed the cap, default to the user's own issues
-  (`--author "@me"` / `--assignee "@me"`) or ask what topic or label they care
+- **External or non-maintained repos** (`viewerPermission` is not `WRITE`,
+  `MAINTAIN`, or `ADMIN`, or a repo you do not maintain): stay strictly
+  read-only and end after the contributor briefing even on combined action
+  requests — never close, label, comment on, or edit issues in someone else's
+  tracker. Resolve the filter before running the list call: if no filter was
+  given and open issues exceed 30, default to the user's own issues
+  (`--search "involves:@me"` on GitHub) or ask what topic or label they care
   about instead of summarizing someone else's whole tracker.
+- **Respect API and context limits:** fetch open issues in one bounded list
+  call (default cap: 30 most recently updated open issues via
+  `gh issue list --limit 30 --search "sort:updated-desc"` on GitHub, because
+  plain `gh issue list` sorts by creation time; narrow with the user's label,
+  milestone, author, assignee, search query, or issue numbers when supplied)
+  and open PRs in one bounded list call. Never paginate an entire large backlog
+  unasked.
 - **Deep-read selectively:** fetch comment threads, recent commits, or code on
   the default branch only for issues that look closeable, duplicated,
   contradicted by current code, or central to the user's question. Never fan
@@ -75,10 +80,10 @@ the highest-value filter to inspect further. Present the non-empty buckets with
 issue `#N` links and one-line evidence per item, and end with one concrete next
 step or grouped approval ask.
 
-## Apply requested tracker updates
+## Apply requested tracker updates (maintained repos only)
 
-Apply closes, comments, labels, or moves to Snip Snap only when the user
-explicitly requests those specific actions. When moving a speculative idea out
-of the tracker, save it to Snip Snap and confirm the saved ID before closing
-the issue. On external repos, never post comments, close, or edit issues unless
-the user explicitly approves that outward-facing action.
+On a maintained repo, apply closes, comments, labels, or moves to Snip Snap
+only when the user explicitly requests those specific actions. When moving a
+speculative idea out of the tracker, save it to Snip Snap and confirm the saved
+ID before closing the issue. On external or non-maintained repos, stop after
+the briefing and report any requested tracker mutations as skipped.

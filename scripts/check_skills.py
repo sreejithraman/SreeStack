@@ -150,18 +150,15 @@ for folder in skills:
 skill_layers = {}
 allowed_upward_links = {}
 if LAYERS_FILE.is_file():
+    parsed = False
     try:
         layer_config = json.loads(LAYERS_FILE.read_text())
+        parsed = True
     except json.JSONDecodeError as error:
         errors.append(f"scripts/skill_layers.json: invalid JSON: {error}")
-        layer_config = None
-    if layer_config is not None and not isinstance(layer_config, dict):
+    if parsed and not isinstance(layer_config, dict):
         errors.append("scripts/skill_layers.json: expected a JSON object")
-        layer_config = None
-    if layer_config is not None:
-        unknown_keys = set(layer_config) - {"layers", "allowed_upward_links"}
-        for key in sorted(unknown_keys):
-            errors.append(f"scripts/skill_layers.json: unknown top-level key {key!r}")
+    elif parsed:
         raw_layers = layer_config.get("layers")
         if not isinstance(raw_layers, dict):
             errors.append("scripts/skill_layers.json: 'layers' must be an object mapping skill names to layers")
@@ -183,29 +180,58 @@ if LAYERS_FILE.is_file():
                 f"skills/{name}: missing layer in scripts/skill_layers.json "
                 f"(classify as foundation, capability, or workflow)"
             )
-        raw_allowed = layer_config.get("allowed_upward_links", {})
-        if not isinstance(raw_allowed, dict):
-            errors.append("scripts/skill_layers.json: 'allowed_upward_links' must be an object")
-            raw_allowed = {}
-        for edge, reason in sorted(raw_allowed.items()):
+        raw_allowed = layer_config.get("allowed_upward_links", [])
+        if not isinstance(raw_allowed, list):
+            errors.append("scripts/skill_layers.json: 'allowed_upward_links' must be a list of pointer objects")
+            raw_allowed = []
+        for index, entry in enumerate(raw_allowed):
+            if not isinstance(entry, dict):
+                errors.append(f"scripts/skill_layers.json: allowed_upward_links[{index}] must be an object")
+                continue
+            src_rel = entry.get("from")
+            dst_rel = entry.get("to")
+            reason = entry.get("reason")
             if not isinstance(reason, str) or not reason.strip():
-                errors.append(f"scripts/skill_layers.json: allowed_upward_links[{edge!r}] needs a non-empty reason")
-            parts = edge.split("->")
-            if len(parts) != 2 or not parts[0] or not parts[1]:
-                errors.append(f"scripts/skill_layers.json: invalid allowed_upward_links key {edge!r} (expected 'src->dst')")
-                continue
-            src, dst = parts
-            if src not in skill_layers or dst not in skill_layers:
-                errors.append(f"scripts/skill_layers.json: allowed_upward_links[{edge!r}] references an unknown skill")
-                continue
-            if LAYER_RANK[skill_layers[dst]] <= LAYER_RANK[skill_layers[src]]:
+                errors.append(f"scripts/skill_layers.json: allowed_upward_links[{index}] needs a non-empty reason")
+            if not isinstance(src_rel, str) or not isinstance(dst_rel, str) or not src_rel or not dst_rel:
                 errors.append(
-                    f"scripts/skill_layers.json: allowed_upward_links[{edge!r}] is not an upward link "
-                    f"({src} is {skill_layers[src]}, {dst} is {skill_layers[dst]})"
+                    f"scripts/skill_layers.json: allowed_upward_links[{index}] needs non-empty 'from' and 'to' paths"
                 )
                 continue
-            allowed_upward_links[(src, dst)] = reason
+            src_parts = Path(src_rel).parts
+            dst_parts = Path(dst_rel).parts
+            if (
+                len(src_parts) < 3 or src_parts[0] != "skills"
+                or len(dst_parts) < 3 or dst_parts[0] != "skills"
+            ):
+                errors.append(
+                    f"scripts/skill_layers.json: allowed_upward_links[{index}] must use 'skills/<name>/...' paths"
+                )
+                continue
+            src_skill, dst_skill = src_parts[1], dst_parts[1]
+            if src_skill not in skill_layers or dst_skill not in skill_layers:
+                errors.append(
+                    f"scripts/skill_layers.json: allowed_upward_links[{index}] references an unknown skill"
+                )
+                continue
+            if LAYER_RANK[skill_layers[dst_skill]] <= LAYER_RANK[skill_layers[src_skill]]:
+                errors.append(
+                    f"scripts/skill_layers.json: allowed_upward_links[{index}] ({src_rel} -> {dst_rel}) "
+                    f"is not an upward link ({src_skill} is {skill_layers[src_skill]}, "
+                    f"{dst_skill} is {skill_layers[dst_skill]})"
+                )
+                continue
+            pointer = (src_rel, dst_rel)
+            if pointer in allowed_upward_links:
+                errors.append(
+                    f"scripts/skill_layers.json: duplicate allowed_upward_links entry ({src_rel} -> {dst_rel})"
+                )
+                continue
+            allowed_upward_links[pointer] = reason
+elif LAYERS_FILE.exists() or LAYERS_FILE.is_symlink():
+    errors.append("scripts/skill_layers.json: expected a regular file")
 
+root_resolved = ROOT.resolve()
 skills_root = (ROOT / "skills").resolve()
 seen_upward_links = set()
 
@@ -263,40 +289,36 @@ for path in files:
                 errors.append(f"{rel}: duplicate link target {target}")
             else:
                 seen_links.add(key)
-            if skill_layers:
-                try:
-                    dst_rel = resolved.relative_to(skills_root)
-                except ValueError:
-                    dst_rel = None
-                if dst_rel is not None and len(dst_rel.parts) >= 1:
-                    src_skill = rel.parts[1]
-                    dst_skill = dst_rel.parts[0]
-                    if (
-                        dst_skill != src_skill
-                        and src_skill in skill_layers
-                        and dst_skill in skill_layers
-                        and LAYER_RANK[skill_layers[dst_skill]] > LAYER_RANK[skill_layers[src_skill]]
-                    ):
-                        edge = (src_skill, dst_skill)
-                        if edge in allowed_upward_links:
-                            seen_upward_links.add(edge)
-                        else:
-                            errors.append(
-                                f"{rel}: upward dependency {src_skill} ({skill_layers[src_skill]}) -> "
-                                f"{dst_skill} ({skill_layers[dst_skill]}) via {target}; "
-                                "keep dependencies downward-only or allowlist an entry-boundary pointer in scripts/skill_layers.json"
-                            )
+            try:
+                dst_rel = resolved.relative_to(skills_root)
+            except ValueError:
+                dst_rel = None
+            if dst_rel is not None and len(dst_rel.parts) >= 1:
+                src_skill = rel.parts[1]
+                dst_skill = dst_rel.parts[0]
+                if (
+                    dst_skill != src_skill
+                    and src_skill in skill_layers
+                    and dst_skill in skill_layers
+                    and LAYER_RANK[skill_layers[dst_skill]] > LAYER_RANK[skill_layers[src_skill]]
+                ):
+                    pointer = (rel.as_posix(), resolved.relative_to(root_resolved).as_posix())
+                    if pointer in allowed_upward_links:
+                        seen_upward_links.add(pointer)
+                    else:
+                        errors.append(
+                            f"{rel}: upward dependency {src_skill} ({skill_layers[src_skill]}) -> "
+                            f"{dst_skill} ({skill_layers[dst_skill]}) via {target}; "
+                            "keep dependencies downward-only or allowlist an exact entry-boundary pointer in scripts/skill_layers.json"
+                        )
 
-for src_skill, dst_skill in sorted(set(allowed_upward_links) - seen_upward_links):
+for src_rel, dst_rel in sorted(set(allowed_upward_links) - seen_upward_links):
     errors.append(
-        f"scripts/skill_layers.json: stale allowed_upward_links entry '{src_skill}->{dst_skill}' "
+        f"scripts/skill_layers.json: stale allowed_upward_links entry ({src_rel} -> {dst_rel}) "
         "(no matching upward link found)"
     )
 
 if errors:
     print("\n".join(errors), file=sys.stderr)
     sys.exit(1)
-if skill_layers:
-    print(f"Checked {len(skills)} skills, local Markdown paths/anchors, skill link hygiene, and skill layers.")
-else:
-    print(f"Checked {len(skills)} skills, local Markdown paths/anchors, and skill link hygiene.")
+print(f"Checked {len(skills)} skills, local Markdown paths/anchors, skill link hygiene, and skill layers.")

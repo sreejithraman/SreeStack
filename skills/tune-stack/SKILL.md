@@ -140,8 +140,10 @@ the PR. Show the evidence with [Show Me](../show-me/SKILL.md): the score, the
 task table, and the evidence path.
 
 File each deferred concrete finding as a tracker issue (with its evidence and
-next action, after checking existing issues and plans), or save speculative
-exploration ideas with [Snip Snap](../snip-snap/SKILL.md).
+next action, after checking existing issues and plans; confirm first on an
+external repo or report it unfiled when no tracker is available), or save
+speculative exploration ideas with [Snip Snap](../snip-snap/SKILL.md) including
+their evidence and next exploration step.
 
 Report, per change, the target, the result against the old version, the limits
 of the sample, and its disposition.

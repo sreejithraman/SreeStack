@@ -9,7 +9,7 @@ local lint_steps = new Mapping<String, Step> {
     check = "python3 -m py_compile {{files}}"
   }
   ["skills"] = new Step {
-    glob = List("skills/**", "**/*.md")
+    glob = List("skills/**", "**/*.md", "scripts/skill_layers.json")
     check = "python3 scripts/check.py scripts/check_skills.py"
   }
 }

@@ -134,8 +134,9 @@ for unaffected work. Route every discovery or deferred owner `followups` item vi
 evidence; add related work as a follow-up outcome for that owner with its own finish line; add
 separate program work as a sequenced outcome; fold shared env/tooling/cross-repo blockers into one
 deduplicated support task (repo code changes get a work outcome); file out-of-program concrete repo
-work as a tracked issue (asking first on an external repo); save speculative feature ideas worth
-exploring later via [Snip Snap](../snip-snap/SKILL.md) and keep its ID; triage decisions; record why for duplicate,
+work as a tracked issue (confirm first on an external repo, or report unfiled when no tracker is
+available); save speculative feature ideas worth exploring later via
+[Snip Snap](../snip-snap/SKILL.md) and keep its ID; triage decisions; record why for duplicate,
 obsolete, or declined items and link any existing disposition. When a followup carries a `thread`
 ID, send the recorded route to that PR's owner so it posts the reply and resolves the thread, then
 mark `--reply-sent`.

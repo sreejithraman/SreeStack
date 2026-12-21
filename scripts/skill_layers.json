@@ -69,15 +69,56 @@
     "writing-for-agents": "capability",
     "xcode-security-audit": "capability"
   },
-  "allowed_upward_links": {
-    "gh-stack->merge": "Entry-boundary guardrail routing direct stack merges to Merge.",
-    "gh-stack->pr": "Entry-boundary guardrail routing direct stack publication to PR.",
-    "how->architect": "Entry-boundary scope pointer for proposed design changes.",
-    "how->diagnosing-bugs": "Entry-boundary scope pointer for active defects.",
-    "retro->correct": "Entry-boundary scope pointer for repository-wide failure prevention.",
-    "retro->tune-stack": "Entry-boundary scope pointer for proving stack changes.",
-    "show-me->prototype": "Entry-boundary scope pointer when comparing interactive behavior.",
-    "swarm->arena": "Entry-boundary scope pointer for grafting competing candidates.",
-    "verify->setup-sreestack": "Reads the shared verification-map format reference."
-  }
+  "allowed_upward_links": [
+    {
+      "from": "skills/gh-stack/SKILL.md",
+      "to": "skills/merge/SKILL.md",
+      "reason": "Entry-boundary guardrail routing direct stack merges to Merge."
+    },
+    {
+      "from": "skills/gh-stack/SKILL.md",
+      "to": "skills/pr/SKILL.md",
+      "reason": "Entry-boundary guardrail routing direct stack publication to PR."
+    },
+    {
+      "from": "skills/gh-stack/references/stack-design.md",
+      "to": "skills/pr/SKILL.md",
+      "reason": "Entry-boundary guardrail routing single-result work to an ordinary PR."
+    },
+    {
+      "from": "skills/how/SKILL.md",
+      "to": "skills/architect/SKILL.md",
+      "reason": "Entry-boundary scope pointer for proposed design changes."
+    },
+    {
+      "from": "skills/how/SKILL.md",
+      "to": "skills/diagnosing-bugs/SKILL.md",
+      "reason": "Entry-boundary scope pointer for active defects."
+    },
+    {
+      "from": "skills/retro/SKILL.md",
+      "to": "skills/correct/SKILL.md",
+      "reason": "Entry-boundary scope pointer for repository-wide failure prevention."
+    },
+    {
+      "from": "skills/retro/SKILL.md",
+      "to": "skills/tune-stack/SKILL.md",
+      "reason": "Entry-boundary scope pointer for proving stack changes."
+    },
+    {
+      "from": "skills/show-me/SKILL.md",
+      "to": "skills/prototype/SKILL.md",
+      "reason": "Entry-boundary scope pointer when comparing interactive behavior."
+    },
+    {
+      "from": "skills/swarm/SKILL.md",
+      "to": "skills/arena/SKILL.md",
+      "reason": "Entry-boundary scope pointer for grafting competing candidates."
+    },
+    {
+      "from": "skills/verify/SKILL.md",
+      "to": "skills/setup-sreestack/references/verification-map.md",
+      "reason": "Entry-boundary pointer routing user-requested verification-map creation or edits to SreeStack Setup."
+    }
+  ]
 }

@@ -27,10 +27,10 @@ For example, `engineering-principles` is a foundation, `review` assesses a chang
   `review-sweep` or `pr`). Instead, it takes scope and limits from its caller and
   returns structured outcomes (such as deferred items or stops) for the caller to
   route. Entry-boundary routing pointers (such as `implement` offering `coordinator`
-  for multi-outcome work) are the only exception. In repos with automated layer
-  checks (such as SreeStack's `scripts/skill_layers.json` checked by
-  `scripts/check_skills.py`), register every skill's layer and let the check
-  enforce downward-only dependencies.
+  for multi-outcome work) are the only exception. Cross-layer checks (such as
+  SreeStack's `scripts/check_skills.py`) enforce `foundation < capability <
+  workflow` automatically; ordering between lower and higher workflows remains
+  a review check.
 - **Home shared rules in the lower layer.** Under *One home per meaning*, when a
   lower skill and a higher workflow share a rule or reference, place it in the
   lowest layer that uses it rather than linking upward. Never home a shared
