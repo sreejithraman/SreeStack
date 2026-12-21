@@ -19,9 +19,10 @@ path with its assertions.
   [formal verification](references/formal-verification.md). It owns its
   prerequisites, verdicts, and repo writes. A model does not replace product
   claims, and ordinary workflows need no new model.
-- **Verification maps:** Verify writes no project docs. If the user asks for both
-  verification and map creation or edits, keep the checks here and route map
-  work to [SreeStack Setup](../setup-sreestack/SKILL.md).
+- **Verification maps:** Verify writes no project docs. Route any requested
+  verification-map creation or edits to
+  [SreeStack Setup](../setup-sreestack/SKILL.md), keeping any requested
+  verification checks here.
 
 ## Keep proof, not runs
 

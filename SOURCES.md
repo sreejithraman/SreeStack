@@ -662,8 +662,9 @@ evidenced friction, preserving recommendation-only ownership.
 Interactive candidate selection remains the default. Requested autonomous
 investigations select and test candidates through `codebase-design`'s shared
 `references/experiments.md` and return migration and verification plans, while
-`prototype` retains UI ownership. Autonomous planning
-records proposed glossary and ADR changes for review instead of applying them.
+`prototype` retains UI ownership. Planning defaults to recording proposed
+glossary and ADR changes for review instead of writing project docs unless
+requested.
 Shared design and migration decisions use `engineering-principles`; candidate
 exploration, planning, and glossary/ADR handling remain local.
 Selected designs can continue through architect within the requested scope,
@@ -1183,8 +1184,8 @@ on conflicts, and verify hashes after success or recovery.
 - [mattpocock/skills / skills/engineering/setup-matt-pocock-skills](https://github.com/mattpocock/skills/tree/d81f3a183412e71a5b1e84ca21bc1a35eea03a60/skills/engineering/setup-matt-pocock-skills) — prerelease-main import baseline `d81f3a183412e71a5b1e84ca21bc1a35eea03a60` (the skill folder matches v1.3.1).
 - [cursor/plugins / pstack/skills/create-verification-skill](https://github.com/cursor/plugins/tree/dbf49813a39c1a5389c5e28cb8e4c1c2379e2454/pstack/skills/create-verification-skill) and [maintain-verification-skill](https://github.com/cursor/plugins/tree/ecc249f1e306fc64ddf83c7bed16cacf7c2239db/pstack/skills/maintain-verification-skill) — map and recipe format; import baselines as recorded under `verify`. MIT notice in `licenses/lauren-tan-pstack.txt`.
 
-SreeStack Setup is discoverable for requested changes. Missing docs alone
-do not trigger it. One setup workflow owns project-specific conventions and pointers, with scoped update,
+SreeStack Setup is discoverable in both hosts (unlike upstream's manual-only
+setting) for requested changes. One setup workflow owns project-specific conventions and pointers, with scoped update,
 glossary migration, optional ticket configuration, and verification maps. Full
 setup creates or reuses the index, records known setup facts and coverage gaps, and
 adds a discovery pointer. `references/verification-map.md` owns map creation and
@@ -1446,8 +1447,7 @@ and recurring work start only on explicit request.
 
 - [ibelick/skills / skills/extract-taste](https://github.com/ibelick/skills/tree/aa3806d9817883d1c9d7a0a31d14d22d2da06571/skills/extract-taste) — complete `extract-taste/` folder; import baseline commit `aa3806d9817883d1c9d7a0a31d14d22d2da06571`. MIT notice in `licenses/ibelick-skills.txt`.
 
-A shorter local trigger covers style extraction, reference-based builds, and
-existing taste canvases. The body and bundled `create-canvas` link match upstream.
+Matches upstream, including its link to the bundled `create-canvas`.
 Automatically discoverable in both hosts, as upstream.
 
 ## create-canvas
@@ -1464,7 +1464,10 @@ Retains upstream instructions, React kit, examples, playground, scripts,
 dependency lockfile, and license notices; `references/craft.md` and
 `references/motion.md` use plain-text section indexes without same-file anchor
 links. Automatic discovery covers faux UI and cursor demos and excludes
-functional app UI. Root `.gitattributes` preserves the upstream Discover SVG's CRLF
+functional app UI. Treats the installed skill folder as read-only input
+(running rehearsal, installs, and filming in a scratch copy or authorized target
+project) and carries `LICENSE` and applicable `NOTICE.md` entries when copying
+`kit/`. Root `.gitattributes` preserves the upstream Discover SVG's CRLF
 and teaching reference's final blank line during whitespace checks without
 changing their bytes.
 

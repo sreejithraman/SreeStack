@@ -1,7 +1,7 @@
 # Publish tasks
 
 Use the tracker the user named, or the one in `docs/agents/issue-tracker.md`. If a required choice
-is unknown, ask the user, who can supply it or run `/setup-sreestack`.
+is unknown, ask the user to supply it or offer SreeStack Setup.
 
 Show the list and ask whether the size feels right, whether each blocker really gates its task, and
 whether any task should merge or split. Iterate until the user approves. Skip this only when the

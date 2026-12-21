@@ -60,7 +60,7 @@ Take the open question that would change the outcome most, and route it:
 | A choice only the user can make | [Grilling](../grilling/SKILL.md) |
 | A fact | Look it up, or [Research](../research/SKILL.md) for a cited answer |
 | Seeing it, including a feel such as "less cluttered" | Stage 3 below, before abstract preference questions |
-| Agreed terms, or a decision worth an ADR | [Domain Modeling](../domain-modeling/SKILL.md) |
+| Agreed terms, or a decision worth an ADR | [Domain Modeling](../domain-modeling/SKILL.md) (record proposed terms or ADRs in the shaping record; write project docs only when asked) |
 | A consequential interface or ownership design | [Architect](../architect/SKILL.md), design only |
 
 Specialists are optional; use one only when its question is open. Write each

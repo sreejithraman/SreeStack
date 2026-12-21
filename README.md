@@ -196,7 +196,7 @@ stale; lasting knowledge belongs in the repo as code, checks, or a short
 [auto memory](https://code.claude.com/docs/en/memory#auto-memory).
 
 In a fresh T3 Claude session, check that `orchestration` is discoverable and
-invoke `/reframe` to check direct invocation. Inspect `/skills` in Claude Code to
+invoke `/grill-with-docs` to check direct invocation. Inspect `/skills` in Claude Code to
 confirm which files load; personal skills can replace same-named bundled skills.
 T3 must also have the provider enabled and authenticated. Test a small delegated
 task to confirm execution. Local links configure Claude Code on this machine;
@@ -210,9 +210,9 @@ model defaults, bounded assignments, review criteria, acceptance checks, and
 handoff artifacts. Skills use those app capabilities through the host's current
 instructions rather than maintaining another API manual.
 
-Of 62 skills, 61 support automatic discovery in both hosts. Only
-[`grill-with-docs`](skills/grill-with-docs/SKILL.md) requires direct invocation.
-You can name any skill. Discovery grants no permission to edit, publish, or delegate.
+Every skill except [`grill-with-docs`](skills/grill-with-docs/SKILL.md) supports
+automatic discovery in both hosts. You can name any skill. Discovery grants no
+permission to edit, publish, or delegate.
 
 | Task | Owner |
 | --- | --- |
@@ -498,7 +498,7 @@ existing legacy `CONTEXT.md` glossary paths.
 
 [SreeStack setup](skills/setup-sreestack/SKILL.md) handles requested changes to
 project workflow conventions, glossary/ADR paths, verification maps, and
-optional issue tracking. Missing docs alone never trigger setup.
+optional issue tracking.
 Full setup creates or reuses `docs/agents/verification/index.md`, or an equivalent
 established location, records known setup facts and coverage gaps, and adds an
 agent-instruction pointer. It links the project's existing checks and review

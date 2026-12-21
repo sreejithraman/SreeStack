@@ -1,6 +1,6 @@
 ---
 name: cleanup
-description: Use for requested housekeeping or merge cleanup of worktrees, branches, DerivedData, task folders, dev apps, servers, or simulators/emulators. Excludes active work and needed stack layers.
+description: Use when asked to clean up finished or abandoned work or run housekeeping on worktrees, branches, DerivedData, task folders, dev apps, servers, or simulators/emulators. Excludes active work and needed stack layers.
 ---
 
 # Cleanup

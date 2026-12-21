@@ -49,10 +49,9 @@ point, use it; otherwise inspect recent commit history (`git log --oneline`) to
 prioritize actively changing hot spots before widening the net. Read `GLOSSARY.md`
 and relevant ADRs first.
 
-Explore read-only yourself unless delegation is useful and allowed by the
-active host and task instructions. If delegating, use
-[Orchestration](../orchestration/SKILL.md) and pass the scope, domain vocabulary,
-ADRs, and questions below. In either path, require evidence for each finding.
+Explore read-only, delegating only as [Orchestration](../orchestration/SKILL.md)
+allows; pass a delegate the scope, domain vocabulary, ADRs, and questions below.
+In either path, require evidence for each finding.
 Apply [preventing recurring mistakes](../codebase-design/references/preventing-mistakes.md),
 [architecture signals](../codebase-design/references/architecture-signals.md),
 and the **deletion test** (would deleting a shallow module concentrate
@@ -114,12 +113,12 @@ evidence, escalating only user-judgment or missing-access questions.
 - **Alternative interfaces:** compare structurally distinct designs through
   [Arena](../arena/SKILL.md) (comparison-only by default unless synthesis is
   requested) using [Design It Twice](../codebase-design/DESIGN-IT-TWICE.md).
-- **Glossary and ADRs:** in interactive mode, use
-  [Domain Modeling](../domain-modeling/SKILL.md) to add or sharpen terms in
-  `GLOSSARY.md` (creating it lazily) and offer an ADR when the user rejects a
-  candidate for a durable load-bearing reason (skip ephemeral or self-evident
-  reasons). In autonomous mode, record proposed glossary and ADR changes in the
-  plan instead of writing them.
+- **Glossary and ADRs:** use [Domain Modeling](../domain-modeling/SKILL.md) for
+  terminology and ADR criteria, but default to recording proposed glossary and
+  ADR changes in the recommendation or plan (offering an ADR when a candidate is
+  rejected for a durable load-bearing reason; skip ephemeral or self-evident
+  reasons). Write `GLOSSARY.md` or `docs/adr/` only when project documentation
+  edits are explicitly in scope.
 
 ## 4. Return a usable plan
 

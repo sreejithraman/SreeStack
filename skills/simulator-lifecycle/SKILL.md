@@ -1,6 +1,6 @@
 ---
 name: simulator-lifecycle
-description: Use before touching an iOS Simulator or Android emulator or running simctl, adb, emulator, simulator xcodebuild, or agent-device.
+description: Use before touching an iOS simulator or Android emulator, or before running simctl, adb, emulator or xcodebuild for a simulator, or agent-device. Simlock shares these devices between agents and has rules every agent must follow.
 ---
 
 # Simulator Lifecycle
