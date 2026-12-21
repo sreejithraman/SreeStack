@@ -32,12 +32,14 @@ comparison, and [Implement](../implement/SKILL.md) builds and delivers.
   trackers, or saved snips.
 - **A model-release regression check** runs old-vs-new model trials only when
   the user explicitly asks to benchmark or regression-check a model release;
-  otherwise propose the check and confirm before starting paid runs. Select
-  cases whose rules assume an old-model limitation, keep cases and skill text
-  fixed across both models under stage 3's Controlled Comparison protocol, and
-  report old passes that now fail as regressions or "none found on N cases",
-  never equivalence. Stop at the report unless the user asks to fix a found
-  regression (which then enters the normal improvement workflow as a hypothesis).
+  otherwise propose the check and confirm before starting paid runs. This is a
+  regression check, not an improvement hypothesis: skip stage 2, select cases
+  whose rules assume an old-model limitation, keep cases and skill text fixed
+  across both models under stage 3's Controlled Comparison protocol, and report
+  old passes that now fail as regressions or "none found on N cases", never
+  equivalence. Stop at stage 5's report (and deferred-finding handling) unless
+  the user asks to fix a found regression (which then enters the normal
+  improvement workflow as a hypothesis).
 - **A request to improve the stack** allows choosing one hypothesis, running its
   comparison, and building the change through Implement to **Try**. Land only when
   the user says Land. Publish a PR or merge only when the user asks.
@@ -100,8 +102,8 @@ to the user. Changing the target after seeing results starts a new experiment.
 
 Use the cheapest sufficient proof under Controlled Comparison:
 
-- For routing, run a dry-run trial: fresh sessions trace expected handoffs
-  without execution under
+- For routing, run a dry-run trial: freeze the tree, write the expected handoffs
+  first, and have fresh sessions trace them without execution under
   [Run trials safely](../writing-for-agents/references/controlled-comparison.md#run-trials-safely).
   This proves only routing, never tool effects, discovery or cost.
 - For deterministic checks use Correct's historical rejection and valid-path
@@ -123,7 +125,7 @@ calibration exist, or each missing one is named with what it blocks.
 - **Improvement request:** give Implement one outcome with the frozen commit
   and tree hash, cited incidents, cases and expectations, required cases,
   preserved behavior, declared target and finish line (Try unless the user
-  said Land). Build with Writing for Agents or Correct for a guard.
+  said Land). Implement builds with Writing for Agents or Correct for a guard.
 
 Compare the final candidate against the frozen version under the declared test.
 Rerun every case whose inputs changed, including anything it loads. For failed
@@ -142,16 +144,18 @@ Try stops before review and the PR. Show the evidence with
 [Show Me](../show-me/SKILL.md): the score, the task table, and the evidence path.
 
 For a comparison-only request, stop after showing and reporting the evidence
-without filing issues or saving snips. For improvements, file each deferred concrete
-finding as a tracker issue (with its evidence and next action, after checking
-existing issues and plans; confirm first on an external repo or report it
-unfiled when no tracker is available), or save speculative exploration ideas
-with [Snip Snap](../snip-snap/SKILL.md) including their evidence and next
-exploration step.
+without filing issues or saving snips. Otherwise, file each deferred concrete
+finding (including any unfixed regressions from a model-release check) as a
+tracker issue (with its evidence and next action, after checking existing issues
+and plans; confirm first on an external repo or report it unfiled when no
+tracker is available), or save speculative exploration ideas with
+[Snip Snap](../snip-snap/SKILL.md) including their evidence and next exploration
+step.
 
 Report, per change, the target, the result against the old version, the limits
 of the sample, and its disposition.
 
-Done when each change is at its finish line or reported unproven (or comparison
-evidence is delivered), the user can open the evidence, and any deferred findings
-for improvement requests are saved.
+Done when each change is at its finish line or reported unproven (or the
+comparison or release-check evidence is delivered), the user can open the
+evidence, and every deferred finding outside comparison-only requests has a
+destination.

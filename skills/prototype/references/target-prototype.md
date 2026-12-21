@@ -33,6 +33,9 @@ Match the platform:
 - **Other mobile or desktop:** use the app's normal framework and host with relevant input
   methods and window sizes.
 
+Use a browser mockup for a native product only when the user requests or accepts that
+fidelity.
+
 ## 3. Build safely
 
 Use the project's components and design system while letting each option make its structural

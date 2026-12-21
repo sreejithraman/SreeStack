@@ -27,10 +27,8 @@ side effects. When exercising or capturing a state would write real data or trig
 external effects, keep that step stubbed, record the unexercised or unreachable state as
 a gap, and offer a provider test mode, disposable account, or local fixture instead.
 
-Outside Concept divergence storyboards (which must be labeled as not proof of native
-feel), use a browser mockup for a native product only when the user requests or accepts
-that fidelity. When target tooling is unavailable, name the blocking gap and what any
-fallback can and cannot establish.
+When target tooling is unavailable, name the blocking gap and what any fallback
+can and cannot establish.
 
 ## Choose the depth
 
