@@ -27,11 +27,12 @@ side effects. When exercising or capturing a state would write real data or trig
 external effects, keep that step stubbed, record the unexercised or unreachable state as
 a gap, and offer a provider test mode, disposable account, or local fixture instead.
 
-Use a browser mockup for a native product only when the user requests or accepts that
-fidelity. When target tooling is unavailable, name the blocking gap and what any fallback
-can and cannot establish.
+Outside Concept divergence storyboards (which must be labeled as not proof of native
+feel), use a browser mockup for a native product only when the user requests or accepts
+that fidelity. When target tooling is unavailable, name the blocking gap and what any
+fallback can and cannot establish.
 
-## 1. Choose the depth
+## Choose the depth
 
 Inspect the request, current interface, nearby code and tooling. Use the lightest
 mode that settles the question. Ask only about choices that materially change
@@ -53,8 +54,9 @@ the build and continue safe, reversible work while waiting.
 For every mode distinguish observed behavior from drawn or unverified states.
 Leave the choice open until the user picks one or asks you to choose;
 combine parts only when the resulting direction remains coherent and testable.
+Close every mode with Record and dispose below.
 
-## 7. Record and dispose
+## Record and dispose
 
 Before a decision, keep the prototype or board reviewable on the task branch or a clearly marked dev
 surface. Once a direction is chosen, record the winner and why in a durable surface already

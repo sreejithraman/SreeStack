@@ -12,9 +12,10 @@ are done when every decision that changes the outcome is settled, except one
 recorded as the question Try will answer, and the brief or spec is usable, or
 the user drops the idea and the record says why.
 
-Shaping authorizes one brief or spec and no production work. Only an explicit build
-request authorizes a production handoff to [Implement](../implement/SKILL.md)
-or [Coordinator](../coordinator/SKILL.md).
+Shaping authorizes one brief or spec and no production work. Linked skills own
+their procedure and return to you; you own the record and the stop. Only an
+explicit build request authorizes a production handoff to
+[Implement](../implement/SKILL.md) or [Coordinator](../coordinator/SKILL.md).
 
 ## The record
 

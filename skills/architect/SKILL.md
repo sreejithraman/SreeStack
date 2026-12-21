@@ -37,10 +37,8 @@ Write caller usage before deriving types. For fresh decisions give
 [Arena](../arena/SKILL.md) the grounding and [candidate brief](references/design-candidate.md).
 Require at least two independent whole designs per
 [Exhaust the Design Space](../engineering-principles/references/exhaust-the-design-space.md).
-Request synthesis for a design package. For alternative interfaces apply
-[Design It Twice](../codebase-design/DESIGN-IT-TWICE.md) and stop at comparison
-unless synthesis was requested. Record why constraints favor any consensus
-and which alternatives lost.
+Request synthesis for a design package unless comparison-only was explicitly
+requested. Record why constraints favor any consensus and which alternatives lost.
 
 - Before synthesis [screen every candidate’s contributor path](../codebase-design/references/preventing-mistakes.md).
   Prefer designs where copying a nearby example with limited context preserves

@@ -37,9 +37,10 @@ settle. Coverage partitions and races belong to
 ## Phase B: Fan out
 
 Through Orchestration, dispatch the same brief in parallel within capacity or
-in waves. Keep candidates isolated from each other. Give each its own output
-path in a delegated code worktree or scratch directory. Start all from the
-same confirmed revision with relevant uncommitted inputs supplied explicitly.
+in waves. Keep candidates isolated from each other: assign each runner a
+delegated worktree for code or a separate scratch directory for standalone
+artifacts, with its own output path. Start all from the same confirmed revision
+with relevant uncommitted inputs supplied explicitly.
 On dropouts, apply Orchestration's bounded recovery; fewer than two usable
 candidates makes the comparison incomplete rather than declaring a winner.
 

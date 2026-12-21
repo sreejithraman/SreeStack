@@ -32,8 +32,12 @@ comparison, and [Implement](../implement/SKILL.md) builds and delivers.
   trackers, or saved snips.
 - **A model-release regression check** runs old-vs-new model trials only when
   the user explicitly asks to benchmark or regression-check a model release;
-  otherwise propose the check and confirm before starting paid runs. A skill
-  edit follows only if the user asks to fix a found regression.
+  otherwise propose the check and confirm before starting paid runs. Select
+  cases whose rules assume an old-model limitation, keep cases and skill text
+  fixed across both models under stage 3's Controlled Comparison protocol, and
+  report old passes that now fail as regressions or "none found on N cases",
+  never equivalence. Stop at the report unless the user asks to fix a found
+  regression (which then enters the normal improvement workflow as a hypothesis).
 - **A request to improve the stack** allows choosing one hypothesis, running its
   comparison, and building the change through Implement to **Try**. Land only when
   the user says Land. Publish a PR or merge only when the user asks.
@@ -50,9 +54,7 @@ Read the request and the sources it names. Fix the evidence window, the hosts
 and models in it, the improvement the user wants, and what this request allows.
 For sessions and metrics, use the definitions and log cautions in
 [evidence](references/evidence.md); report each window with its denominator and
-missing records. For a release, follow the authorized
-[model-release regression check](references/evidence.md#model-release-regression-check)
-and stop at its report unless a fix is requested.
+missing records.
 
 Done when the source, window, models, desired improvement, and authority are
 stated in the thread.
@@ -93,13 +95,14 @@ required cases and the behavior to preserve.
 Declare one primary target before the experiment, such as fewer review rounds,
 a corrected observed failure, or lower cost at the same quality. Any failed
 required case vetoes the change. Equal pass rates alone are no win. Three runs
-cannot establish significance. Leave tradeoffs to the user. Changing the
-target after seeing results starts a new experiment.
+cannot establish significance; add repeats where results vary. Leave tradeoffs
+to the user. Changing the target after seeing results starts a new experiment.
 
 Use the cheapest sufficient proof under Controlled Comparison:
 
-- For routing, have fresh sessions trace expected handoffs without execution
-  under [Run trials safely](../writing-for-agents/references/controlled-comparison.md#run-trials-safely).
+- For routing, run a dry-run trial: fresh sessions trace expected handoffs
+  without execution under
+  [Run trials safely](../writing-for-agents/references/controlled-comparison.md#run-trials-safely).
   This proves only routing, never tool effects, discovery or cost.
 - For deterministic checks use Correct's historical rejection and valid-path
   proof. Add model trials only for claims about agent behavior.

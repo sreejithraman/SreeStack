@@ -21,9 +21,9 @@ Use these terms exactly.
   from a function or class to a package or tier-spanning slice. Avoid “unit”,
   “component” and “service”.
 - **Interface** includes everything callers must know about signatures, invariants,
-  ordering, errors, configuration and performance. “API”, public methods or a
-  TypeScript declaration alone are too narrow. Can fewer methods, simpler
-  parameters or more hidden complexity serve the same callers?
+  ordering, errors, configuration and performance. Avoid “API” or “signature”
+  (public methods or a TypeScript declaration alone are too narrow). Can fewer
+  methods, simpler parameters or more hidden complexity serve the same callers?
 - **Implementation** is the code inside the module.
 - **Seam** is where the interface lives and behavior can change without editing
   that location. Choose placement separately from what sits behind it. Avoid
@@ -32,10 +32,10 @@ Use these terms exactly.
   external seam.
 - **Adapter** names the role of satisfying an interface at a seam. Use
   implementation for its contents. A small adapter can hide extensive database
-  code and a large one can use a simple fake.
+  code; a large one, such as an in-memory fake, can have a tiny implementation.
 - **Depth** measures behavior callers and tests can exercise per unit of
   interface learned. Prefer deep modules that hide complexity. A shallow
-  interface is nearly as complex as its implementation. Reject ratios of
+  module has an interface nearly as complex as its implementation. Reject ratios of
   implementation lines to interface lines because they reward padding.
 - **Leverage** lets many callers and tests gain capability from one deep module.
 - **Locality** concentrates knowledge, changes, fixes and verification there.

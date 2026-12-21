@@ -44,11 +44,3 @@ history: join them by stable IDs and lineage before counting.
 
 Start with a bounded recent sample of SreeStack PRs and every real Try and TDD
 example in the same window.
-
-## Model-release regression check
-
-Select cases where rules assume a limitation of the old model. Keep cases
-and skill text fixed across old and new model runs. Report old passes that
-now fail as regressions, or “none found on N cases”. Never infer equivalence.
-Only a confirmed regression with a user-requested fix enters the normal
-improvement workflow as a hypothesis.

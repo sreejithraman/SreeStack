@@ -691,11 +691,11 @@ discoverable in both hosts. Orchestration owns model defaults, host delegation,
 isolation, capacity, and bounded recovery. Candidates share the task and criteria;
 relevant uncommitted inputs are supplied explicitly to isolated candidates.
 Synthesis is the default; comparison-only requests return recommendations.
-Reports requested and achieved counts and unavailable model diversity.
+Arena reports requested and achieved counts and unavailable model diversity.
 Requested choice gates stay intact. Fewer than two usable candidates is
 incomplete, and synthesis gets its own evidence. UI and technical experiments,
-production verification, review, and publication use existing local owners. No Cursor model panel or tool syntax
-is required.
+production verification, review, and publication use existing local owners. No
+Cursor model panel or tool syntax is required.
 
 ## architect
 
@@ -706,11 +706,8 @@ competing whole designs; interface-depth comparison; the implementation contract
 and repeated-friction signals for restarting the design. Automatically
 discoverable in both hosts for consequential design work. Grounding uses local
 code, glossary, ADRs, and why. Codebase Design supplies vocabulary and
-ownership/enforcement checks rather than a second red-flag reference. Arena and
-orchestration own candidate synthesis and execution. Alternative-interface
-exploration follows `DESIGN-IT-TWICE.md` and defaults to comparison.
-Prototype and the shared architecture experiment reference resolve empirical
-questions. Multi-actor,
+ownership/enforcement checks rather than a second red-flag reference. Arena and orchestration own candidate synthesis and execution. Prototype and the
+shared architecture experiment reference resolve empirical questions. Multi-actor,
 crash-recovery, cross-relaunch, or external-sync lifecycles (excluding
 single-actor UI state) can also reach `verify`'s formal-verification reference
 in scratch for design-model evidence. Design-only and
