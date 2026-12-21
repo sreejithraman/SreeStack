@@ -19,9 +19,10 @@ Scale checks to the change; Land's merge requirements always apply in full.
 
 Read the request, accepted corrections, any brief, spec, ticket, or program record supplied,
 project instructions, the code, and its checks. A brief supplements its sources and adds no
-requirements; reuse a settled brief. Use [Reframe](../reframe/SKILL.md) only for what is unsettled.
-Ask when a ticket reference is ambiguous; a supplied spec needs no tracker. When the user is your
-caller and the direction is too rough to build, offer [Shape](../shape/SKILL.md).
+requirements; reuse a settled brief. If a noticeably simpler or stronger way to reach the
+same outcome is obvious, propose it briefly before building. Ask when a ticket reference is
+ambiguous; a supplied spec needs no tracker. When the user is your caller and the direction
+is too rough to build, offer [Shape](../shape/SKILL.md).
 
 Resolve the repository, base, branches, available inputs, covered code, and behavior to preserve.
 Split PRs only for reviewability, never to manage context; several tickets can share one PR when

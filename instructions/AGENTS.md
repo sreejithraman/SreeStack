@@ -23,5 +23,8 @@
   action carries risk. Skip vague "review and decide" or premature "heads-up"
   asks.
 - **Prefer code, scripts, and checks to prose.** Don't write down what the repo
-  can tell you. Write an ADR only for a decision that is expensive to reverse
-  and invisible in the code.
+  can tell you. Skip narration comments, defensive `IMPORTANT`/`do not remove`
+  comments without a real constraint, unasked READMEs or docs, and redundant
+  `AGENTS.md` reminders—fix confusing structure or encode a check instead. Write
+  an ADR only for a decision that is expensive to reverse and invisible in the
+  code.

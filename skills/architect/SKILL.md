@@ -26,8 +26,7 @@ Scrap (when needed), and resolve the finish line from the request up front.
 Build a real mental model of every system the change touches: read affected
 callers, types, state owners, project glossary, and relevant ADRs, and trace how
 data and control flow and which invariants must hold. Use [Why](../why/SKILL.md)
-when redefining ownership or layering so prior rationale acts as a constraint,
-and [How](../how/SKILL.md) when runtime/data-flow walkthroughs are missing. Skip
+when redefining ownership or layering so prior rationale acts as a constraint. Skip
 Phase A only for genuinely greenfield work, still naming requirements and caller
 constraints.
 

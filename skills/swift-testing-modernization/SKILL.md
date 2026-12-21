@@ -1,6 +1,7 @@
 ---
 name: swift-testing-modernization
-description: Modernize existing Swift unit or integration tests, including incremental migration from XCTest to Swift Testing. Use for test-suite migration or restructuring; use XCTest workflows for UI and performance tests.
+description: Modernize Swift unit or integration tests and migrate incrementally from XCTest to Swift Testing.
+disable-model-invocation: true
 ---
 
 # Swift Testing Modernization

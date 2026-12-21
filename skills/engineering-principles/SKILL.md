@@ -17,7 +17,6 @@ one principle; a named request selects that principle directly.
 
 ## Data, types, interfaces, or product tradeoffs
 
-- [Foundational Thinking](references/foundational-thinking.md): when choosing data structures, access patterns, invariants, or state ownership before writing logic.
 - [Redesign From First Principles](references/redesign-from-first-principles.md): when a new requirement calls an existing design into question.
 - [Model the Domain](references/model-the-domain.md): when lifecycle transitions, interacting flags, async completion, or repeated domain rules make behavior hard to reason about.
 - [Boundary Discipline](references/boundary-discipline.md): when parsing external input, enforcing trust boundaries, or introducing framework adapters.
@@ -47,12 +46,8 @@ one principle; a named request selects that principle directly.
 - [Explain the Number](references/explain-the-number.md): before trusting, reporting, or acting on a performance measurement or evaluation result.
 - [Measurement Validity](references/measurement-validity.md): before building a performance baseline, comparing implementations, or reporting a speedup or regression.
 
-## Sweeps, delegation, long tasks, or repeated instructions
+## Repeated instructions
 
-- [Build the Lever](references/build-the-lever.md): when substantial or repeated work could benefit from a rerunnable tool or shared recipe.
-- [Sequence work into verifiable units](references/sequence-work-into-verifiable-units.md): when ordering dependent edits, migration stages, commits, or PR layers into checkable increments.
-- [Guard the Context Window](references/guard-the-context-window.md): when large outputs, repeated reads, or broad investigations crowd out useful context.
-- [Never Block on the Human](references/never-block-on-the-human.md): when routine, reversible uncertainty tempts a question that repository evidence or an experiment can settle.
 - [Encode Lessons in Structure](references/encode-lessons-in-structure.md): when repeated instructions or recurring corrections reveal a rule that needs durable enforcement.
 
 For a cross-cutting task, read the applicable principles across groups. When

@@ -25,7 +25,7 @@ Local-only skills need just an origin note.
 
 ## seo
 
-- Local: `skills/seo` (SreeStack), automatically discoverable website SEO diagnosis,
+- Local: `skills/seo` (SreeStack), user-invoked only in both hosts for website SEO diagnosis,
   implementation, and deployed verification. Conceptual input from [Suraj Sharma](https://x.com/suraj_sharma14/status/2116062550416871512)
   and [Rakesh Patel](https://x.com/rakeshpatelco/status/2116065801279291422), checked
   2026-10-30; independently written with technical citations to official documentation.
@@ -150,7 +150,7 @@ saved-work lifecycle.
 
 ## app-intents
 
-- Local: `skills/app-intents` (SreeStack); shares design and retry principles.
+- Local: `skills/app-intents` (SreeStack), user-invoked only in both hosts; shares design and retry principles.
 
 ## app-store-connect
 
@@ -199,9 +199,9 @@ arena, prose-cleanup, or Cursor-specific routing.
 - [cursor/plugins / pstack/skills/why](https://github.com/cursor/plugins/tree/ecc249f1e306fc64ddf83c7bed16cacf7c2239db/pstack/skills/why) — `SKILL.md` and `references/epistemics.md`; commit `ecc249f1e306fc64ddf83c7bed16cacf7c2239db`. MIT notice in `licenses/lauren-tan-pstack.txt`.
 
 Automatically discoverable in both hosts. Locally written around code-anchored
-historical evidence and calibrated claims. Current execution routes to `how`.
-Searches sources proportionally without mandatory parallel investigators,
-model settings, or Cursor MCP discovery.
+historical evidence and calibrated claims. Searches sources proportionally
+without mandatory parallel investigators, model settings, or Cursor MCP
+discovery.
 
 ## codebase-design
 
@@ -327,12 +327,7 @@ is the shared measurement reference. Upstream principle paths use
 | `references/laziness-protocol.md` | `laziness-protocol` |
 | `references/subtract-before-you-add.md` | `subtract-before-you-add` |
 | `references/minimize-reader-load.md` | `minimize-reader-load` |
-| `references/build-the-lever.md` | `build-the-lever` |
-| `references/sequence-work-into-verifiable-units.md` | `sequence-verifiable-units` |
-| `references/guard-the-context-window.md` | `guard-the-context-window` |
-| `references/never-block-on-the-human.md` | `never-block-on-the-human` |
 | `references/encode-lessons-in-structure.md` | `encode-lessons-in-structure` |
-| `references/foundational-thinking.md` | `foundational-thinking` |
 | `references/redesign-from-first-principles.md` | `redesign-from-first-principles` |
 | `references/model-the-domain.md` | `model-the-domain` |
 | `references/boundary-discipline.md` | `boundary-discipline` |
@@ -345,9 +340,12 @@ is the shared measurement reference. Upstream principle paths use
 
 One automatically discoverable foundation index opens with its contract, groups
 direct links by task, and gives each principle a short applicability hint adapted
-to its local guidance. Each of the 24 principle filenames follows its full principle
-title, and all 24 titles match their source headings verbatim; `references/measurement-validity.md`
-supplies the shared measurement rules. Workflows retain procedures and completion
+to its local guidance. Five unreferenced principle files (`build-the-lever`,
+`foundational-thinking`, `guard-the-context-window`, `never-block-on-the-human`,
+`sequence-work-into-verifiable-units`) were pruned; the remaining 19 principle
+filenames follow their full principle titles and match their source headings
+verbatim; `references/measurement-validity.md` supplies the shared measurement
+rules. Workflows retain procedures and completion
 criteria while generic decisions share one foundation home. Existing invocation
 choices stay intact. Tools and prototype counts fit the decision's cost and
 uncertainty;
@@ -400,32 +398,9 @@ using Git history. Discovery and invocation settings remain unchanged.
   [bro](https://github.com/cursor/plugins/blob/main/pstack/skills/bro/SKILL.md),
   [teach](https://github.com/cursor/plugins/blob/main/pstack/skills/teach/SKILL.md),
   and [in-your-own-words](https://github.com/cursor/plugins/blob/main/pstack/skills/in-your-own-words/SKILL.md),
-  checked 2026-11-01. Independently written, user-invoked only in both hosts. No
-  upstream prose copied.
-
-## eli5
-
-- [anthropics/claude-plugins-community / eli5/skills/eli5](https://github.com/anthropics/claude-plugins-community/tree/f4c9452f5ca091f1be7064d9faab1b001ea21645/eli5/skills/eli5) — commit `f4c9452f5ca091f1be7064d9faab1b001ea21645`.
-
-Keeps the HTML page of big pictures and few words, and the topic argument. Takes
-its audience and depth from `explain` instead of "someone who knows nothing", and
-shows the page through `show-me` instead of naming an HTML artifact. The
-description lists triggers only.
-
-## gauntlet-loop
-
-- [robonuggets/gauntlet-loop / .claude/skills/gauntlet-loop](https://github.com/robonuggets/gauntlet-loop/tree/9b1975a1b8f01981f3f1e6b667ad3aaf907178ea/.claude/skills/gauntlet-loop) — `SKILL.md`; import baseline commit `9b1975a1b8f01981f3f1e6b667ad3aaf907178ea`. CC BY 4.0 notice in `licenses/robonuggets-gauntlet-loop.txt`.
-
-User-invoked only in Claude Code and Codex. Preserves prompt generation,
-user selection of a named/fetchable/comparable bar, separate builder and harsh
-critic, blind comparison, iteration until a win, and the offer to run the prompt.
-Consolidates repeated examples and failure guidance into one workflow. Uses
-portable iteration and subagent instructions instead of assuming `/loop` or
-`ultracode` support. Adds equivalent comparison conditions, disclosure of blind
-comparison limits, measurable acceptance and integrated-result checks, blocked
-comparison reporting, and workspace-scoped progress. Execution follows an
-explicit run request and available host capabilities; no default budget or
-round cap is added.
+  checked 2026-11-01. Independently written, user-invoked only in both hosts;
+  prefers model-chosen visual explanations whenever a visual makes the
+  mechanism clearer. No upstream prose copied.
 
 ## coordinator
 
@@ -671,20 +646,6 @@ pickup. It omits pstack's automatic WIP commit and transcript-specific paths.
 T3 history supplies scoped evidence and task receipts; the portable note retains
 thread/task identity, ownership, and live-work state. Invocation stays manual-only.
 
-## how
-
-- [cursor/plugins / pstack/skills/how](https://github.com/cursor/plugins/tree/99b609a72323b70204eab407c622f436e858e112/pstack/skills/how) — `SKILL.md`, `references/explorer-prompt.md`, and `references/explainer-prompt.md`; adaptation baseline `99b609a72323b70204eab407c622f436e858e112` (pstack 0.15.32). MIT notice in `licenses/lauren-tan-pstack.txt`.
-
-Automatically discoverable in both hosts. Retains the upstream explanation goal,
-simple/complex split, exploration fields, synthesis method, output structure, and
-most supporting-prompt wording. Local orchestration owns model selection,
-delegation, and acceptance. Narrow questions use one reader; independent complex
-slices can be delegated when useful and authorized. Source revision, trace gaps,
-code-derived versus observed behavior, and evidence for historical claims are
-explicit. Current ownership stays here; proposed designs, rationale, defects,
-and change risk route to existing owners. Cursor-specific tools, model defaults,
-mandatory spawns, and restrictions on parent synthesis edits are omitted.
-
 ## improve-codebase-architecture
 
 - [mattpocock/skills / skills/engineering/improve-codebase-architecture](https://github.com/mattpocock/skills/tree/d81f3a183412e71a5b1e84ca21bc1a35eea03a60/skills/engineering/improve-codebase-architecture) — v1.2.3, commit `d81f3a183412e71a5b1e84ca21bc1a35eea03a60`.
@@ -767,11 +728,11 @@ are omitted.
 
 ## ios-haptics
 
-- Local: `skills/ios-haptics` (SreeStack); shares experience and evidence principles.
+- Local: `skills/ios-haptics` (SreeStack), user-invoked only in both hosts; shares experience and evidence principles.
 
 ## swift-testing-modernization
 
-- Local: `skills/swift-testing-modernization` (SreeStack); shares test-contract and state-isolation principles.
+- Local: `skills/swift-testing-modernization` (SreeStack), user-invoked only in both hosts; shares test-contract and state-isolation principles.
 
 ## swiftui
 
@@ -811,7 +772,8 @@ boundaries, lifecycle recovery, and caller migration; UIKit mechanics stay local
 - [emilkowalski/skills / skills/break-ui](https://github.com/emilkowalski/skills/tree/e8a175de22ae1e49370fc144c1f3bb9aeedf988d/skills/break-ui) — realistic edge-data method, catalog, and content-constrained layout decisions; import baseline `e8a175de22ae1e49370fc144c1f3bb9aeedf988d`.
 
 One automatically discoverable skill owns real-workflow selection, launch, driving,
-acceptance judgments, evidence, and cleanup. It writes no docs in any repo, except formal check records under the
+acceptance judgments, evidence, and cleanup, plus the shared acceptance contract
+(`references/acceptance.md`). It writes no docs in any repo, except formal check records under the
 formal reference's conditions: it uses a temporary plan without a map, reads a map when one exists, and reports drift.
 Adds a read-only doctor before driving, red-first reproduction against the base
 revision, run-scratch scripts with an offer to turn repeat checks into a test or
@@ -898,23 +860,6 @@ or commit before calling work unfinished, keeps repositories whose objects a kep
 checkout borrows, saves only irreplaceable work under dated refs or in a dated
 folder, and gives a keep-or-delete recommendation for each item left.
 
-## show-dont-tell
-
-- [cursor/plugins / pstack](https://github.com/cursor/plugins/tree/5108b719a7aa484ef1a9781f587c7bbeac793f92/pstack) — `skills/no-comments/SKILL.md` and `agents/comment-sicko.md`; import baseline `5108b719a7aa484ef1a9781f587c7bbeac793f92`, imported 2026-10-13. MIT notice in `licenses/lauren-tan-pstack.txt`.
-
-Automatically discoverable in both hosts for code and documentation clarity
-passes and callable from PR preparation. A short guide reduces the
-need for explanation through self-documenting code, structural enforcement,
-and one authoritative home for documented rules. Uses Domain Modeling's ADR
-criteria. Documentation must supply necessary knowledge agents cannot cheaply
-and reliably obtain elsewhere; document categories have no blanket exemption.
-Legal notices remain protected. Enforcement must reject a violation before
-replacing a reminder; correctness suppressions require repair before removal. Scope and
-contracts stay intact. `references/explanation-audit.md` classifies why prose
-exists across code and docs, with focused checks for defensive justifications,
-embedded suppressions, formatting directives, and negative-test assertions.
-Delegation, review, and delivery belong to the caller.
-
 ## merge
 
 - Local: `skills/merge` (SreeStack). `scripts/land.py` submits through GitHub's
@@ -979,18 +924,6 @@ of existing memoization. The lazy initializer
 example uses pure state instead of browser storage or changing props. Trailing
 whitespace is stripped from copied rule files. Automatic discovery stays
 enabled.
-
-## code-quality
-
-Local command-runner skill for Crapper, Dryer, and Mutator; instructions are
-independently written. Tools run through `uvx` from pinned upstream Git sources;
-Mutator's environment includes Crapper as an additional dependency. Setup is
-contained in the skill's supporting references.
-Command and setup baselines checked 2026-10-26:
-
-- [unclebob/crapper](https://github.com/unclebob/crapper/tree/6fd92c4c9bcc56efb64a2f8743d5a2993bcfd42d) — `6fd92c4c9bcc56efb64a2f8743d5a2993bcfd42d`.
-- [unclebob/dryer](https://github.com/unclebob/dryer/tree/66ff6d21a42c04afcad89c78a80066176d1294b0) — `66ff6d21a42c04afcad89c78a80066176d1294b0`.
-- [unclebob/mutator](https://github.com/unclebob/mutator/tree/a5a0cb803b66e0cdb8bf471b3b08af701d424a41) — `a5a0cb803b66e0cdb8bf471b3b08af701d424a41`.
 
 ## react-doctor
 
@@ -1107,20 +1040,12 @@ evidence and access gaps before acceptance.
 - Local: `skills/reframe` (SreeStack). Conceptual input from [Felix Rieseberg's ambition framework](https://felixrieseberg.com/how-to-be-more-ambitious-a-tutorial-for-humans-with-models/) (article checked 2026-11-02) and [Ray Amjad's examples](https://www.youtube.com/watch?v=RbfQayMNtJc) (checked 2026-10-18).
 - [robonuggets/be-ambitious / SKILL.md](https://github.com/robonuggets/be-ambitious/blob/dc116a3ebd8cf772e4d0930626f67369bd60399d/SKILL.md) — conceptual comparison at `dc116a3ebd8cf772e4d0930626f67369bd60399d`, checked 2026-11-02; no upstream prose copied.
 
-Independently written brief preparation and acceptance planning, model-discoverable for requested
-reframing, ambition, prompt improvement, and brief formation for a calling workflow. Scales
-to uncertainty and considers harder targets, raw evidence, testable discoveries,
-cross-field methods, and lasting workflows with explicit setup and ownership.
-Preserves authorized scope and the agreed finish line, allows qualitative
-evaluation, and returns to the calling workflow. Standalone reframing ends with
-the brief; prompt rewriting returns a copyable prompt. The brief names the code it
-covers and what is out of scope. No mandatory ladder,
-expert roster, numerical stretch target, or fixed output template.
-`references/acceptance.md` pairs outcomes with constraints and suitable evaluation,
-including qualitative judgment and research uncertainty. Brownfield discovery grows
-checks with actual risks. Evidence identity and comparison detail are required
-where claims depend on them; existing independent review assesses consequential
-evidence changes.
+Independently written brief preparation and prompt-stretching skill, user-invoked
+only in both hosts (and callable from user-started `shape`). Keeps the four
+lenses (Outcome, Depth, Range, Evaluation), copyable prompt rewriting, and
+preserved constraints while linking the shared acceptance contract in
+`verify/references/acceptance.md`. No mandatory ladder, expert roster, numerical
+stretch target, or fixed output template.
 
 ## review
 
@@ -1211,8 +1136,8 @@ while retaining other nonignored untracked source.
 - [mattpocock/skills / skills/engineering/pr](https://github.com/mattpocock/skills/tree/d81f3a183412e71a5b1e84ca21bc1a35eea03a60/skills/engineering/pr) — PR-body structure, visual selection, evidence, and merge-risk guidance adapted into `references/pr-body.md`; import baseline `d81f3a183412e71a5b1e84ca21bc1a35eea03a60`. Upstream credits [HumanLayer / show-me](https://github.com/humanlayer/skills/tree/ca7c8088db69e315a8b2deea43820270457f8f3c/plugins/show-me/skills/show-me) for visual guidance; the origin revision used by Matt is unrecorded. HumanLayer MIT notice checked at `ca7c8088db69e315a8b2deea43820270457f8f3c` in `licenses/humanlayer-skills.txt`.
 
 The local name and UI are `pr`, with automatic discovery. It owns PR text, publication, and
-watching. Fixing feedback moved to `review-sweep` and merging to `merge`. Publishing runs
-`show-dont-tell`, commits, runs `review-fix-loop` on that commit (allowing `## Provisional`
+watching. Fixing feedback moved to `review-sweep` and merging to `merge`. Publishing checks
+for narration comments and unasked docs, commits, runs `review-fix-loop` on that commit (allowing `## Provisional`
 drafts to defer review until ready and clean disjoint base updates to carry forward coverage),
 pushes, posts the `review-fix-loop` commit status, and surfaces `Deferred` items and `Stops`
 to its caller.
@@ -1476,7 +1401,7 @@ cases cannot be averaged away.
 ## xcode-security-audit
 
 - [superagents-lab/xcode27-skills / audit-xcode-security-settings](https://github.com/superagents-lab/xcode27-skills/tree/6f9ff8d5ad6000491cb0f483a776b7062e41cd97/audit-xcode-security-settings) — commit `6f9ff8d5ad6000491cb0f483a776b7062e41cd97`, used as coverage input.
-- Local adaptation: a greenfield workflow grounded in current Apple
+- Local adaptation: user-invoked only in both hosts; a greenfield workflow grounded in current Apple
   documentation and effective Xcode settings. It chooses among native Xcode
   tools, command-line tools, structured project editing, and Xcode through
   computer use based on which is easiest and reliable. It does not require an
@@ -1512,39 +1437,6 @@ defaults, ordered availability fallbacks for every job, live capability/option r
 difficulty tiers, difficulty escalation, and UI operation rules. Goals
 and recurring work start only on explicit request.
 
-## koubou
-
-- [bitomule/Koubou / skills/koubou](https://github.com/bitomule/Koubou/tree/2d2e0034687c2a7d6f59c6186877aa3145143a7a/skills/koubou) — import baseline commit `2d2e0034687c2a7d6f59c6186877aa3145143a7a`. `SKILL.md` supplies the design workflow; the six supporting Markdown files map to `skills/koubou/references/` with their upstream names retained. MIT notice in `licenses/bitomule-koubou.txt`.
-
-Automatically discoverable in both hosts. The entrypoint condenses repeated
-setup, intake, design, and verification guidance into one workflow with
-task-based reference links. Host-specific allowed-tool and invocation metadata
-are omitted. Setup reuses project installations and favors isolated Python
-environments when needed. Capture and preview use project run paths and host
-tools. Step-by-step requests return one checked slide before expanding.
-Style intake and interview use supplied direction without mandatory
-reconfirmation. Campaign planning and QA are scoped to requested outputs,
-including one-slide trials and targeted edits. The design guide reconciles
-typographic contrast and text-length rules, makes background treatments
-subordinate to supplied direction, and omits unsupported view-rate and
-conversion claims. YAML guidance accounts for Koubou 0.20.0's generation logs
-and incomplete localized JSON inventory, and explains mixed device/brand assets without
-framing icons. Artifact license checks and release authorization remain
-explicit. The feature-list example aligns with its HTML template, and technical
-source links sit beside API guidance. Hero examples include their template's
-background variables. Measured sidecar QA applies to HTML; content-mode output
-uses visual and configured-geometry checks with the measurement gap disclosed.
-Localized asset maps are documented for both HTML and content modes. Named
-output canvases are listed separately from frame/hardware models. Other design,
-configuration, and capabilities guidance is retained, with content-mode text
-controls and linear-gradient angles corrected against the 0.20.0 implementation.
-Text examples distinguish supported fill/stroke combinations; live guidance
-accounts for external HTML assets absent from the watch set.
-Checked exports use fresh output directories and generation-error checks to
-avoid stale localized files after a masked per-language failure.
-HTML framing guidance identifies the PNG/JPEG extension condition and the
-passthrough behavior of other formats.
-
 ## extract-taste
 
 - [ibelick/skills / skills/extract-taste](https://github.com/ibelick/skills/tree/aa3806d9817883d1c9d7a0a31d14d22d2da06571/skills/extract-taste) — complete `extract-taste/` folder; import baseline commit `aa3806d9817883d1c9d7a0a31d14d22d2da06571`. MIT notice in `licenses/ibelick-skills.txt`.
@@ -1565,10 +1457,11 @@ Matches upstream. Automatically discoverable in both hosts, as upstream.
 Retains upstream instructions, React kit, examples, playground, scripts,
 dependency lockfile, and license notices; `references/craft.md` and
 `references/motion.md` use plain-text section indexes without same-file anchor
-links. Automatically discoverable in both hosts, as upstream. Root
-`.gitattributes` preserves the upstream Discover SVG's CRLF and teaching
-reference's final blank line during whitespace checks without changing their
-bytes.
+links. User-invoked only in both hosts (`disable-model-invocation: true` /
+`policy.allow_implicit_invocation: false`) with a concise person-facing
+description. Root `.gitattributes` preserves the upstream Discover SVG's CRLF
+and teaching reference's final blank line during whitespace checks without
+changing their bytes.
 
 ## retro
 

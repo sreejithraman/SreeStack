@@ -14,7 +14,7 @@ Establish four things in the existing brief, task record, or temporary plan:
 - **Constraints:** what relevant behavior and obligations must hold.
 - **Evaluation:** how the result will be judged and by whom. For behavior, name
   each claim's independent expected result and how to run it.
-  [Verify](../../verify/SKILL.md) blocks a claim that lacks either.
+  Verify blocks a claim that lacks either.
 
 A few sentences can suffice. Reuse settled decisions and project knowledge;
 no fixed schema, new project document, or whole-app audit is required.

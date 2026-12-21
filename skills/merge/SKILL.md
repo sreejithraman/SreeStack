@@ -70,8 +70,7 @@ limits.
      `watch.md`-permitted current-head CI dismissals or a user-approved unanswered review
      request).
    - That exact `<verified head>` SHA carries a passing `review-fix-loop` status—required for
-     every PR, including docs-only changes, recording current-head review and
-     [Show, Don't Tell](../show-dont-tell/SKILL.md).
+     every PR, including docs-only changes, recording current-head review.
    - Required verification covers that exact head, and no commits on it are unverified.
    - `baseRefName` is the landing branch, or for a stack layer its parent in the scoped set (any
      other base is a stop).

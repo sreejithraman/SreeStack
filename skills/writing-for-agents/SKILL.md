@@ -22,7 +22,6 @@ Read every guide that matches the work in front of you before starting:
 - Creating, editing, auditing, or rewriting a skill: [working on skills](references/working-on-skills.md).
 - Documenting a CLI, API, SDK, native tool, MCP tool, or bundled script: [tool guidance](references/tool-guidance.md).
 - Sampling session logs, running trials, closing a cross-model gap, or running a controlled comparison: [controlled comparison](references/controlled-comparison.md).
-- Moving a prose reminder into code, tests, hooks, or types: [Show Don't Tell](../show-dont-tell/SKILL.md).
 
 ## Guardrails
 

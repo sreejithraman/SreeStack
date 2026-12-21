@@ -1,6 +1,7 @@
 ---
 name: seo
-description: Diagnose and improve website SEO. Use for crawling or indexing problems, search appearance, search-focused page content, structured data, or verifying deployed SEO fixes.
+description: Diagnose and improve website SEO, structured data, crawlability, and deployed search appearance.
+disable-model-invocation: true
 ---
 
 # SEO

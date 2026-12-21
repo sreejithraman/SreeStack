@@ -32,7 +32,7 @@ For delegated assessments, also apply `review-evidence.md`.
 - Commands, results, and full output paths for checks run on this snapshot.
 - Failed, skipped, or unavailable checks and their reasons. Mark stale evidence, and
   identify the state it tested.
-- When the work uses the [acceptance guidance](../../reframe/references/acceptance.md),
+- When the work uses the [acceptance guidance](../../verify/references/acceptance.md),
   include the outcome, constraints, evaluation criteria, evidence, and unresolved
   gaps. Review the target and preserved requirements together. For empirical claims,
   include the artifact identities, conditions, and raw results needed to assess the

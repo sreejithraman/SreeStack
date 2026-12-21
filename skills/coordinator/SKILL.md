@@ -81,7 +81,7 @@ authorizes its owners and heartbeat.
 
 Read the request, accepted corrections, named sources, project rules, and live forge/thread state.
 Keep source IDs; saved snips stay Not Done under [Snip Snap](../snip-snap/SKILL.md#complete-saved-work)
-until verified. Use [Reframe](../reframe/SKILL.md) only for unsettled parts, or offer
+until verified. Propose a noticeably simpler or stronger framing when one is obvious, or offer
 [Shape](../shape/SKILL.md) if too rough to cut.
 
 Cut work into outcomes using [To Tasks](../to-tasks/SKILL.md) (one PR or planned stack per owner;
@@ -148,8 +148,8 @@ regressing/reopening the same invariant across passes): ship or split the settle
 rest into a follow-up, or escalate the split-vs-keep choice. Open an Inbox decision for any
 user-solvable blocker instead of burying it in `work.blocked`.
 
-Keep product changes with owners; route read-only investigation to [Research](../research/SKILL.md),
-[How](../how/SKILL.md), or [Diagnosing Bugs](../diagnosing-bugs/SKILL.md), parallel work to Swarm
+Keep product changes with owners; route read-only investigation to [Research](../research/SKILL.md)
+or [Diagnosing Bugs](../diagnosing-bugs/SKILL.md), parallel work to Swarm
 or [Arena](../arena/SKILL.md), and simulator work to [Simulator Lifecycle](../simulator-lifecycle/SKILL.md).
 Settle finished (`landed`, `done`, `scrapped`) or parked owner threads (`t3_thread_organize`,
 `action: "settle"`) — settling preserves their worktree and repair ownership. Reconcile direct user
