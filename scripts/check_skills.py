@@ -216,6 +216,12 @@ if LAYERS_FILE.is_file():
                     f"scripts/skill_layers.json: allowed_upward_links[{index}] references an unknown skill"
                 )
                 continue
+            if dst_rel != f"skills/{dst_skill}/SKILL.md":
+                errors.append(
+                    f"scripts/skill_layers.json: allowed_upward_links[{index}].to must be "
+                    f"the exact skill entry point skills/{dst_skill}/SKILL.md"
+                )
+                continue
             if LAYER_RANK[skill_layers[dst_skill]] <= LAYER_RANK[skill_layers[src_skill]]:
                 errors.append(
                     f"scripts/skill_layers.json: allowed_upward_links[{index}] ({src_rel} -> {dst_rel}) "

@@ -210,24 +210,31 @@ model defaults, bounded assignments, review criteria, acceptance checks, and
 handoff artifacts. Skills use those app capabilities through the host's current
 instructions rather than maintaining another API manual.
 
+Of 62 skills, 61 support automatic discovery in both hosts. Only
+[`grill-with-docs`](skills/grill-with-docs/SKILL.md) requires direct invocation.
+You can name any skill. Discovery grants no permission to edit, publish, or delegate.
+
 | Task | Owner |
 | --- | --- |
-| Clarify requirements or architecture | `grilling`, `domain-modeling`, `codebase-design`; optional manual planning commands |
-| Shape a rough idea into ready work | [shape](skills/shape/SKILL.md), started by you; chains `reframe`, `grilling`, `prototype`, `show-me`, and `to-spec` |
-| Stretch or improve a task brief or prompt | [reframe](skills/reframe/SKILL.md), started by you (and used by `shape`) |
+| Clarify requirements or architecture | `grilling`, `domain-modeling`, `codebase-design` |
+| Shape a rough idea into ready work | [shape](skills/shape/SKILL.md); chains `reframe`, `grilling`, `prototype`, `show-me`, and `to-spec` |
+| Stretch or improve a task brief or prompt | [reframe](skills/reframe/SKILL.md) |
 | Write or maintain skills and agent instructions | [writing-for-agents](skills/writing-for-agents/SKILL.md) |
 | Choose engineering approaches | `engineering-principles`; workflows retain their procedures and checks |
 | Compare independent candidates and synthesize a result | `arena` |
 | Understand historical decisions or change risks | `why` and `blast-radius`, respectively |
-| Explain simply and visually, including for a PM or junior engineer | [explain](skills/explain/SKILL.md), started by you |
+| Explain simply and visually, including for a PM or junior engineer | [explain](skills/explain/SKILL.md) |
 | Design a consequential change and guide its implementation | `architect`, using `codebase-design`, `arena`, and experiments |
 | Prevent recurring code mistakes | `correct`, using shared design principles and historical proof |
 | Carry one outcome to its finish line | [implement](skills/implement/SKILL.md), using the relevant platform/domain methods |
 | Coordinate threads, or carry several outcomes to their finish lines | [coordinator](skills/coordinator/SKILL.md), with one Implement owner per outcome |
-| Diagnose or improve website search discoverability | [seo](skills/seo/SKILL.md), started by you, including deployed crawl verification |
+| Diagnose or improve website search discoverability | [seo](skills/seo/SKILL.md), including deployed crawl verification |
 | Run bounded parallel work | [swarm](skills/swarm/SKILL.md), returning results to its caller |
 | Delegate and accept results | `orchestration` supplies shared mechanics; `research` owns cited investigations |
 | Prove behavior | `verify` |
+| Configure project workflows, migrate glossaries, or maintain a verification map | `setup-sreestack` |
+| Turn settled decisions into a spec | `to-spec` |
+| Integrate Apple system actions, tune haptics, migrate tests, or audit Xcode settings | `app-intents`, `ios-haptics`, `swift-testing-modernization`, `xcode-security-audit` |
 | Share disposable simulators across agents and projects | [simulator-lifecycle](skills/simulator-lifecycle/SKILL.md), using SimLock |
 | Show results and make them available to try | `show-me` shows results in the thread and makes them easy to try |
 | Get, save, or sign in with credentials | `credentials`; provider mechanics live in its references |
@@ -239,20 +246,17 @@ instructions rather than maintaining another API manual.
 | Return to an old thread | [catch-up](skills/catch-up/SKILL.md) checks whether the work still matters and recommends continuing or dropping it. Read-only unless you also ask for action. |
 | Catch up on saved Snip Snap snips | [snipsnap-catch-up](skills/snipsnap-catch-up/SKILL.md) audits project snips against live repo and issue state, sorts what belongs in Issues vs. Snip Snap, and applies requested cleanup or moves. |
 | Catch up on a repo's open issues page | [issues-catch-up](skills/issues-catch-up/SKILL.md) gives a bounded, read-only briefing on open issues (with contributor framing on external repos) and applies requested tracker updates. |
-| Transfer context or improve the environment | Explicit `handoff` or `retro` |
-| Improve the stack's skills and checks from evidence | [tune-stack](skills/tune-stack/SKILL.md), started by you; chains `retro` and `correct`, and proves each change against the old version |
+| Transfer context or improve the environment | `handoff` for a portable note, `retro` for session lessons |
+| Improve the stack's skills and checks from evidence | [tune-stack](skills/tune-stack/SKILL.md); chains `retro` and `correct`, and proves each change against the old version |
 
-[SEO](skills/seo/SKILL.md) is user-invoked (`/seo` in Claude Code or `$seo` in
-Codex) for website search work. For example, “Find why our public product pages
+[SEO](skills/seo/SKILL.md) covers website search work. For example, “Find why our public product pages
 aren't indexed and fix it” returns a diagnosis, supported fixes, and
 verification of deployed responses when the changes are live. Search Console
 access improves the evidence but is not required for repository and
 public-response checks.
 
 Use only the skills triggered by the task. A small change needs no global mode,
-mandatory design panel, or planning registry. Specialists retain their current
-invocation choices; setup, planning commands, handoff, and retrospective remain
-explicit where configured. Ordinary delegation creates no native goals,
+mandatory design panel, or planning registry. Ordinary delegation creates no native goals,
 schedules, or ordinary top-level conversations. Program execution, new sessions,
 native tracking, and recurring work follow the user's request and host rules.
 
@@ -263,15 +267,14 @@ For example, “Correct this skill's command example” uses a focused check, an
 “Rewrite this skill” starts fresh from its job and real requests. Context-savings
 claims need measured trials with validated isolation.
 
-[Reframe](skills/reframe/SKILL.md) is user-invoked (`$reframe` in Codex or
-`/reframe` in Claude Code, and used inside `/shape`). For example, “Be more
+[Reframe](skills/reframe/SKILL.md) sharpens prompts and briefs, including during shaping. For example, “Be more
 ambitious about helping users recover from upload errors, preserving existing
 upload behavior” returns a brief with a stronger outcome, methods, needed
 setup, and suitable evaluation, or a copyable prompt when prompt rewriting is
 asked. Reframing alone ends with the brief.
 
 [Shape](skills/shape/SKILL.md) turns a rough idea into ready work through
-conversation. Start it with `/shape` in Claude Code or `$shape` in Codex. It keeps
+conversation. You can also start it with `/shape` in Claude Code or `$shape` in Codex. It keeps
 one record, a draft outside the repo unless an existing spec or task record
 fits, and uses Grilling for your decisions, Prototype and Show Me when seeing an
 option would decide it, and To Spec when the idea holds several outcomes. It
@@ -431,18 +434,19 @@ shows the result, and finishes resolved GitHub issues through GitHub CLI. `merge
 `gh-stack` for stacks and `cleanup` for completed task resources, including Mac development
 apps, simulator/emulator test installs, and task-created temporary devices when
 platform tooling is available.
-`handoff` is manual-only: invoke it explicitly and supply the handoff note path
-when resuming in a new session. A plain resume request does not load that skill.
+Ask `handoff` to write a portable note or resume from one by path. For ordinary
+thread orientation, use `catch-up`.
+
 `snip-snap` requires the `snipsnap` command on `PATH`; check `snipsnap --help`
 for the commands you need.
 Installing or copying only the GUI app does not expose the CLI automatically.
 A Snip Snap Homebrew cask release that declares the bundled `snipsnap` binary does.
 
 The [retro skill](skills/retro/SKILL.md) reviews a coding session for improvements
-to the agent environment. Invoke it explicitly; it returns recommendations.
+to the agent environment. It returns recommendations by default.
 [Tune Stack](skills/tune-stack/SKILL.md) improves SreeStack's own skills and
-checks from session logs, run metrics, or a new model release. Invoke it
-explicitly. A retrospective request returns recommendations; otherwise it
+checks from session logs, run metrics, or a new model release.
+A retrospective request returns recommendations. For requested changes it
 picks one hypothesis, proves the candidate against the old version with
 `writing-for-agents`' comparison runner on `claude plugin eval`, and builds it
 through `implement` to Try.
@@ -455,7 +459,7 @@ in this repo and give me a prevention plan” returns cited occurrences, priorit
 repair choices, experiment results, and a migration and verification plan.
 
 [Improve Codebase Architecture](skills/improve-codebase-architecture/SKILL.md)
-remains manual-only. Its default is interactive candidate selection. For example,
+defaults to interactive candidate selection. For example,
 “Use `$improve-codebase-architecture` to investigate autonomously and return a
 plan backed by runnable experiments” returns checked design recommendations and
 a migration plan. Technical experiments cover interfaces, callers, state, and
@@ -492,9 +496,9 @@ and verification skills assess the integrated result.
 Domain skills use `GLOSSARY.md` for new layouts and preserve configured or
 existing legacy `CONTEXT.md` glossary paths.
 
-[SreeStack setup](skills/setup-sreestack/SKILL.md) is the manual
-`setup-sreestack` entry point for project workflow conventions, glossary/ADR
-paths, verification maps, and optional issue tracking.
+[SreeStack setup](skills/setup-sreestack/SKILL.md) handles requested changes to
+project workflow conventions, glossary/ADR paths, verification maps, and
+optional issue tracking. Missing docs alone never trigger setup.
 Full setup creates or reuses `docs/agents/verification/index.md`, or an equivalent
 established location, records known setup facts and coverage gaps, and adds an
 agent-instruction pointer. It links the project's existing checks and review
@@ -588,7 +592,7 @@ Retained app data stays outside the disposable pool; expiry can wipe pooled data
 
 ### Product illustrations and demos
 
-The user-invoked [stageshow skill](skills/stageshow/SKILL.md) creates faux
+The [stageshow skill](skills/stageshow/SKILL.md) creates faux
 product UI stills, animated cursor demos, and bento grids for marketing pages
 and docs. It includes the upstream React/CSS kit, examples, playground, and
 capture tools unchanged. Follow its [setup and usage guide](skills/stageshow/README.md)

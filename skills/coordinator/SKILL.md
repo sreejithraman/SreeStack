@@ -1,6 +1,6 @@
 ---
 name: coordinator
-description: Use when asked to coordinate work across several threads or owners, carry several outcomes, tickets, or PRs to their finish lines, or act as coordinator or chief of staff. Excludes single-outcome implementation (implement) and one-shot subagent delegation (orchestration).
+description: Use when asked to coordinate several outcomes, owners, threads, tickets, or PRs to completion, or act as chief of staff. Excludes single-outcome implementation and one-off delegation.
 ---
 
 # Coordinator

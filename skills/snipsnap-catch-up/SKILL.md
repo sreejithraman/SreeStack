@@ -1,6 +1,6 @@
 ---
 name: snipsnap-catch-up
-description: Use to catch up on or triage saved Snip Snap snips for a project, decide what belongs in Issues versus Snip Snap, or clean up done or stale snips. Excludes saving or editing a single named snip, and repo-only issue backlog catch-up.
+description: Use to triage or clean up project snips or sort Snip Snap vs Issues. Excludes saving or editing one snip and issue-only backlog triage.
 ---
 
 # Snip Snap catch-up

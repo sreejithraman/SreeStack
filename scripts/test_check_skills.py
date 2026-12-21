@@ -265,7 +265,7 @@ class MarkdownLinkChecks(unittest.TestCase):
             result.stderr,
         )
 
-        # Exact allowlisted entry-boundary pointers pass.
+        # Exact entry points pass from both SKILL.md and a reference file.
         exact_allowlist = (
             '{\n'
             '  "layers": {\n'
@@ -294,6 +294,18 @@ class MarkdownLinkChecks(unittest.TestCase):
             "via ../../flow/references/internals.md",
             result.stderr,
         )
+
+        for target in ("references/internals.md", "references/SKILL.md"):
+            with self.subTest(target=target):
+                result = self.check({
+                    f"skills/flow/{target}": "# Internals\n",
+                    "skills/cap/references/guide.md": f"Reads [flow](../../flow/{target}).\n",
+                    "scripts/skill_layers.json": exact_allowlist.replace(
+                        "skills/flow/SKILL.md", f"skills/flow/{target}"
+                    ),
+                }, succeeds=False)
+                self.assertIn("allowed_upward_links[1].to must be the exact skill entry point", result.stderr)
+                self.assertIn(f"via ../../flow/{target}", result.stderr)
 
         # Stale, duplicate, non-upward, peer, unknown-skill, or reasonless allowlist entries fail.
         result = self.check({

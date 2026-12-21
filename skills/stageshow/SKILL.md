@@ -1,7 +1,6 @@
 ---
 name: stageshow
-description: Build faux product UI illustrations, bento grids, and animated cursor demos in React and plain CSS.
-disable-model-invocation: true
+description: Use for faux product UI illustrations, bento grids, or animated cursor demos in React and CSS. Excludes functional app UI.
 ---
 
 # Stageshow

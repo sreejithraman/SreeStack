@@ -1,7 +1,6 @@
 ---
 name: improve-codebase-architecture
-description: Find structural improvements, compare designs, and produce evidence-backed architecture recommendations or migration plans. HTML reports are optional.
-disable-model-invocation: true
+description: Use when asked to find structural problems in existing code, compare refactors, or plan an architecture migration. Excludes routine diff review and new interface design.
 ---
 
 # Improve Codebase Architecture
@@ -50,10 +49,11 @@ point, use it; otherwise inspect recent commit history (`git log --oneline`) to
 prioritize actively changing hot spots before widening the net. Read `GLOSSARY.md`
 and relevant ADRs first.
 
-Assign a read-only exploration through [Orchestration](../orchestration/SKILL.md)
-with the scope, domain vocabulary, ADRs, and an evidence-backed findings report
-as its completion check. Direct the child to apply
-[preventing recurring mistakes](../codebase-design/references/preventing-mistakes.md),
+Explore read-only yourself unless delegation is useful and allowed by the
+active host and task instructions. If delegating, use
+[Orchestration](../orchestration/SKILL.md) and pass the scope, domain vocabulary,
+ADRs, and questions below. In either path, require evidence for each finding.
+Apply [preventing recurring mistakes](../codebase-design/references/preventing-mistakes.md),
 [architecture signals](../codebase-design/references/architecture-signals.md),
 and the **deletion test** (would deleting a shallow module concentrate
 complexity or merely relocate it?) across these friction questions:

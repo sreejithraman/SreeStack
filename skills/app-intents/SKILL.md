@@ -1,7 +1,6 @@
 ---
 name: app-intents
-description: Expose Apple-platform app actions and content via App Intents, Siri, Shortcuts, Spotlight, and widgets.
-disable-model-invocation: true
+description: Use when exposing Apple app actions or content via App Intents, Siri, Shortcuts, Spotlight, or interactive widgets.
 ---
 
 # App Intents

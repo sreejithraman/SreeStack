@@ -1,6 +1,6 @@
 ---
 name: issues-catch-up
-description: Use to catch up on or triage a repository's open issues page, check which issues are already fixed, stale, in flight, or ready to work, or orient on an external repo's issues. Excludes catching up on a single task or thread, and triaging Snip Snap snips.
+description: Use to triage a repo's open issues, assess status or readiness, or orient on an external backlog. Excludes single tasks, threads, and Snip Snap triage.
 ---
 
 # Issues catch-up

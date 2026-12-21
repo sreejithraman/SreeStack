@@ -1,6 +1,6 @@
 ---
 name: credentials
-description: Use when a task needs a credential (an API key, token, or password for a command, script, or test), a new key must be saved, an application needs signing into, or agent credential access on a machine needs setting up or diagnosing.
+description: Use whenever a task needs a key, token, password, or app sign-in, a key needs saving, or agent credential access needs setup or diagnosis.
 ---
 
 # Credentials

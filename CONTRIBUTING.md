@@ -10,7 +10,7 @@ in SOURCES.md; follow AGENTS.md for what belongs there. Put technical citations
 beside the relevant guidance and credit authors in README.md. Include license
 notices and check the terms before copying material.
 
-Keep invocation settings aligned across hosts. For an explicit-only skill, set
+Default to automatic discovery and keep both hosts aligned. For an explicit-only skill, set
 `disable-model-invocation: true` in `SKILL.md` for Claude Code
 and `policy.allow_implicit_invocation: false` in `agents/openai.yaml` for Codex.
 For automatic discovery in both hosts, omit those restrictions (or set their

@@ -101,7 +101,7 @@
     },
     {
       "from": "skills/verify/SKILL.md",
-      "to": "skills/setup-sreestack/references/verification-map.md",
+      "to": "skills/setup-sreestack/SKILL.md",
       "reason": "Entry-boundary pointer routing user-requested verification-map creation or edits to SreeStack Setup."
     }
   ]

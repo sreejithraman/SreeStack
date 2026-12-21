@@ -1,7 +1,6 @@
 ---
 name: ios-haptics
-description: Design, implement, tune, or diagnose system and Core Haptics / AHAP tactile feedback in iOS apps.
-disable-model-invocation: true
+description: Use when designing, implementing, tuning, or debugging iOS tactile feedback, including system haptics, Core Haptics, and AHAP.
 ---
 
 # iOS haptics

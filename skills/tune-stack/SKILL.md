@@ -1,7 +1,6 @@
 ---
 name: tune-stack
-description: Improve SreeStack skills and checks from session logs, run metrics, or a new model release, proving each change against the old version.
-disable-model-invocation: true
+description: Use when asked to assess or improve SreeStack from session logs, run metrics, or a model release. Excludes routine skill edits and code review.
 ---
 
 # Tune Stack
@@ -20,15 +19,16 @@ sessions, [Correct](../correct/SKILL.md) handles recurring failures and their
 guards, [Writing for Agents](../writing-for-agents/SKILL.md) owns evaluation and
 comparison, and [Implement](../implement/SKILL.md) builds and delivers.
 
-## What invoking it allows
+## What the request allows
 
 - **A retrospective request** asks about past runs and asks for no change, such
   as "what went wrong last week" or "is review worth its cost". It ends at
   stage 2 with ranked recommendations and an offer to test the top
   one. Save recommendations the user doesn't take up with Snip Snap only when
   the user asks.
-- **Any other request** allows choosing one hypothesis, running its comparison,
-  and building the change through Implement to **Try**. Land only when the user
+- **A request to improve the stack** allows choosing one hypothesis, running
+  its comparison, and building the change through Implement to **Try**.
+  A comparison-only request stops at the evidence. Land only when the user
   says Land. Publish a PR or merge only when the user asks.
 - **Overnight replays** of stack workflows run only when the user asks for them.
 

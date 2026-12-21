@@ -1,8 +1,7 @@
 ---
 name: handoff
-description: Transfer or resume unfinished work through a compact handoff document.
+description: Use when asked to write a handoff note or resume work from one. Excludes ordinary thread catch-up.
 argument-hint: "What will the next session be used for?"
-disable-model-invocation: true
 ---
 
 Transfer operational state, not a transcript summary. If the user asks for a handoff, write a document in the OS temporary directory, outside the workspace. Tailor it to the next session the user describes.

@@ -1,6 +1,6 @@
 ---
 name: arena
-description: "Produce independent candidates for one artifact, pick a base, and graft the strongest parts into one verified result. Use for arena requests, comparisons of competing designs or implementations, or candidate synthesis requested by another workflow."
+description: Use for arena requests, competing designs or implementations of one artifact, or synthesis of independent candidates.
 ---
 
 # Arena

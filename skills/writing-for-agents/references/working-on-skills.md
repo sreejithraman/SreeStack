@@ -49,14 +49,22 @@ body.
 
 ## Choose who invokes it
 
-Keep the same choice in both hosts: Claude Code reads `disable-model-invocation` from
+Default to model invocation. Discovery lets the agent find the skill. It grants
+no permission to act. Put matching requests and sibling exclusions in the
+description. In the body, state which actions require an explicit request.
+Default to non-destructive steps. For example, an audit returns advice unless
+the user also asks for fixes.
+
+Reserve user invocation for deliberate user-only shortcuts or macros, or when
+the trigger and body cannot safely gate the action.
+
+Keep the same choice in both hosts. Claude Code reads `disable-model-invocation` from
 `SKILL.md`, and Codex reads `policy.allow_implicit_invocation` from `agents/openai.yaml`.
 In repos with automated skill checks (such as SreeStack's `scripts/check_skills.py`), let
 the check enforce host alignment.
 
 | | Model-invoked | User-invoked |
 | --- | --- | --- |
-| Use when | The agent must reach it on its own | Only a person starts it |
 | Claude Code | Omit `disable-model-invocation` | `disable-model-invocation: true` |
 | Codex | Omit `policy.allow_implicit_invocation` | `policy.allow_implicit_invocation: false` |
 | Description | Triggers and exclusions for the model | One line for a person, without triggers |
@@ -67,8 +75,7 @@ A person can invoke either kind by name. Do not record test notes in `model:` or
 test notes in `SOURCES.md` or commit messages instead. Linking to a user-invoked skill
 lets an agent read it, but grants nothing the choice withholds: link one only behind a
 user request or user-started workflow that names its actions or effects. Put logic shared
-across workflows in a reference or a model-invoked skill. Spend user-invoked slots only
-where human judgment matters.
+across workflows in a reference or a model-invoked skill.
 
 ### Split by invocation
 

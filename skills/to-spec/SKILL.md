@@ -1,7 +1,6 @@
 ---
 name: to-spec
-description: "Turn the settled conversation into a spec in its shaping record, and publish it to the issue tracker when you ask."
-disable-model-invocation: true
+description: Use when asked to turn settled decisions into a spec. Excludes open-ended shaping and splitting work into tasks.
 ---
 
 # To Spec
@@ -41,7 +40,7 @@ one round under [Grilling](../grilling/SKILL.md)'s rules.
 
 4. **Publish only on request.** When the user asks to publish, use the issue
    tracker the user or project configuration supplies. If a required choice
-   remains unknown, ask the user to supply it or run `/setup-sreestack`. Then
+   remains unknown, ask for that choice or offer SreeStack Setup. Then
    replace the spec in the record with a link to the issue, which is now the
    authoritative copy.
 

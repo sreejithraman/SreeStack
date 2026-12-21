@@ -1,6 +1,6 @@
 ---
 name: snip-snap
-description: Use when the user asks to save something for later, manage Snip Snap snips or lists, or work on a saved snip's task, or when an agent spots a speculative feature idea worth exploring later. Excludes unprompted saving of concrete repo bugs, tech debt, or deferred review findings (use the repo's issue tracker), and project snip catch-up.
+description: Use when asked to save for later, manage snips or lists, or work on a saved snip, or when you spot a speculative feature idea worth exploring later. Excludes project snip catch-up and unprompted saves of repo bugs, tech debt, or deferred review findings.
 ---
 
 # Snip Snap

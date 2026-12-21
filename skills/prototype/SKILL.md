@@ -1,6 +1,6 @@
 ---
 name: prototype
-description: Use when asked to build a UI prototype, explore or compare interaction models for an open UI surface, or settle a UI design decision—including reviewing a new visual direction before building—by seeing or trying options before production implementation. Excludes direct CSS, styling, or art-direction implementation without a separate exploration pass (ui-design).
+description: Use to prototype UI or explore visual directions and interactions by seeing or trying options before production. Excludes direct styling or art-direction implementation.
 ---
 
 # Prototype

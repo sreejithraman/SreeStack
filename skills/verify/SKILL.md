@@ -1,6 +1,6 @@
 ---
 name: verify
-description: Use when proving a change, a named workflow, or the whole app works in the real product, checking whether a reported behavior reproduces, auditing an interface, stress-testing a component with edge data, creating or changing a verification map, or model-checking an invariant or race, or when a change or request touches a formal check.
+description: Use to prove real product workflows or changes, reproduce behavior, audit UI, stress-test edge data, model-check invariants or races, or when a change or request touches a formal check.
 ---
 
 # Verify
@@ -19,9 +19,9 @@ path with its assertions.
   [formal verification](references/formal-verification.md). It owns its
   prerequisites, verdicts, and repo writes. A model does not replace product
   claims, and ordinary workflows need no new model.
-- **Verification maps:** Verify writes no docs in any repo. If the user asks to
-  create or change a map, route to
-  [verification maps](../setup-sreestack/references/verification-map.md).
+- **Verification maps:** Verify writes no project docs. If the user asks for both
+  verification and map creation or edits, keep the checks here and route map
+  work to [SreeStack Setup](../setup-sreestack/SKILL.md).
 
 ## Keep proof, not runs
 

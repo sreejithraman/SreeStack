@@ -1,7 +1,6 @@
 ---
 name: shape
-description: Shape a rough idea into a settled brief, or a spec for several outcomes, through conversation before anything is built.
-disable-model-invocation: true
+description: Use when asked to work through a rough idea together toward a brief or multi-outcome spec. Excludes direct implementation and synthesis of settled decisions.
 ---
 
 # Shape
@@ -17,8 +16,7 @@ You own the conversation, the record, which capability to use next, and the
 stop. Each linked skill owns its own procedure and returns to you. Shaping builds
 nothing for production: [Implement](../implement/SKILL.md) or
 [Coordinator](../coordinator/SKILL.md) does that after you stop.
-Invoking Shape with an idea asks you to shape it, not build it; only an explicit
-ask to build or implement is a build request.
+A shaping request authorizes a brief or spec. Build only when explicitly asked.
 
 ## The record
 

@@ -25,7 +25,7 @@ Local-only skills need just an origin note.
 
 ## seo
 
-- Local: `skills/seo` (SreeStack), user-invoked only in both hosts for website SEO diagnosis,
+- Local: `skills/seo` (SreeStack) for website SEO diagnosis,
   implementation, and deployed verification. Conceptual input from [Suraj Sharma](https://x.com/suraj_sharma14/status/2116062550416871512)
   and [Rakesh Patel](https://x.com/rakeshpatelco/status/2116065801279291422), checked
   2026-10-30; independently written with technical citations to official documentation.
@@ -150,7 +150,7 @@ saved-work lifecycle.
 
 ## app-intents
 
-- Local: `skills/app-intents` (SreeStack), user-invoked only in both hosts; shares design and retry principles.
+- Local: `skills/app-intents` (SreeStack); shares design and retry principles.
 
 ## app-store-connect
 
@@ -247,7 +247,7 @@ Shared design and enforcement selection use `engineering-principles`; guard proo
 and technical experiments live in `codebase-design`. Planning and implementation
 honor the requested finish line; direct requests with several repair outcomes
 offer `coordinator` at the entry boundary, requested behavioral evaluation beyond
-guard proof reports unmet and offers user-started `/tune-stack`, and bounded
+guard proof reports unmet and offers `tune-stack`, and bounded
 parallel work uses `swarm`.
 Automatic correction triggers, mandatory rule tables, per-class commit requirements, and
 blanket exception policies are omitted.
@@ -398,8 +398,7 @@ using Git history. Discovery and invocation settings remain unchanged.
   [bro](https://github.com/cursor/plugins/blob/main/pstack/skills/bro/SKILL.md),
   [teach](https://github.com/cursor/plugins/blob/main/pstack/skills/teach/SKILL.md),
   and [in-your-own-words](https://github.com/cursor/plugins/blob/main/pstack/skills/in-your-own-words/SKILL.md),
-  checked 2026-11-01. Independently written, user-invoked only in both hosts. No
-  upstream prose copied.
+  checked 2026-11-01. Independently written. No upstream prose copied.
 
 ## coordinator
 
@@ -638,12 +637,12 @@ within existing permissions triggers execution, including in the same message.
 - [mattpocock/skills / skills/productivity/handoff](https://github.com/mattpocock/skills/tree/6acc160e4e0cd062dbbbd7a1b26ae92855edf07e/skills/productivity/handoff) — v1.2.3, commit `6acc160e4e0cd062dbbbd7a1b26ae92855edf07e`.
 - [cursor/plugins / pstack session-pickup and pause-safely playbooks](https://github.com/cursor/plugins/tree/ecc249f1e306fc64ddf83c7bed16cacf7c2239db/pstack/skills/poteto-mode/playbooks) — `session-pickup.md` and `pause-safely.md`; commit `ecc249f1e306fc64ddf83c7bed16cacf7c2239db`. MIT notice in `licenses/lauren-tan-pstack.txt`.
 
-The manual-only invocation remains in both hosts. The local skill writes an
+Automatically discoverable for handoff notes and pickup from a note. Writes an
 off-repo resume note with operational state and supports checking that note on
 pickup. It omits pstack's automatic WIP commit and transcript-specific paths.
 
 T3 history supplies scoped evidence and task receipts; the portable note retains
-thread/task identity, ownership, and live-work state. Invocation stays manual-only.
+thread/task identity, ownership, and live-work state.
 
 ## improve-codebase-architecture
 
@@ -656,8 +655,8 @@ Glossary examples use the upstream `GLOSSARY.md` / `GLOSSARY-MAP.md` names;
 resolution preserves configured or existing legacy paths, keeps one glossary per
 context, and creates new files lazily. Cross-skill calls use host-neutral wording.
 
-Exploration delegates through orchestration with a bounded read-only findings
-contract and shared model defaults. Manual invocation remains unchanged.
+Automatically discoverable for structural investigations. Read-only exploration
+runs locally or through orchestration when delegation is permitted and useful.
 Exploration also uses Codebase Design's ownership and enforcement reference for
 evidenced friction, preserving recommendation-only ownership.
 Interactive candidate selection remains the default. Requested autonomous
@@ -727,11 +726,11 @@ are omitted.
 
 ## ios-haptics
 
-- Local: `skills/ios-haptics` (SreeStack), user-invoked only in both hosts; shares experience and evidence principles.
+- Local: `skills/ios-haptics` (SreeStack); shares experience and evidence principles.
 
 ## swift-testing-modernization
 
-- Local: `skills/swift-testing-modernization` (SreeStack), user-invoked only in both hosts; shares test-contract and state-isolation principles.
+- Local: `skills/swift-testing-modernization` (SreeStack); shares test-contract and state-isolation principles.
 
 ## swiftui
 
@@ -774,6 +773,7 @@ One automatically discoverable skill owns real-workflow selection, launch, drivi
 acceptance judgments, evidence, and cleanup, plus the shared acceptance contract
 (`references/acceptance.md`). It writes no docs in any repo, except formal check records under the
 formal reference's conditions: it uses a temporary plan without a map, reads a map when one exists, and reports drift.
+Requested map changes route through the SreeStack Setup entry point.
 Adds a read-only doctor before driving, red-first reproduction against the base
 revision, run-scratch scripts with an offer to turn repeat checks into a test or
 recipe, and refusal of an assertion with no independent
@@ -1029,7 +1029,7 @@ evidence and access gaps before acceptance.
 
 ## shape
 
-- Local: `skills/shape` (SreeStack), a user-started workflow that turns a rough
+- Local: `skills/shape` (SreeStack), a workflow that turns a rough
   idea into a settled brief, or one spec for several outcomes, through
   conversation. It chains `reframe`, `grilling`, `prototype`, `show-me`, and
   `to-spec`.
@@ -1039,9 +1039,8 @@ evidence and access gaps before acceptance.
 - Local: `skills/reframe` (SreeStack). Conceptual input from [Felix Rieseberg's ambition framework](https://felixrieseberg.com/how-to-be-more-ambitious-a-tutorial-for-humans-with-models/) (article checked 2026-11-02) and [Ray Amjad's examples](https://www.youtube.com/watch?v=RbfQayMNtJc) (checked 2026-10-18).
 - [robonuggets/be-ambitious / SKILL.md](https://github.com/robonuggets/be-ambitious/blob/dc116a3ebd8cf772e4d0930626f67369bd60399d/SKILL.md) — conceptual comparison at `dc116a3ebd8cf772e4d0930626f67369bd60399d`, checked 2026-11-02; no upstream prose copied.
 
-Independently written brief preparation and prompt-stretching skill, user-invoked
-only in both hosts (and callable from user-started `shape`). Keeps the four
-lenses (Outcome, Depth, Range, Evaluation), copyable prompt rewriting, and
+Independently written brief preparation and prompt-stretching skill, also
+used by `shape`. Keeps the four lenses (Outcome, Depth, Range, Evaluation), copyable prompt rewriting, and
 preserved constraints while linking the shared acceptance contract in
 `verify/references/acceptance.md`. No mandatory ladder, expert roster, numerical
 stretch target, or fixed output template.
@@ -1184,8 +1183,8 @@ on conflicts, and verify hashes after success or recovery.
 - [mattpocock/skills / skills/engineering/setup-matt-pocock-skills](https://github.com/mattpocock/skills/tree/d81f3a183412e71a5b1e84ca21bc1a35eea03a60/skills/engineering/setup-matt-pocock-skills) — prerelease-main import baseline `d81f3a183412e71a5b1e84ca21bc1a35eea03a60` (the skill folder matches v1.3.1).
 - [cursor/plugins / pstack/skills/create-verification-skill](https://github.com/cursor/plugins/tree/dbf49813a39c1a5389c5e28cb8e4c1c2379e2454/pstack/skills/create-verification-skill) and [maintain-verification-skill](https://github.com/cursor/plugins/tree/ecc249f1e306fc64ddf83c7bed16cacf7c2239db/pstack/skills/maintain-verification-skill) — map and recipe format; import baselines as recorded under `verify`. MIT notice in `licenses/lauren-tan-pstack.txt`.
 
-Manual-only in both hosts. The local name and UI are SreeStack Setup. One setup
-workflow owns project-specific conventions and pointers, with scoped update,
+SreeStack Setup is discoverable for requested changes. Missing docs alone
+do not trigger it. One setup workflow owns project-specific conventions and pointers, with scoped update,
 glossary migration, optional ticket configuration, and verification maps. Full
 setup creates or reuses the index, records known setup facts and coverage gaps, and
 adds a discovery pointer. `references/verification-map.md` owns map creation and
@@ -1299,12 +1298,13 @@ context, and creates new files lazily. Cross-skill calls use host-neutral wordin
 
 - [mattpocock/skills / skills/engineering/to-spec](https://github.com/mattpocock/skills/tree/d81f3a183412e71a5b1e84ca21bc1a35eea03a60/skills/engineering/to-spec) — v1.2.3, commit `d81f3a183412e71a5b1e84ca21bc1a35eea03a60`.
 
-Writes the spec into the caller's shaping record, or falls back directly to an
+Automatically discoverable for settled decisions. Writes the spec into the
+caller's shaping record, or falls back directly to an
 authorized record or host scratch draft, and publishes to the tracker only when
 the user asks. Publishing
 uses supplied or project-configured tracker information, without a readiness
 label, and leaves a link to the issue in the record. Unresolved required choices
-can be supplied directly or through the manual setup skill. Synthesizes without
+can be supplied directly or through SreeStack Setup. Synthesizes without
 interviewing: it reuses settled decisions and seams, and asks only a missing
 decision that changes the spec, in one Grilling round. The template adds one
 entry per outcome with proof, covered code, preserved behavior, inputs and
@@ -1361,7 +1361,8 @@ hygiene audits, trigger-and-exclusion descriptions, paired Claude Code (`disable
 [Claude Code skills docs](https://code.claude.com/docs/en/skills#control-who-invokes-a-skill))
 and Codex (`policy.allow_implicit_invocation`, per
 [Codex skill docs](https://developers.openai.com/codex/build-skills#optional-metadata))
-invocation settings (preserving existing invocation choices), and fresh rewrites settled
+invocation settings (automatic discovery by default, with authorization in the
+body and existing choices preserved on import updates), and fresh rewrites settled
 by meaning (allowing batched candidate runs for rewrites). Direct-from-`SKILL.md`
 reference linking follows [Claude skill authoring best practices](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices#avoid-deeply-nested-references). `references/tool-guidance.md`
 covers drift, help quality, and call syntax (with compact script output and safe-call
@@ -1405,7 +1406,7 @@ cases cannot be averaged away.
 ## xcode-security-audit
 
 - [superagents-lab/xcode27-skills / audit-xcode-security-settings](https://github.com/superagents-lab/xcode27-skills/tree/6f9ff8d5ad6000491cb0f483a776b7062e41cd97/audit-xcode-security-settings) — commit `6f9ff8d5ad6000491cb0f483a776b7062e41cd97`, used as coverage input.
-- Local adaptation: user-invoked only in both hosts; a greenfield workflow grounded in current Apple
+- Local adaptation: an automatically discoverable workflow grounded in current Apple
   documentation and effective Xcode settings. It chooses among native Xcode
   tools, command-line tools, structured project editing, and Xcode through
   computer use based on which is easiest and reliable. It does not require an
@@ -1445,7 +1446,8 @@ and recurring work start only on explicit request.
 
 - [ibelick/skills / skills/extract-taste](https://github.com/ibelick/skills/tree/aa3806d9817883d1c9d7a0a31d14d22d2da06571/skills/extract-taste) — complete `extract-taste/` folder; import baseline commit `aa3806d9817883d1c9d7a0a31d14d22d2da06571`. MIT notice in `licenses/ibelick-skills.txt`.
 
-Matches upstream, including its link to the bundled `create-canvas`.
+A shorter local trigger covers style extraction, reference-based builds, and
+existing taste canvases. The body and bundled `create-canvas` link match upstream.
 Automatically discoverable in both hosts, as upstream.
 
 ## create-canvas
@@ -1461,8 +1463,8 @@ Matches upstream. Automatically discoverable in both hosts, as upstream.
 Retains upstream instructions, React kit, examples, playground, scripts,
 dependency lockfile, and license notices; `references/craft.md` and
 `references/motion.md` use plain-text section indexes without same-file anchor
-links. User-invoked only in both hosts, with a concise person-facing
-description. Root `.gitattributes` preserves the upstream Discover SVG's CRLF
+links. Automatic discovery covers faux UI and cursor demos and excludes
+functional app UI. Root `.gitattributes` preserves the upstream Discover SVG's CRLF
 and teaching reference's final blank line during whitespace checks without
 changing their bytes.
 
@@ -1470,7 +1472,7 @@ changing their bytes.
 
 - [mattpocock/skills / skills/engineering/retro](https://github.com/mattpocock/skills/tree/d81f3a183412e71a5b1e84ca21bc1a35eea03a60/skills/engineering/retro) — `SKILL.md` and `agents/openai.yaml`; import baseline `d81f3a183412e71a5b1e84ca21bc1a35eea03a60`. MIT notice in `licenses/mattpocock-skills.txt`.
 
-Manual-only in both hosts, as upstream. Retains upstream categories, mechanical
+Automatically discoverable for session retrospectives. Retains upstream categories, mechanical
 check preference, reference structure, and examples. Cross-skill wording is
 host-neutral; findings carry session evidence and remain recommendations until
 implementation is requested. Review applies the project's coding standards,
@@ -1487,7 +1489,7 @@ the session evidence and routes further investigation only within the user's sco
 
 ## tune-stack
 
-- Local: `skills/tune-stack` (SreeStack), a user-started workflow that improves
+- Local: `skills/tune-stack` (SreeStack), a workflow that improves
   SreeStack skills and checks from evidence and proves each change against the
   old version. It chains `retro` and `correct`, and uses `writing-for-agents`'
   comparison runner and `implement`.
