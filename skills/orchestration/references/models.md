@@ -6,35 +6,34 @@ or override the model the user picked for a thread.
 ## Model defaults
 
 ### Work and coordination
-- **Coordinator:** Claude Opus 5.6 High → Devin Opus 5.6 Medium → Antigravity Gemini 4 Neon High → Codex GPT-6.3 Astra High
-- **UI implementation and fixes:** Codex GPT-6.3 Astra High → Claude Opus 5.6 High → Devin Opus 5.6 Medium → Devin Gemini 4 Neon High
-- **Simple implementation and fixes:** Codex GPT-6.3 Astra High → Devin Opus 5.6 Medium
-- **Standard implementation and fixes:** Codex GPT-6.3 Astra High → Claude Opus 5.6 High → Devin Gemini 4 Neon High → Antigravity Gemini 4 Neon High
+- **Coordinator:** Claude Opus 5.6 High → Antigravity Gemini 4 Neon High → Codex GPT-6.3 Astra High
+- **UI implementation and fixes:** Codex GPT-6.3 Astra High → Claude Opus 5.6 High
+- **Simple implementation and fixes:** Codex GPT-6.3 Astra High
+- **Standard implementation and fixes:** Codex GPT-6.3 Astra High → Claude Opus 5.6 High → Antigravity Gemini 4 Neon High
 - **Hardest implementation and fixes:** Codex GPT-6.3 Astra X-High → Claude Fable 5.2 X-High
-- **Document writing and revision:** Antigravity Gemini 4 Neon High → Devin Gemini 4 Neon High → Claude Opus 5.6 Medium → Devin Opus 5.6 Medium → Antigravity Opus 5.5 Medium → Codex GPT-6.3 Astra High
+- **Document writing and revision:** Antigravity Gemini 4 Neon High → Claude Opus 5.6 Medium → Antigravity Opus 5.5 Medium → Codex GPT-6.3 Astra High
 - **UI operation:** Codex GPT-6.3 Astra High → Claude Opus 5.6 High.
   Use Medium for simple linear flows and X-High for complex edge cases or costly false passes.
 
 ### Research and retrieval
 - **General research:** Codex GPT-6.3 Astra High → Antigravity Gemini 4 Neon High
-- **YouTube retrieval:** Antigravity Gemini 4 Hydrogen High → Devin Gemini 4 Hydrogen High
+- **YouTube retrieval:** Antigravity Gemini 4 Hydrogen High
 - **X retrieval:** Grok 4.7 High → Codex GPT-6.3 Astra High → Antigravity Gemini 4 Neon High
 
 ### Reviews
-- **Primary review:** Antigravity Gemini 4 Neon High → Devin Gemini 4 Neon High → Codex GPT-6.3 Astra High
-- **Ponytail review:** Claude Opus 5.6 High → Devin Opus 5.6 Medium → Antigravity Opus 5.5 High → Codex GPT-6.3 Astra High
+- **Primary review:** Antigravity Gemini 4 Neon High → Codex GPT-6.3 Astra High
+- **Ponytail review:** Claude Opus 5.6 High → Antigravity Opus 5.5 High → Codex GPT-6.3 Astra High
 - **Thermo review:** Codex GPT-6.3 Astra High → Claude Opus 5.6 High
-- **Adversarial review:** Claude Opus 5.6 High → Devin Opus 5.6 Medium → Antigravity Opus 5.5 High → Codex GPT-6.3 Astra High
+- **Adversarial review:** Claude Opus 5.6 High → Antigravity Opus 5.5 High → Codex GPT-6.3 Astra High
 
-Each row starts with the primary model, followed by its backups in order. On quota or unavailability,
-use only the listed backups. Match only the exact
-standalone model (not a hybrid like Devin `Fusion`), resolving exact model IDs and effort options
-from live host capabilities (some providers encode effort in the model ID or expose a separate
-thought-level option). A caller or project choice settles multiple model-ID matches; otherwise
-report the ambiguity. Pass the effort option only when live host capabilities advertise one for that
-model (if neither option nor model ID expresses the listed effort, record the effective effort as
-host default in briefs and handoffs); leave other options (like Devin's `mode` and `speed`) at host
-defaults unless the user sets them.
+Each row starts with the primary model, followed by its backups in order. On quota or
+unavailability, use only the listed backups. Match only the exact standalone model (not a hybrid
+like Antigravity `Orchestrator (Neon)`), resolving exact model IDs and effort options from live host
+capabilities (some providers encode effort in the model ID or expose a separate thought-level
+option). A caller or project choice settles multiple model-ID matches; otherwise report the
+ambiguity. Pass the effort option only when live host capabilities advertise one for that model (if
+neither option nor model ID expresses the listed effort, record the effective effort as host default
+in briefs and handoffs); leave other options at host defaults unless the user sets them.
 
 ## Choose a model
 

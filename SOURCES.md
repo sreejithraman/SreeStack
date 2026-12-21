@@ -450,8 +450,8 @@ absolute-path placeholder for the coordinator check.
 runnable, ends every program turn with `status --turn-end` (enforcing cleared `grant.heartbeat` on
 `done`), and in waiting ends with the `say:` line `status` prints. Routine owner
 reports, dashboard publish wakes, and quiet heartbeats that add nothing for the user to use, try,
-decide, or unblock end with a single short acknowledgement line (never an empty turn, which ACP
-harnesses such as Devin CLI reject as a provider error). Finished or parked owner threads are
+decide, or unblock end with a single short acknowledgement line (never an empty turn, which some
+ACP harnesses reject as a provider error). Finished or parked owner threads are
 settled so the sidebar stays focused on active work. Diverging PRs (scope expansion beyond
 declared scope / ~2× diff growth, or non-converging regressions across passes) stop and split or
 escalate, while converging review passes finish hands-off. User-solvable blocks and ready-to-land
@@ -1441,7 +1441,7 @@ state or directly helpful context). Keeps one owner per slice, separate writer
 paths, serial git/index work, the 12-child default limit, independent assessment
 exclusion, and bounded recovery; `swarm` owns the decision to run work in
 parallel. `references/models.md` is the single source of truth for model
-defaults, ordered availability fallbacks for every job, live capability/option resolution,
+defaults, ordered availability fallbacks where listed, live capability/option resolution,
 difficulty tiers, difficulty escalation, and UI operation rules. Goals
 and recurring work start only on explicit request.
 
