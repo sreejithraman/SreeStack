@@ -25,8 +25,11 @@ and one vocabulary source per context.
 
 ## Record resolved terms
 
-Update the resolved glossary as each term is settled, using
+When project documentation edits are in scope for the request or calling
+workflow, update the resolved glossary as each term is settled, using
 [GLOSSARY-FORMAT.md](GLOSSARY-FORMAT.md) for entries and layout examples.
+Otherwise return proposed glossary entries and qualifying ADR offers in the
+session without editing project docs.
 Keep definitions about the domain; implementation choices, specifications, and
 working notes belong elsewhere. Create a glossary only when the first resolved
 term needs recording, and an ADR directory only when there is a decision to record.

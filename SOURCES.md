@@ -384,8 +384,9 @@ context, and creates new files lazily. Cross-skill calls use host-neutral wordin
 `references/glossary-paths.md` is the shared compatibility rule for writers and
 readers; glossary reading alone does not invoke domain modeling.
 
-The entrypoint keeps term resolution and immediate recording together; layout
-examples live in the glossary format. Path precedence lives only in the shared
+The entrypoint keeps term resolution and recording together (updating project
+docs when edits are in scope for the request or caller, and returning proposals
+otherwise); layout examples live in the glossary format. Path precedence lives only in the shared
 path reference, and the three ADR criteria live in the entrypoint at the stable
 `offer-adrs-sparingly` anchor, alongside the rule that code stays the source of
 truth and ADRs add why. ADR formatting preserves system/context placement,

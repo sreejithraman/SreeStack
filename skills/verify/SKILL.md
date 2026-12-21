@@ -176,7 +176,7 @@ interaction.
 
 Compare observed results with written expectations and usability (layout, readability, focus, input,
 navigation, loading, empty, disabled and error states). For qualitative work or
-competing candidates, agree on concrete criteria, references and judge up front. Never
+competing candidates, agree on concrete criteria, references, and the judge up front. Never
 invent scores for taste. Keep approval gates open until the user accepts.
 Read saved data or files afresh outside the current screen and record what you
 read. Confirm changed tests, fixtures or measurements still detect failure and
