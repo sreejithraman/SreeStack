@@ -12,11 +12,9 @@ are done when every decision that changes the outcome is settled, except one
 recorded as the question Try will answer, and the brief or spec is usable, or
 the user drops the idea and the record says why.
 
-You own the conversation, the record, which capability to use next, and the
-stop. Each linked skill owns its own procedure and returns to you. Shaping builds
-nothing for production: [Implement](../implement/SKILL.md) or
-[Coordinator](../coordinator/SKILL.md) does that after you stop.
-A shaping request authorizes a brief or spec. Build only when explicitly asked.
+Shaping authorizes one brief or spec and no production work. Only an explicit build
+request authorizes a production handoff to [Implement](../implement/SKILL.md)
+or [Coordinator](../coordinator/SKILL.md).
 
 ## The record
 
@@ -26,18 +24,15 @@ repo, in the host's scratch space, and link its absolute path in the thread. Mov
 it to project docs or the tracker only when the user asks. Keep drafts out of
 the glossary and ADRs.
 
-The record holds:
+Use [Reframe](../reframe/SKILL.md)'s brief contract for each outcome. Add
+Draft, Settled or Dropped status, links to sources, research, prototypes and
+captures, and each open question with what it blocks. Record the requested
+finish line or mark the proposed one with its reason. Name any question
+reserved for Try.
 
-- **Status:** Draft, Settled, or Dropped.
-- **Sources and evidence:** links to the idea's sources, research notes,
-  prototypes, and captures.
-- **The brief** in [Reframe](../reframe/SKILL.md)'s contract, with each decision
-  written into the part it changes as soon as the user makes it. Keep a rejected
-  option only when its reason will matter later.
-- **Open questions:** each with what it blocks.
-
-Keep no transcript and no separate decision log. Show the user the record when a
-decision changes it.
+Write each decision directly into the field it changes and show the updated
+record. Keep only rejections whose reasons matter later. Skip transcripts and
+separate decision logs.
 
 ## 1. Ground and frame
 
@@ -72,29 +67,22 @@ exactly what it waits on.
 
 ## 3. Try a direction when seeing helps
 
-When trying an interface would change the decision, build the options with
-[Prototype](../prototype/SKILL.md) and put them in front of the user with
-[Show Me](../show-me/SKILL.md). Give Prototype the record as the place for its
-verdict. Then keep talking: trying a direction is part of the conversation, and
-a prototype grants no permission to ship.
+Have [Prototype](../prototype/SKILL.md) use the record for its verdict and
+[Show Me](../show-me/SKILL.md) present the options. Resume shaping after the
+choice. Trying an option grants no permission to ship.
 
 Done when the user can open each option, the evidence tells them apart, and the
 verdict and the prototype's disposition are in the record.
 
 ## 4. Settle ready work
 
-Every intended outcome needs its proof, covered code, preserved behavior, out of
-scope, inputs and access, decisions and assumptions, and one finish-line field:
-the line the user requested, or else a line marked proposed with its reason
-under Implement's finish-line policy (`Land`, `Try`, or `PR`).
-A question only trying the built thing can answer, such as a visual direction,
-doesn't block Settled: record it as the question Try will answer, and propose
-Try. A settled brief is not Land by itself; the execution owner states its finish
-line when it starts.
+Check each outcome against Reframe and Implement's finish-line policy
+(`Land`, `Try`, or `PR`). If only trying the build can answer a question,
+record it and propose Try. The execution owner states the finish line at
+startup. Settlement alone never authorizes Land.
 
-For one outcome, reconcile the brief with Reframe. For several, turn the same
-record into one spec with [To Spec](../to-spec/SKILL.md). Splitting the spec into
-tasks stays with the coordinator.
+For several outcomes, turn the same record into one spec with
+[To Spec](../to-spec/SKILL.md). The coordinator splits it into tasks.
 
 Mark the record Settled without a separate approval. Showing the settled
 record with the offer or handoff in stage 5 is the user's chance to correct it;
@@ -104,7 +92,7 @@ When the user drops the idea, mark the record Dropped with the reason and what
 was learned. When something outside the conversation blocks settling, leave the
 record as Draft with the exact gap and what it blocks.
 
-Done when the record is Settled and every outcome has each field above, with no
+Done when the record is Settled and each outcome meets the record contract, with no
 open choice that would change one other than a recorded Try question.
 
 ## 5. Show and route

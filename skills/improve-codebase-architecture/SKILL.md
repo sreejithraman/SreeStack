@@ -16,11 +16,8 @@ Resolve glossary paths with
 [glossary paths](../domain-modeling/references/glossary-paths.md) before reading
 or writing domain vocabulary (`GLOSSARY.md` names good seams; ADRs in `docs/adr/`
 record settled decisions). Use
-[Codebase Design](../codebase-design/SKILL.md)'s exact vocabulary (**module**,
-**interface**, **depth**, **seam**, **adapter**, **leverage**, **locality**)
-without drifting into "component," "service," "API," or "boundary," along with
-the deletion test, "the interface is the test surface," and "one adapter =
-hypothetical seam, two = real."
+[Codebase Design](../codebase-design/SKILL.md)'s exact vocabulary and principles
+throughout, including its deletion test for suspected shallow modules.
 
 Own structural improvement; [Correct](../correct/SKILL.md) owns mining repeated
 agent mistakes and proving their prevention (use its findings as input when
@@ -50,19 +47,11 @@ prioritize actively changing hot spots before widening the net. Read `GLOSSARY.m
 and relevant ADRs first.
 
 Explore read-only, delegating only as [Orchestration](../orchestration/SKILL.md)
-allows; pass a delegate the scope, domain vocabulary, ADRs, and questions below.
-In either path, require evidence for each finding.
-Apply [preventing recurring mistakes](../codebase-design/references/preventing-mistakes.md),
-[architecture signals](../codebase-design/references/architecture-signals.md),
-and the **deletion test** (would deleting a shallow module concentrate
-complexity or merely relocate it?) across these friction questions:
-
-- Where does understanding one concept require bouncing across many small modules?
-- Where are modules **shallow** (interface nearly as complex as implementation)?
-- Where were pure functions extracted for testability while real bugs hide in
-  caller wiring (no **locality**)?
-- Where do tightly coupled modules leak across seams?
-- Which parts are untested or hard to test through their current interface?
+allows. Use [architecture signals](../codebase-design/references/architecture-signals.md)
+as the investigation checklist. Give delegates that checklist, scope, domain
+vocabulary and ADRs. Require evidence for every finding.
+Check ownership and enforcement with
+[preventing recurring mistakes](../codebase-design/references/preventing-mistakes.md).
 
 Require caller traces, constructible states, and maintenance history—never layout
 or size preferences alone. Accept the findings against the assigned scope and
@@ -70,21 +59,16 @@ evidence before recommending changes.
 
 ## 2. Share findings and recommendations
 
-Lead in chat with the strongest recommendation first. For each worthwhile
-candidate give:
-- **Finding:** where the current design causes friction, with file links or examples.
-- **Recommendation:** what should change, in plain language using domain and
-  Codebase Design terms.
-- **Why:** expected benefit, key tradeoffs, and why it earns its cost.
-- **Confidence:** `Strong`, `Worth exploring`, or `Speculative`.
+Lead in chat with the strongest recommendation. For each candidate give the
+finding with file links or examples, the change in plain domain and design
+terms, why its benefits justify the cost and tradeoffs, and confidence
+(`Strong`, `Worth exploring`, or `Speculative`).
 
 If nothing earns a refactor, say so and why. Flag ADR conflicts only when
 observed friction justifies reopening them.
 
-Generate an HTML report only on request: follow [HTML-REPORT.md](HTML-REPORT.md),
-write `<tmpdir>/architecture-review-<timestamp>.html` (`$TMPDIR`/`/tmp`, `%TEMP%`
-on Windows), open it with the platform file opener, share its absolute path, and
-still include the high-level recommendation in chat.
+Only on explicit request, deliver an [HTML report](HTML-REPORT.md) alongside
+the high-level recommendation in chat.
 
 In interactive mode, ask which candidate to explore before designing interfaces.
 In autonomous mode, pick the strongest candidate (or compare contenders when a
@@ -97,11 +81,9 @@ a candidate (constraints, dependencies, deepened interface, what sits behind the
 seam, surviving tests). In autonomous mode, settle those from code, ADRs, and
 evidence, escalating only user-judgment or missing-access questions.
 
-- **Untested technical assumptions:** run a focused
-  [architecture experiment](../codebase-design/references/experiments.md)
-  comparing caller requirements, migration cost, enforceable invariants, and
-  valid measurements; return commands, observations, and limits, keeping unrun
-  proposals distinct from checked designs.
+- Test unresolved assumptions with an [architecture experiment](../codebase-design/references/experiments.md).
+  Compare caller requirements, migration cost and enforceable invariants.
+  Return commands, observations and limits separately from unrun proposals.
 - **Lifecycle candidates:** include a compact transition table per Model the
   Domain's stateful behavior rules, comparing lifecycle ownership and caller
   obligations, and carry observed event sequences into verification plans. For
@@ -113,12 +95,10 @@ evidence, escalating only user-judgment or missing-access questions.
 - **Alternative interfaces:** compare structurally distinct designs through
   [Arena](../arena/SKILL.md) (comparison-only by default unless synthesis is
   requested) using [Design It Twice](../codebase-design/DESIGN-IT-TWICE.md).
-- **Glossary and ADRs:** use [Domain Modeling](../domain-modeling/SKILL.md) for
-  terminology and ADR criteria, but default to recording proposed glossary and
-  ADR changes in the recommendation or plan (offering an ADR when a candidate is
-  rejected for a durable load-bearing reason; skip ephemeral or self-evident
-  reasons). Write `GLOSSARY.md` or `docs/adr/` only when project documentation
-  edits are explicitly in scope.
+- Apply [Domain Modeling](../domain-modeling/SKILL.md) criteria. Propose glossary
+  and ADR changes in the recommendation or plan. Offer an ADR for a durable,
+  load-bearing rejection reason unless self-evident. Write project docs only
+  with explicit authorization.
 
 ## 4. Return a usable plan
 

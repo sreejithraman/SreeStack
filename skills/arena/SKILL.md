@@ -18,18 +18,15 @@ implementation follows only when requested.
 
 ## Phase A: Frame
 
-Every candidate receives the same prompt as its contract:
-1. State the artifact, preserved constraints, and success evidence.
-2. Define 3–6 concrete gradeable rubric criteria before seeing any candidate, and
-   share them with candidates and the cross-judge.
-3. Choose runners through [Orchestration](../orchestration/SKILL.md) using its
-   model defaults for candidates and Primary review for the cross-judge unless
-   the caller names models. Honor requested counts (minimum two for comparison;
-   independent attempts on one model count too) and report any unobtainable
-   model diversity.
-4. Give each candidate an isolated output path—a delegated worktree for code or
-   a per-runner scratch directory for standalone artifacts—starting from the
-   same confirmed revision, passing relevant uncommitted inputs explicitly.
+Before seeing candidates, write one brief covering the artifact, constraints,
+grounding, success evidence and 3–6 concrete gradeable criteria. Share the
+rubric with candidates and judge. Require a short rationale covering considered
+and rejected alternatives.
+
+Use [Orchestration](../orchestration/SKILL.md) defaults for candidates and
+Primary review for the judge unless the caller names models. Honor explicit
+counts with a minimum of two independent attempts, even on one model. Report
+requested and achieved counts and any unavailable diversity.
 
 Use [Prototype](../prototype/SKILL.md) for UI observation on the target platform
 and [architecture experiments](../codebase-design/references/experiments.md) for
@@ -39,16 +36,16 @@ settle. Coverage partitions and races belong to
 
 ## Phase B: Fan out
 
-Dispatch independent candidates through Orchestration with the shared task,
-rubric, grounding, output path, and instructions to include a short rationale of
-considered and rejected alternatives. Keep candidates isolated from each other;
-run in parallel within capacity, or in waves using the same starting inputs.
+Through Orchestration, dispatch the same brief in parallel within capacity or
+in waves. Keep candidates isolated from each other. Give each its own output
+path in a delegated code worktree or scratch directory. Start all from the
+same confirmed revision with relevant uncommitted inputs supplied explicitly.
 On dropouts, apply Orchestration's bounded recovery; fewer than two usable
 candidates makes the comparison incomplete rather than declaring a winner.
 
 ## Phase C: Cross-judge
 
-After all candidates stop writing, dispatch one read-only cross-judge through
+After all candidates stop writing, dispatch one independent read-only cross-judge through
 Orchestration (running in parallel with your Phase D reading) with the rubric
 and path-labeled candidates. Keep the candidates fixed while judging them. The
 judge scores each criterion on evidence—not model reputation—and recommends a
@@ -68,10 +65,8 @@ the cleaner interface or smaller public surface per
 Judge UI on the target surface and performance on comparable workloads; scores
 never replace required proof.
 
-Comparison-only requests finish here with candidates, evidence, tradeoffs, and
-recommendation. On any path—including synthesis—preserve an explicitly requested
-user choice or checkpoint here before proceeding to Phase E grafting or
-consensus adoption.
+Honor any requested user choice or checkpoint here on both paths, before
+grafting or adopting consensus. For comparison only, stop with the output below.
 
 ## Phase E: Graft (synthesis only)
 

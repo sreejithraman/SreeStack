@@ -8,7 +8,9 @@ Group symptoms with the same cause into one recommendation.
 
 | Signal | Evidence to seek |
 | --- | --- |
-| Hidden coupling | A caller must know an ordering rule, configuration choice, or shared-state detail that the interface leaves implicit. Trace where that obligation is established and consumed. |
+| Hidden coupling | Trace obligations leaking across seams, including implicit ordering, configuration and shared state. Where does each arise and who relies on it? |
+| Scattered knowledge | Follow one concept across modules. Which interfaces are nearly as complex as their implementations, forcing readers to reconstruct the behavior? |
+| Test gaps | Which behaviors are untested or hard to exercise through the interface? Where did extracting pure functions for testing leave real bugs in caller wiring? Trace the failing path. |
 | Folders grouped by technical layer | One domain change repeatedly spans the same folders because ownership is scattered. Distinguish that friction from legitimate edits to separate adapters or contracts. |
 | Repeated logic | Multiple definitions own the same invariant and can drift. Check whether they change for the same reason before proposing shared ownership. |
 | Invalid states | A type or constructor permits contradictory combinations that callers must reject or interpret. Show a constructible state and how an actual consumer handles it. |
