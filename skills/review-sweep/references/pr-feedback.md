@@ -19,7 +19,7 @@ Reply to a thread with `addPullRequestReviewThreadReply` and close it with
 
 - **No edit needed:** reply with the reason and evidence, then resolve rejected, handled,
   duplicate, or noise threads.
-- **Deferred:** when a durable home is already recorded (issue/snip link or
+- **Deferred:** when a durable home is already recorded (tracker issue URL or
   caller tracking ID), reply with the decision and that home, then resolve. When
   a parent workflow must route the deferral first, leave the thread open and
   return a **held deferred reply** keyed by thread ID and canonical issue ID so

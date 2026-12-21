@@ -27,7 +27,10 @@ For example, `engineering-principles` is a foundation, `review` assesses a chang
   `review-sweep` or `pr`). Instead, it takes scope and limits from its caller and
   returns structured outcomes (such as deferred items or stops) for the caller to
   route. Entry-boundary routing pointers (such as `implement` offering `coordinator`
-  for multi-outcome work) are the only exception.
+  for multi-outcome work) are the only exception. In repos with automated layer
+  checks (such as SreeStack's `scripts/skill_layers.json` checked by
+  `scripts/check_skills.py`), register every skill's layer and let the check
+  enforce downward-only dependencies.
 - **Home shared rules in the lower layer.** Under *One home per meaning*, when a
   lower skill and a higher workflow share a rule or reference, place it in the
   lowest layer that uses it rather than linking upward. Never home a shared
@@ -74,10 +77,12 @@ uses, or when an agent must reach it independently.
 
 ## Create a skill
 
-1. Define the contract, invocation choice, and a set of real requests covering every path
+1. Define the contract, layer (`foundation`, `capability`, or `workflow`),
+   invocation choice, and a set of real requests covering every path
    (plus near-misses for a model-invoked description).
 2. Write `SKILL.md` and only the references that some paths skip.
-3. Update host metadata (`agents/openai.yaml`) and the project record (`SOURCES.md`).
+3. Update host metadata (`agents/openai.yaml`), the layer manifest when the
+   repo enforces layers, and the project record (`SOURCES.md`).
 4. Run project checks and prove the new skill on each model that uses it per the Proof
    ladder in `SKILL.md`, running trials per
    `controlled-comparison.md` (Run trials safely).

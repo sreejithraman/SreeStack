@@ -63,15 +63,19 @@ and the Claude in Chrome credential-tool section. README.md provides discovery l
 
 - [sreejithraman/snip-snap / .agents/skills/snip-snap](https://github.com/sreejithraman/snip-snap/tree/ae14ef0b89ed2806afef7332caf249ecc9ee1cc5/.agents/skills/snip-snap) — `SKILL.md` and `references/writes.md`; import baseline commit `ae14ef0b89ed2806afef7332caf249ecc9ee1cc5`. MIT notice in `licenses/sreejithraman-snip-snap.txt`.
 
-Both files match upstream. Automatically discoverable in both hosts. Chore
-selection and execution live in `snipsnap-do-chores`, which uses this skill's
+`references/writes.md` matches upstream. Automatically discoverable in both
+hosts. Local `SKILL.md` narrows unprompted agent saves to speculative feature
+ideas worth exploring later and keeps concrete repo bugs, tech debt, and
+deferred review findings in the repo's issue tracker. Project snip catch-up and
+triage live in `snipsnap-catch-up`, which uses this skill's boundary and
 saved-work lifecycle.
 
-## snipsnap-do-chores
+## snipsnap-catch-up
 
-- Local: `skills/snipsnap-do-chores` (SreeStack). Selects saved mechanical work
-  through Snip Snap; Implement owns one outcome, Coordinator
-  coordinates several outcomes, and Swarm supplies bounded parallel work.
+- Local: `skills/snipsnap-catch-up` (SreeStack). Read-only capability by
+  default; audits project snips against live repo and issue state, sorts Issues
+  vs. Snip Snap using `snip-snap`'s boundary, and applies requested closures or
+  issue moves without owning execution workflows.
 
 ## animate
 
@@ -646,6 +650,14 @@ Automatically discoverable in both hosts for thread orientation and relevance
 questions. Checks T3 history, delegated ownership and local work alongside live
 remote evidence. DROP and CONTINUE are advisory. Only a separate action request
 within existing permissions triggers execution, including in the same message.
+
+## issues-catch-up
+
+- Local: `skills/issues-catch-up` (SreeStack). Read-only capability by default;
+  gives a bounded briefing on a repository's open issues against the default
+  branch and open PRs, checks ownership to keep external repos read-only with
+  contributor framing, and applies requested tracker updates without owning
+  execution workflows.
 
 ## handoff
 

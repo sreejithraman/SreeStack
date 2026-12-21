@@ -108,8 +108,10 @@ evidence, and report stalled disputes rather than repeating equivalent passes.
   final report so the caller routes it — surfacing `shared-contract` or
   `requested-scope` impact promptly, and treating an unauthorized split of
   requested scope as a stop. When running standalone directly for the user, give
-  each `Defer` item a real durable home (a tracker issue or Snip Snap ID) before
-  finishing and report it.
+  each `Defer` item a real durable home — a repo tracker issue (confirming first
+  on an external repo, or reporting explicitly to the user when no tracker is
+  available; never Snip Snap for concrete bugs or debt) — before finishing and
+  report it.
 
 ## Route repairs
 

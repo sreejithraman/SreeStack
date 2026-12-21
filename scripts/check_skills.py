@@ -1,4 +1,4 @@
-"""Check required skill fields, source entries, local Markdown targets, and skill link hygiene.
+"""Check required skill fields, source entries, local Markdown targets, skill link hygiene, and skill layers.
 
 Markdown fragments support ATX/Setext headings and explicit HTML id/name
 anchors. Generated anchors use rendered inline text (including image alt text),
@@ -15,6 +15,7 @@ https://docs.github.com/en/get-started/writing-on-github/getting-started-with-wr
 """
 
 from html.parser import HTMLParser
+import json
 from pathlib import Path
 import re
 import subprocess
@@ -76,6 +77,12 @@ ROOT = Path(__file__).resolve().parents[1]
 SKILL_TOKEN_BUDGETS = {
     "coordinator": 3800,
 }
+LAYER_RANK = {
+    "foundation": 0,
+    "capability": 1,
+    "workflow": 2,
+}
+LAYERS_FILE = ROOT / "scripts/skill_layers.json"
 errors = []
 files = [ROOT / p for p in subprocess.check_output(
     ["git", "ls-files", "--cached", "--others", "--exclude-standard"],
@@ -140,6 +147,68 @@ for folder in skills:
             f"skills/{folder.name}: missing SOURCES.md entry for {source_name}"
         )
 
+skill_layers = {}
+allowed_upward_links = {}
+if LAYERS_FILE.is_file():
+    try:
+        layer_config = json.loads(LAYERS_FILE.read_text())
+    except json.JSONDecodeError as error:
+        errors.append(f"scripts/skill_layers.json: invalid JSON: {error}")
+        layer_config = None
+    if layer_config is not None and not isinstance(layer_config, dict):
+        errors.append("scripts/skill_layers.json: expected a JSON object")
+        layer_config = None
+    if layer_config is not None:
+        unknown_keys = set(layer_config) - {"layers", "allowed_upward_links"}
+        for key in sorted(unknown_keys):
+            errors.append(f"scripts/skill_layers.json: unknown top-level key {key!r}")
+        raw_layers = layer_config.get("layers")
+        if not isinstance(raw_layers, dict):
+            errors.append("scripts/skill_layers.json: 'layers' must be an object mapping skill names to layers")
+            raw_layers = {}
+        skill_names = {folder.name for folder in skills}
+        for name, layer in sorted(raw_layers.items()):
+            if not isinstance(layer, str) or layer not in LAYER_RANK:
+                errors.append(
+                    f"scripts/skill_layers.json: {name!r} has unknown layer {layer!r} "
+                    f"(expected one of {', '.join(LAYER_RANK)})"
+                )
+                continue
+            if name not in skill_names:
+                errors.append(f"scripts/skill_layers.json: unknown skill {name!r}")
+                continue
+            skill_layers[name] = layer
+        for name in sorted(skill_names - set(raw_layers)):
+            errors.append(
+                f"skills/{name}: missing layer in scripts/skill_layers.json "
+                f"(classify as foundation, capability, or workflow)"
+            )
+        raw_allowed = layer_config.get("allowed_upward_links", {})
+        if not isinstance(raw_allowed, dict):
+            errors.append("scripts/skill_layers.json: 'allowed_upward_links' must be an object")
+            raw_allowed = {}
+        for edge, reason in sorted(raw_allowed.items()):
+            if not isinstance(reason, str) or not reason.strip():
+                errors.append(f"scripts/skill_layers.json: allowed_upward_links[{edge!r}] needs a non-empty reason")
+            parts = edge.split("->")
+            if len(parts) != 2 or not parts[0] or not parts[1]:
+                errors.append(f"scripts/skill_layers.json: invalid allowed_upward_links key {edge!r} (expected 'src->dst')")
+                continue
+            src, dst = parts
+            if src not in skill_layers or dst not in skill_layers:
+                errors.append(f"scripts/skill_layers.json: allowed_upward_links[{edge!r}] references an unknown skill")
+                continue
+            if LAYER_RANK[skill_layers[dst]] <= LAYER_RANK[skill_layers[src]]:
+                errors.append(
+                    f"scripts/skill_layers.json: allowed_upward_links[{edge!r}] is not an upward link "
+                    f"({src} is {skill_layers[src]}, {dst} is {skill_layers[dst]})"
+                )
+                continue
+            allowed_upward_links[(src, dst)] = reason
+
+skills_root = (ROOT / "skills").resolve()
+seen_upward_links = set()
+
 markdown = MarkdownIt().enable("strikethrough")
 documents = {}
 
@@ -194,8 +263,40 @@ for path in files:
                 errors.append(f"{rel}: duplicate link target {target}")
             else:
                 seen_links.add(key)
+            if skill_layers:
+                try:
+                    dst_rel = resolved.relative_to(skills_root)
+                except ValueError:
+                    dst_rel = None
+                if dst_rel is not None and len(dst_rel.parts) >= 1:
+                    src_skill = rel.parts[1]
+                    dst_skill = dst_rel.parts[0]
+                    if (
+                        dst_skill != src_skill
+                        and src_skill in skill_layers
+                        and dst_skill in skill_layers
+                        and LAYER_RANK[skill_layers[dst_skill]] > LAYER_RANK[skill_layers[src_skill]]
+                    ):
+                        edge = (src_skill, dst_skill)
+                        if edge in allowed_upward_links:
+                            seen_upward_links.add(edge)
+                        else:
+                            errors.append(
+                                f"{rel}: upward dependency {src_skill} ({skill_layers[src_skill]}) -> "
+                                f"{dst_skill} ({skill_layers[dst_skill]}) via {target}; "
+                                "keep dependencies downward-only or allowlist an entry-boundary pointer in scripts/skill_layers.json"
+                            )
+
+for src_skill, dst_skill in sorted(set(allowed_upward_links) - seen_upward_links):
+    errors.append(
+        f"scripts/skill_layers.json: stale allowed_upward_links entry '{src_skill}->{dst_skill}' "
+        "(no matching upward link found)"
+    )
 
 if errors:
     print("\n".join(errors), file=sys.stderr)
     sys.exit(1)
-print(f"Checked {len(skills)} skills, local Markdown paths/anchors, and skill link hygiene.")
+if skill_layers:
+    print(f"Checked {len(skills)} skills, local Markdown paths/anchors, skill link hygiene, and skill layers.")
+else:
+    print(f"Checked {len(skills)} skills, local Markdown paths/anchors, and skill link hygiene.")

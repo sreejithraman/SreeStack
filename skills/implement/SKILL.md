@@ -126,8 +126,8 @@ to a real durable home before finishing — never leave a deferral as unbacked p
 | --- | --- |
 | Session caller (program or parent workflow) | Structured `Follow-ups` in your caller report; send a partial report immediately when impact is `shared-contract` or `requested-scope` |
 | User caller — related and helped by this session's context | Follow-up PR from this session (or tracked issue if not built now) |
-| User caller — independent | Tracked issue or separate session offered to the user |
-| User caller — useful but unrelated | [Snip Snap](../snip-snap/SKILL.md) (keep the saved ID) |
+| User caller — concrete repo bug, debt, or independent work | Tracked issue (report to the user instead of filing unasked on an external repo or when no tracker is available) |
+| User caller — speculative feature idea worth exploring later | [Snip Snap](../snip-snap/SKILL.md) (keep the saved ID) |
 
 Handle `Stops` returned by review or PR steps by caller: decide reversible implementation-design
 choices yourself and note them; escalate scope, irreversible, taste, and caller-reserved stops

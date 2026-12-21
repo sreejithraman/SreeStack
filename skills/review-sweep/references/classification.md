@@ -89,8 +89,10 @@ Record every `Defer` with its origin, evidence, reason, and impact:
 When called by a parent workflow, return `Deferred` items in the grouped report so
 the caller routes them (flagging `shared-contract` and `requested-scope` items
 prominently). When running standalone directly for the user, give each `Defer` a
-real durable home now — a tracker issue or Snip Snap ID, never an unbacked prose
-promise — and report it.
+real durable home now — a repo tracker issue (confirming first on an external
+repo, or reporting explicitly to the user when no tracker is available; never
+Snip Snap for concrete bugs or debt), never an unbacked prose promise — and
+report it.
 
 For example, two reports of the same reachable data-loss bug produce one
 `Must-fix` issue and one repair, with both reports retained. A repeat after a

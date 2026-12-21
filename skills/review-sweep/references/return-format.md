@@ -21,7 +21,7 @@ Defer:
   Impact: [unrelated | shared-contract | requested-scope]
   Reason:
   Origin and evidence:
-  Home: [recorded issue/snip ID, or "caller to route"]
+  Home: [recorded issue URL/ID, or "caller to route"]
 
 Acknowledge:
 - ...
