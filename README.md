@@ -591,13 +591,13 @@ Retained app data stays outside the disposable pool; expiry can wipe pooled data
 
 ### Product illustrations and demos
 
-The [stageshow skill](skills/stageshow/SKILL.md) creates faux
+The [product-ui-showcase skill](skills/product-ui-showcase/SKILL.md) creates faux
 product UI stills, animated cursor demos, and bento grids for marketing pages
 and docs. It includes the upstream React/CSS kit, examples, playground, and
-capture tools unchanged. Follow its [setup and usage guide](skills/stageshow/README.md)
+capture tools unchanged. Follow its [setup and usage guide](skills/product-ui-showcase/README.md)
 to run the examples. When copying kit or example source into another project,
 include the [Stageshow MIT notice](licenses/benjitaylor-stageshow.txt) and
-applicable [asset notices](skills/stageshow/NOTICE.md).
+applicable [asset notices](skills/product-ui-showcase/NOTICE.md).
 
 ### Visual taste and canvases
 

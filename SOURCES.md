@@ -1360,7 +1360,8 @@ line test until enforced in code on every host or cleared by a controlled compar
 `references/working-on-skills.md` owns foundation/capability/workflow contracts,
 downward-only skill dependency layering (keeping shared rules and references in the
 lowest layer that uses them, never in a higher workflow or user-invoked skill), link
-hygiene audits, trigger-and-exclusion descriptions, paired Claude Code (`disable-model-invocation`, per
+hygiene audits, job-based names for [Codex CLI discovery](https://learn.chatgpt.com/docs/build-skills.md#skill-descriptions-in-codex-cli),
+trigger-and-exclusion descriptions, paired Claude Code (`disable-model-invocation`, per
 [Claude Code skills docs](https://code.claude.com/docs/en/skills#control-who-invokes-a-skill))
 and Codex (`policy.allow_implicit_invocation`, per
 [Codex skill docs](https://developers.openai.com/codex/build-skills#optional-metadata))
@@ -1458,10 +1459,11 @@ Automatically discoverable in both hosts, as upstream.
 
 Matches upstream. Automatically discoverable in both hosts, as upstream.
 
-## stageshow
+## product-ui-showcase
 
-- [benjitaylor/skills / stageshow](https://github.com/benjitaylor/skills/tree/802057409787133703c56001080169e347305572/stageshow) — complete `stageshow/` folder; import baseline commit `802057409787133703c56001080169e347305572`. MIT notice in `licenses/benjitaylor-stageshow.txt`; bundled asset terms remain in `skills/stageshow/NOTICE.md` and its linked notices.
+- [benjitaylor/skills / stageshow](https://github.com/benjitaylor/skills/tree/802057409787133703c56001080169e347305572/stageshow) — complete `stageshow/` folder; import baseline commit `802057409787133703c56001080169e347305572`. MIT notice in `licenses/benjitaylor-stageshow.txt`; bundled asset terms remain in `skills/product-ui-showcase/NOTICE.md` and its linked notices.
 
+Named locally as `product-ui-showcase` with Codex display metadata.
 Retains the upstream React kit, examples, playground, scripts, dependency
 lockfile, and license notices; `references/craft.md` and `references/motion.md`
 use plain-text section indexes without same-file anchor links. Automatic

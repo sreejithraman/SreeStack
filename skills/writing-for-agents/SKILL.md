@@ -101,9 +101,9 @@ building a parser.
 
 ## Load as late as possible
 
-From earliest to latest loaded: always-loaded root files → skill descriptions → skill
+From earliest to latest loaded: always-loaded root files → skill listings → skill
 body → references and docs behind a pointer. Always-loaded text costs context on every
-turn, so prune root files and descriptions hardest. Keep what every path needs early;
+turn, so prune root files and skill listings hardest. Keep what every path needs early;
 move branch-specific detail behind a request-shaped pointer placed at the step that needs
 it (`Read docs/release.md when cutting a release`). Leave the target's content to the
 target. If a must-have pointer gets missed, sharpen its wording first; inline the target
