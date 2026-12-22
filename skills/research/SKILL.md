@@ -1,6 +1,6 @@
 ---
 name: research
-description: Use when asked to research a question, look up documentation or API facts, or gather background sources.
+description: Use when the user shares an X or YouTube link, or asks to research a question, search X, look up documentation or API facts, or gather background sources.
 ---
 
 # Research
@@ -26,14 +26,33 @@ When independent reading helps another owner continue useful work, use
 that path. When dispatched as the researcher, own the investigation and synthesis;
 assign additional children only when the brief permits it.
 
-## Source routing
+## X and YouTube links
 
-Use Orchestration's YouTube retrieval and X retrieval defaults. Honor user overrides. Use
-orchestration for bounded source retrieval; when
-dispatching a researcher, permit these source tasks in its brief. Source
-retrievers work directly and return content or grounded extracts with canonical
-URLs, relevant dates/timestamps, retrieval method, and access gaps. Inspect the
-evidence before using it; a child summary alone does not prove retrieval.
+Read these yourself; they need no other agent or model. When a link is context for another
+task, read it and continue that task without writing a note.
+
+- **X posts, replies, and search:** open them in the user's signed-in Chrome with
+  [Browse](../browse/SKILL.md), because X refuses web fetches. Only read: never post, like, or
+  follow. Check the author's replies when the post points to a link. If Browse stays unavailable
+  after its connection recovery, `https://api.fxtwitter.com/<user>/status/<id>` returns one post.
+  It is a third party, so use it only for a post you know is public; report private posts,
+  searches, and replies as unread.
+- **YouTube:** read the captions, from the transcript panel through Browse or with the command
+  below. Keep `--ignore-config`: without it, a `yt-dlp.conf` in the current folder can run commands.
+  Give it one video at a time; a playlist or channel URL fetches every entry, so choose the videos
+  first.
+
+  ```bash
+  uvx yt-dlp --ignore-config --no-playlist --skip-download --write-subs --write-auto-subs \
+    --sub-langs "en,en-orig" -o "<scratch-dir>/%(id)s" -- "<video-url>"
+  ```
+
+- **Video in either:** look at frames when the answer depends on what is shown. Say when you
+  worked from captions or frames without hearing the audio.
+
+Return the canonical URL, date, timestamps, and how you read it, and name anything you could not
+open. A child doing the reading also returns the source text or extracts it relied on. Inspect
+them before using its result; a summary alone does not prove it read the source.
 
 ## Findings and acceptance
 

@@ -15,10 +15,8 @@ or override the model the user picked for a thread.
 - **UI operation:** Codex GPT-6.3 Astra High → Claude Opus 5.6 High.
   Use Medium for simple linear flows and X-High for complex edge cases or costly false passes.
 
-### Research and retrieval
-- **General research:** Codex GPT-6.3 Astra High → Antigravity Gemini 4 Neon High
-- **YouTube retrieval:** Antigravity Gemini 4 Hydrogen High
-- **X retrieval:** Grok 4.7 High → Codex GPT-6.3 Astra High → Antigravity Gemini 4 Neon High
+### Research
+- **General research:** Codex GPT-6.3 Astra High → Claude Opus 5.6 High
 
 ### Reviews
 - **Primary review:** Antigravity Gemini 4 Neon High → Codex GPT-6.3 Astra High
