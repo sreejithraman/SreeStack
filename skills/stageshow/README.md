@@ -1,7 +1,7 @@
-# Product UI Showcase
+# Stageshow
 
-The `product-ui-showcase` skill and its small React kit, Stageshow, for product
-illustrations, cursor stories, and motion design. Start with `SKILL.md`; follow its links for the task at hand.
+A skill and a small React kit for product illustrations, cursor stories, and
+motion design. Start with `SKILL.md`; follow its links for the task at hand.
 
 ## Preview
 

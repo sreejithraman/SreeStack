@@ -37,11 +37,11 @@ For example, `engineering-principles` is a foundation, `review` assesses a chang
   reference inside a higher workflow or a user-invoked skill when lower or
   model-invoked skills depend on it.
 
-## Write the name and description
+## Write the description
 
-Codex CLI lists only names and locations by default, so the name must say the job.
-Claude Code uses the description to trigger the skill. Keep it focused on matching
-requests and exclusions. Leave capabilities and procedure to the body.
+A model-invoked description is only a trigger; leave capabilities and procedure to the
+body. Codex CLI shows descriptions only when `omit_skill_descriptions = false` is set under
+`[features]` in its `config.toml`; otherwise the name is the only trigger there.
 
 - Put the strongest trigger words first.
 - Phrase each case as a request or situation, and merge synonyms into one case.
@@ -51,8 +51,8 @@ requests and exclusions. Leave capabilities and procedure to the body.
 ## Choose who invokes it
 
 Default to model invocation. Discovery lets the agent find the skill. It grants
-no permission to act. State scope and exclusions in the body for agents that
-chose by name alone. Specify which actions require an explicit request.
+no permission to act. Put matching requests and sibling exclusions in the
+description. In the body, state which actions require an explicit request.
 Default to non-destructive steps. For example, an audit returns advice unless
 the user also asks for fixes.
 
@@ -69,7 +69,7 @@ the check enforce host alignment.
 | Claude Code | Omit `disable-model-invocation` | `disable-model-invocation: true` |
 | Codex | Omit `policy.allow_implicit_invocation` | `policy.allow_implicit_invocation: false` |
 | Description | Triggers and exclusions for the model | One line for a person, without triggers |
-| Cost | Skill listing takes context on every turn | Person must remember it exists |
+| Cost | Description loads on every turn | Person must remember it exists |
 
 A person can invoke either kind by name. Do not record test notes in `model:` or
 `effort:` frontmatter—Claude Code switches to those settings when the skill runs; keep
@@ -87,7 +87,7 @@ uses, or when an agent must reach it independently.
 
 1. Define the contract, layer (`foundation`, `capability`, or `workflow`),
    invocation choice, and a set of real requests covering every path
-   (plus near-misses for a model-invoked skill).
+   (plus near-misses for a model-invoked description).
 2. Write `SKILL.md` and only the references that some paths skip.
 3. Update host metadata (`agents/openai.yaml`), the layer manifest when the
    repo enforces layers, and the project record (`SOURCES.md`).
@@ -136,8 +136,8 @@ To pick a target, rank skills by `SKILL.md` size and lines added vs removed in
 
 - Read `SKILL.md`, every reference, its project record, and its real runs (see Learn from
   real runs in controlled comparison); add tool guidance if it teaches a tool.
-- Check the contract, `Done` condition, invocation choice, whether the name says the
-  job, description triggers and exclusions, downward-only dependencies (flagging upward links, higher-workflow
+- Check the contract, `Done` condition, invocation choice, description triggers and
+  exclusions, downward-only dependencies (flagging upward links, higher-workflow
   internals leaked into lower skills, or shared references homed above their lowest
   consumer), link hygiene (flagging same-file `#anchor` jump-links, back-links to
   `SKILL.md`, repeated links to the same target in one file other than distinct

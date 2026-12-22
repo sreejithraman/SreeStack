@@ -10,7 +10,7 @@ material keeps the terms listed below; the root license does not replace them.
 | Block / Matt McKenna | mac-work dependency lifecycle patch | [Apache-2.0](skills/mac-work/licenses/agent-task-queue.txt); [modifications](skills/mac-work/NOTICE.md) |
 | Savi Singh / minor-inventions Morse | prototype concept-divergence reference and ui-design art-direction reference additions | [MIT](licenses/minor-inventions-morse.txt) |
 | Julien Thibeaut / ibelick skills | extract-taste skill, measuring script, and canvas; create-canvas skill | [MIT](licenses/ibelick-skills.txt) |
-| Benji Taylor / Stageshow | `product-ui-showcase` skill, React kit, examples, playground, and scripts | [MIT](licenses/benjitaylor-stageshow.txt); [asset notices and terms](skills/product-ui-showcase/NOTICE.md) |
+| Benji Taylor / Stageshow | stageshow skill, React kit, examples, playground, and scripts | [MIT](licenses/benjitaylor-stageshow.txt); [asset notices and terms](skills/stageshow/NOTICE.md) |
 | OpenClaw Foundation | 1password CLI authentication and secret-handling adaptation | [MIT](licenses/openclaw.txt) |
 | Sree Raman / Snip Snap | snip-snap | [MIT](licenses/sreejithraman-snip-snap.txt) |
 | Rudrank Riyam | app-store-connect usage and workflow guides | [MIT](licenses/rudrankriyam-app-store-connect-cli-skills.txt) |
@@ -33,7 +33,7 @@ material keeps the terms listed below; the root license does not replace them.
 | Vercel Labs | react-best-practices | Unresolved: upstream repo README and skill frontmatter claim MIT; no license file found at the recorded revision |
 
 Copies of Stageshow's kit or examples must include its MIT notice and retain
-applicable asset notices and terms listed in `skills/product-ui-showcase/NOTICE.md`.
+applicable asset notices and terms listed in `skills/stageshow/NOTICE.md`.
 Copies of extract-taste's `canvas/` files must include the ibelick skills MIT notice.
 
 HumanLayer’s notice was checked on 2026-10-03 at the revision in `SOURCES.md`.

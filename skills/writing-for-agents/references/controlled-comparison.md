@@ -14,7 +14,7 @@ sample window and denominator.
 
 - Load the edited copy in a fresh session and confirm it from a logged read. A worktree
   edit does not update installed skills, so an unconfirmed trial is a gap.
-- For a new or changed name, description, or pointer, load the copy through the host's skill
+- For a new or changed description or pointer, load the copy through the host's skill
   listing in a disposable profile, leave its path out of the prompt, and include
   near-misses that must not fire it. If you cannot, report trigger firing as untested.
 - Use disposable fixtures and profiles whenever a trial risks anything a guardrail
@@ -113,10 +113,10 @@ shared text that helps the target without hurting other models.
    as a host-plus-model comparison, and leave model-specific outcome claims unverified
    when served models cannot be verified or a host is limited to dry runs.
 2. **Check loading first.** Compare how often each model opens `SKILL.md` in those
-   baseline runs. If the target opens it much less often, fix the trigger the host
-   shows (the name by default in Codex CLI, the description in Claude Code) before
-   editing body rules. If reads are already healthy or rise without passes improving,
-   move to step 3. Keep procedure in the body.
+   baseline runs. If the target opens it much less often, fix the trigger description
+   before editing body rules. If reads are already healthy (or rise without passes
+   improving), move to step 3 instead of pushing body procedure into the trigger
+   description.
 3. **Diagnose side by side.** Compare each failing target run with a passing reference
    run of the same task to classify the cause:
    - Skipped, misread, or missing rule → reword, widen, or load it earlier in the body
