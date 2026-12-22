@@ -1388,6 +1388,9 @@ side-by-side diagnosis, capability-ceiling test, and multi-model harm checks). I
 cross-model tuning inside this reference rather than adding a separate `skill-model-gap`
 skill, and omits `metadata.tested-with`/`tested-on` frontmatter (warning only against
 using `model:`/`effort:` frontmatter for notes).
+`working-on-skills.md` also records when Codex CLI [shows skill
+descriptions](https://learn.chatgpt.com/docs/build-skills.md) and the
+[list limit](https://learn.chatgpt.com/docs/config-file/config-reference.md) that shortens them.
 
 `scripts/compare.py` builds on Claude Code's experimental `claude plugin eval`, checked
 on Claude Code 2.1.318. It wraps the old and new skill trees as identical plugins over

@@ -40,7 +40,9 @@ For example, `engineering-principles` is a foundation, `review` assesses a chang
 ## Write the description
 
 A model-invoked description is only a trigger; leave capabilities and procedure to the
-body.
+body. Codex CLI shows descriptions only when `omit_skill_descriptions = false` is set under
+`[features]` in its `config.toml`; otherwise the name is the only trigger there. It shortens
+them when the whole list exceeds `skills.max_context_tokens`.
 
 - Put the strongest trigger words first.
 - Phrase each case as a request or situation, and merge synonyms into one case.

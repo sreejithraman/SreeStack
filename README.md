@@ -639,7 +639,7 @@ into these private config files:
 
 | Template | Destination | Keys |
 |---|---|---|
-| [config.toml](codex/config.toml) | `~/.codex/config.toml`, `~/.codex-t3/config.toml` | Parent settings and the native concurrency ceiling |
+| [config.toml](codex/config.toml) | `~/.codex/config.toml`, `~/.codex-t3/config.toml` | Parent settings, skill descriptions, and the native concurrency ceiling |
 | [settings.json](claude/settings.json) | `~/.claude/settings.json` | Parent settings, instruction-file selection, and enabled plugins |
 
 Enabling a plugin does not install it or its language servers; on a new machine,

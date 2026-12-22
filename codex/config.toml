@@ -3,5 +3,13 @@
 model = "gpt-6.3-astra"
 model_reasoning_effort = "high"
 
+[features]
+# Codex hides skill descriptions by default. Skills here trigger on them, as in Claude Code.
+omit_skill_descriptions = false
+
+[skills]
+# The default limit (2% of context) cuts descriptions short, losing their exclusions.
+max_context_tokens = 8000
+
 [agents]
 max_concurrent_threads_per_session = 12
