@@ -52,8 +52,10 @@ them.
 
 ## Communicate
 
-Before messaging another thread or running agent, read [messages](references/messages.md): it decides
-whether to send at all, and how to reach a running turn instead of waiting behind it.
+Read [messages](references/messages.md) before you message another thread or running agent, when it
+is unclear who owns work or a shared resource you are about to assign or use, and when you finish or
+hand over work you own. It covers whether to send, how to reach a running turn, and how to close or
+transfer ownership.
 
 ## Dispatch
 

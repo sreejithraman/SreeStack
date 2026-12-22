@@ -33,14 +33,24 @@ task, read it and continue that task without writing a note.
 
 - **X posts, replies, and search:** open them in the user's signed-in Chrome with
   [Browse](../browse/SKILL.md), because X refuses web fetches. Only read: never post, like, or
-  follow. Check the author's replies when the post points to a link. If Browse is unavailable,
-  `https://api.fxtwitter.com/<user>/status/<id>` returns one post's text and media URLs.
-- **YouTube:** read the captions (`uvx yt-dlp`, or the transcript panel through Browse).
+  follow. Check the author's replies when the post points to a link. If Browse stays unavailable
+  after its connection recovery, `https://api.fxtwitter.com/<user>/status/<id>` returns one post.
+  It is a third party, so use it only for a post you know is public; report private posts,
+  searches, and replies as unread.
+- **YouTube:** read the captions, from the transcript panel through Browse or with the command
+  below. Keep `--ignore-config`: without it, a `yt-dlp.conf` in the current folder can run commands.
+
+  ```bash
+  uvx yt-dlp --ignore-config --no-playlist --skip-download --write-subs --write-auto-subs \
+    --sub-langs "en,en-orig" -o "<scratch-dir>/%(id)s" -- "<url>"
+  ```
+
 - **Video in either:** look at frames when the answer depends on what is shown. Say when you
   worked from captions or frames without hearing the audio.
 
-Return the canonical URL, date, and timestamps for what you use, and name anything you could not
-open. When a child did the reading, inspect its evidence; its summary alone does not prove it.
+Return the canonical URL, date, timestamps, and how you read it, and name anything you could not
+open. A child doing the reading also returns the source text or extracts it relied on. Inspect
+them before using its result; a summary alone does not prove it read the source.
 
 ## Findings and acceptance
 
