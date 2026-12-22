@@ -1,4 +1,4 @@
 interface:
   display_name: "Orchestration"
-  short_description: "Assign work to agents, pick models, and accept verified results"
-  default_prompt: "Use $orchestration to assign this work, pick its model, and verify the returned result."
+  short_description: "Delegate work, run parallel tasks, and verify results"
+  default_prompt: "Use $orchestration to choose models, assign independent work in parallel when useful, and verify the combined result."

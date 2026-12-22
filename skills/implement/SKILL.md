@@ -11,7 +11,7 @@ or a PR at its requested state, plus a report for your caller. You are done when
 gates pass, the user can open what you showed, and the report is delivered.
 
 Edit your workspace directly by default. Use [Orchestration](../orchestration/SKILL.md#who-does-the-work)
-only when delegating independent review or verification, parallel fan-out ([Swarm](../swarm/SKILL.md)),
+only when delegating independent review or verification, parallel work,
 a specialized model, or background work the user requested. Each linked skill owns its own procedure.
 Scale checks to the change; Land's merge requirements always apply in full.
 
@@ -72,9 +72,9 @@ Use [TDD](../tdd/SKILL.md) at meaningful behavior seams for features and repairs
 units as they become usable. On shared Macs with Mac Work configured, route qualified heavy builds
 and tests through [Mac Work](../mac-work/SKILL.md).
 
-Keep cohesive work with one writer; use Swarm only for bounded independent
-slices or races. Pushing, rebasing, retargeting, and merging stay with you unless explicitly
-serialized.
+Keep cohesive work with one writer. Use [parallel work](../orchestration/references/parallel-work.md)
+only for bounded independent slices or races. Pushing, rebasing, retargeting, and merging stay with you
+unless explicitly serialized.
 
 - **Hard measurable targets:** read [target pursuit](references/target-pursuit.md).
 - **Repeated invariant breaks:** when successive fixes break the same ownership, ordering, or state

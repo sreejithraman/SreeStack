@@ -1,6 +1,6 @@
 ---
 name: orchestration
-description: Use when giving work to another agent, picking its model, recovering a failed run, or accepting its result. Excludes parallel fan-out framing (swarm) and multi-outcome program tracking (coordinator).
+description: Use when asked to swarm, race approaches, or run work in parallel, or when delegating, choosing a model, recovering a run, or accepting results. Excludes judging or combining competing candidates (arena) and multi-outcome program tracking (coordinator).
 ---
 
 # Orchestration
@@ -13,7 +13,7 @@ inspected at a named revision, and integrated, or its gap is reported.
 ## Who does the work
 
 - **Single-outcome threads** edit their workspace directly by default. Delegate when you need
-  independent review or verification, parallel fan-out, a specialized model from the model defaults,
+  independent review or verification, parallel work, a specialized model from the model defaults,
   or the user asks to keep this thread free in the background.
 - **Coordinator threads** never edit project files directly; they route outcomes to owners and stay
   free to talk.
@@ -25,6 +25,9 @@ inspected at a named revision, and integrated, or its gap is reported.
   first. When no resumable owner exists — or for an ephemeral helper — fix small review findings
   yourself and launch larger repairs fresh from the model defaults. Reconcile overlapping writers under
   [reuse and recovery](references/reuse-and-recovery.md#recover-work) before replacing work.
+
+Before splitting a job for coverage, exploration, implementation, or a race, check
+[parallel work](references/parallel-work.md). Never split work to manage context.
 
 If you cannot launch a needed subagent, say so and ask.
 

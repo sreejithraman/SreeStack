@@ -32,7 +32,8 @@ Use [Prototype](../prototype/SKILL.md) for UI observation on the target platform
 and [architecture experiments](../codebase-design/references/experiments.md) for
 technical assumptions; keep product preferences distinct from facts a run can
 settle. Coverage partitions and races belong to
-[Swarm](../swarm/SKILL.md); Arena assigns every runner the same artifact.
+[Orchestration](../orchestration/references/parallel-work.md). Arena judges and combines
+competing candidates for one artifact.
 
 ## Phase B: Fan out
 

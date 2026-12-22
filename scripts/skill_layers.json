@@ -48,7 +48,6 @@
     "snip-snap": "capability",
     "snipsnap-catch-up": "capability",
     "stageshow": "capability",
-    "swarm": "capability",
     "swift-testing-modernization": "capability",
     "swiftui": "capability",
     "tdd": "capability",
@@ -92,11 +91,6 @@
       "from": "skills/show-me/SKILL.md",
       "to": "skills/prototype/SKILL.md",
       "reason": "Entry-boundary scope pointer when comparing interactive behavior."
-    },
-    {
-      "from": "skills/swarm/SKILL.md",
-      "to": "skills/arena/SKILL.md",
-      "reason": "Entry-boundary scope pointer for grafting competing candidates."
     },
     {
       "from": "skills/verify/SKILL.md",

@@ -66,8 +66,8 @@ affected callers and examples, implement the guard, and prove both historical
 rejection and repaired-path success—including legitimate supported paths (never
 hide failures by narrowing valid behavior).
 
-Use [Orchestration](../orchestration/SKILL.md) for bounded assignments,
-[Swarm](../swarm/SKILL.md) for bounded parallel investigation or implementation,
+Use [Orchestration](../orchestration/SKILL.md) for bounded assignments, including
+[parallel investigation or implementation](../orchestration/references/parallel-work.md),
 [Verify](../verify/SKILL.md) when repairs change a user workflow, and
 [gh-stack](../gh-stack/SKILL.md) when stacked delivery is requested. PR and
 merge delivery follow the caller's workflow and requested finish line.

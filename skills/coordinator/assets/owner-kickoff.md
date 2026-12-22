@@ -17,7 +17,7 @@ Grant (from `grant`, `landingAuthority`, `approvals`): coordinator may start <st
 Your calls: edit your worktree directly; decide reversible local choices yourself and list them in your report. Never ask the user directly in your worker thread — route reserved-class asks through the coordinator.
 Landing: report readiness and end your turn. Land via Merge only on that release. Immediately before submitting, re-read `HEAD:program.json`: confirm `chief`, your active release in `landings`, you as its one named lander, and no affecting hold or decision; match the forge's head/base for every PR to the release. Report a mismatch instead of landing. Sets spanning owners are landed by the coordinator.
 Holds and user gates: <hold, source, release condition, or none>.
-Delegation allowance: you may start bounded subagents your workflow needs (verification, review, Swarm workers). <Further limits, or none>. Start no new program owners; send work that needs one to the coordinator.
+Delegation allowance: you may start bounded subagents your workflow needs (verification, review, parallel workers). <Further limits, or none>. Start no new program owners; send work that needs one to the coordinator.
 
 Owner report: write to `<program directory>/reports/<ID>.md`. Start with a fenced `json` block holding only fields that apply, then prose below it. Each field replaces that part of the record; an empty list clears it:
 

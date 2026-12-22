@@ -36,7 +36,7 @@ Avoid a second source of truth for commands, standards, or shared procedures.
   when requested. Document deviations or missing host support without promising
   automatic publication or merging from a setup request.
 - **Delegation:** link `orchestration` for shared delegation mechanics and
-  `swarm` for bounded parallel assignments. `implement` carries one outcome,
+  bounded parallel assignments. `implement` carries one outcome,
   as one PR or a stack; `coordinator` coordinates several outcomes and their
   dependencies.
   Link orchestration's shared model policy for agent defaults;

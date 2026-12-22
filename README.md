@@ -228,8 +228,8 @@ Discovery grants no permission to edit, publish, or delegate.
 | Carry one outcome to its finish line | [implement](skills/implement/SKILL.md), using the relevant platform/domain methods |
 | Coordinate threads, or carry several outcomes to their finish lines | [coordinator](skills/coordinator/SKILL.md), with one Implement owner per outcome |
 | Diagnose or improve website search discoverability | [seo](skills/seo/SKILL.md), including deployed crawl verification |
-| Run bounded parallel work | [swarm](skills/swarm/SKILL.md), returning results to its caller |
-| Delegate and accept results | `orchestration` supplies shared mechanics; `research` owns cited investigations |
+| Delegate, run bounded parallel work, and accept results | [orchestration](skills/orchestration/SKILL.md) |
+| Conduct cited investigations | `research` |
 | Prove behavior | `verify` |
 | Configure project workflows, migrate glossaries, or maintain a verification map | `setup-sreestack` |
 | Turn settled decisions into a spec | `to-spec` |
@@ -331,14 +331,12 @@ check for updates every 20 seconds while visible and when you return. On
 reload, the page restores your tab, open sections, selected decision, and
 scroll position. The iPhone app is unchecked.
 
-[Swarm](skills/swarm/SKILL.md) is a bounded tool any session can use. For example,
-“Swarm these three possible causes and return evidence” partitions the question
-and returns one consolidated result with coverage gaps. It supports coverage,
-races, and mixed assignments without taking over its caller's PR or program.
-
-Implement and Swarm work on their own; Coordinator uses them as tools.
-[Orchestration](skills/orchestration/SKILL.md) supplies the shared mechanics they
-all use: model selection, briefs, decision requests, holds, and acceptance.
+[Orchestration](skills/orchestration/SKILL.md) handles model selection, briefs,
+decision requests, holds, and acceptance for Implement and Coordinator. Its
+[parallel work guide](skills/orchestration/references/parallel-work.md) covers
+independent assignments, races, and mixtures of both. For example, “Swarm these
+three possible causes and return evidence” asks for one combined report with
+coverage gaps. The caller keeps ownership of the PR or program.
 
 [Engineering Principles](skills/engineering-principles/SKILL.md) is automatically
 discoverable. Its task-based index links to 19 principle files plus a shared
@@ -424,7 +422,7 @@ Sample requests and expected results:
   earlier coverage only where it still applies. Keep the original base for context.
   A changed snapshot supersedes in-flight review; dispatch alone is not a pass.
 - Ordinary delegation does not create goals or recurring schedules. Explicit
-  goal or swarm work can use ordinary tasks; requested native tracking follows
+  goal or parallel work can use ordinary tasks; requested native tracking follows
   the host's available capabilities.
 
 `pr` writes titles and bodies, publishes one PR, and watches it to ready. `merge` lands a
@@ -726,7 +724,7 @@ uses and adapts:
 - [Cursor](https://github.com/cursor/plugins) — the Thermo Nuclear Code Quality Review.
 - [OpenAI’s Codex plugin](https://github.com/openai/codex-plugin-cc) — adversarial review criteria.
 - [Gemini CLI’s code-review extension](https://github.com/gemini-cli-extensions/code-review) — review criteria used by Gemini reviewers.
-- [Lauren Tan’s pstack](https://github.com/cursor/plugins/tree/main/pstack) — `arena`, `architect`, `correct`, `engineering-principles`, and ideas for `explain`, `verify`, `blast-radius`, `why`, `codebase-design`, `diagnosing-bugs`, `pr`, `handoff`, `coordinator`, `swarm`, and `orchestration`.
+- [Lauren Tan’s pstack](https://github.com/cursor/plugins/tree/main/pstack) — `arena`, `architect`, `correct`, `engineering-principles`, and ideas for `explain`, `verify`, `blast-radius`, `why`, `codebase-design`, `diagnosing-bugs`, `pr`, `handoff`, `coordinator`, and `orchestration`.
 - [Anomaly / OpenCode Browse](https://github.com/anomalyco/browse) — external browser CLI and Chromium extension used by `browse`.
 - [Uzair Ansar’s p3-stack](https://github.com/uzairansaruzi/p3-stack) — T3 workflow comparison informing app/runtime boundaries, PR monitoring, and continuity; no upstream prose or code copied.
 - [t3dotgg’s tstack](https://github.com/t3dotgg/tstack) — ideas for `catch-up` and PR watcher ownership and handoff; no upstream prose or code copied.

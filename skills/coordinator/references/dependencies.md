@@ -36,8 +36,8 @@ outcome) in `program.json`, and show what continues in the holding decision's `m
   - Onto the target branch: drops `stackedOn` and clears dead-base `provisional`; owner restacks
     and refreshes proof.
 - **Two close options:** when building both costs less than waiting, the outcome's owner builds
-  both on separate branches as a [Swarm](../../swarm/SKILL.md) race; the user's answer keeps one
-  and scraps the other.
+  both on separate branches as a [race](../../orchestration/references/parallel-work.md).
+  The user's answer keeps one and scraps the other.
 
 ## Stacks and joins
 

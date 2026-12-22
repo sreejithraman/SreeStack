@@ -114,7 +114,8 @@ tasks as `delegate_task` subagents, not top-level threads. Record each owner wit
 
 Build provisionally on unmerged branches or reversible recommended options
 ([provisional work](../implement/references/provisional.md)); race two close options with
-[Swarm](../swarm/SKILL.md) when cheaper than waiting; deduplicate shared environment/tooling fixes
+[Orchestration](../orchestration/references/parallel-work.md) when cheaper than waiting.
+Deduplicate shared environment/tooling fixes
 into one support task; put missing logins or secrets in the Inbox. After a recurring or costly
 failure, fix later kickoffs or the environment.
 
@@ -149,8 +150,9 @@ rest into a follow-up, or escalate the split-vs-keep choice. Open an Inbox decis
 user-solvable blocker instead of burying it in `work.blocked`.
 
 Keep product changes with owners; route read-only investigation to [Research](../research/SKILL.md)
-or [Diagnosing Bugs](../diagnosing-bugs/SKILL.md), parallel work to Swarm
-or [Arena](../arena/SKILL.md), and simulator work to [Simulator Lifecycle](../simulator-lifecycle/SKILL.md).
+or [Diagnosing Bugs](../diagnosing-bugs/SKILL.md), parallel work to Orchestration,
+candidate judgment and synthesis to [Arena](../arena/SKILL.md), and simulator work to
+[Simulator Lifecycle](../simulator-lifecycle/SKILL.md).
 Settle finished (`landed`, `done`, `scrapped`) or parked owner threads (`t3_thread_organize`,
 `action: "settle"`) — settling preserves their worktree and repair ownership. Reconcile direct user
 steering in owner threads before dispatching dependents.

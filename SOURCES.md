@@ -250,7 +250,7 @@ and technical experiments live in `codebase-design`. Planning and implementation
 honor the requested finish line; direct requests with several repair outcomes
 offer `coordinator` at the entry boundary, requested behavioral evaluation beyond
 guard proof reports unmet and offers `tune-stack`, and bounded
-parallel work uses `swarm`.
+parallel work uses `orchestration`.
 Automatic correction triggers, mandatory rule tables, per-class commit requirements, and
 blanket exception policies are omitted.
 
@@ -523,7 +523,7 @@ Slack, or cloud runtime.
 Automatically discoverable workflow that carries one outcome, as one PR or a
 planned stack from one owner, to its finish line. Edits its workspace directly
 by default and delegates through Orchestration only for independent review or
-verification, Swarm fan-out, specialized models, or user-requested background
+verification, parallel work, specialized models, or user-requested background
 work. Keeps upstream spec/ticket resolution, asking on an ambiguous ticket, TDD
 at meaningful seams, and verification; no tracker is required for a supplied
 spec. Replaces upstream's unconditional review-then-commit ending with finish
@@ -542,21 +542,6 @@ scratch formal model-checking for multi-actor, crash-recovery, cross-relaunch,
 or external-sync protocols, excluding single-actor UI state) on repeated
 invariant breaks, promotion to Coordinator for multi-outcome work, and Mac Work
 routing on shared Macs. Native goal tracking stays explicitly requested.
-
-## swarm
-
-- [cursor/plugins / pstack/skills/swarm](https://github.com/cursor/plugins/tree/ae5650febf4320793844c12c4adaa937f417f8da/pstack/skills/swarm) — adaptation baseline `ae5650febf4320793844c12c4adaa937f417f8da`. MIT notice in `licenses/lauren-tan-pstack.txt`.
-
-Automatically discoverable bounded parallel tool that returns to its caller.
-Keeps upstream coverage, races, mixed assignments, declared selection rules,
-disjoint outputs, and the single rerun for a result missing its named revision
-and method. A lost required slice stays required instead of upstream's "proceed
-with N-1". Owns the decision to run work in parallel, with its own independence
-test that keeps cohesive work with one owner. Orchestration supplies delegation
-rights, self-contained briefs, model selection, writer separation, the child
-limit, recovery, and acceptance; Arena keeps candidate synthesis. Cloud placement,
-upstream model defaults, mandatory fan-out, and program or native-goal ownership
-are omitted.
 
 ## gh-stack
 
@@ -1208,7 +1193,7 @@ recipe. Scoped updates and glossary migration
 preserve their requested scope. Project workflow guidance
 uses current local review, PR, stack, merge, acceptance, and delegation owners;
 host settings and installation remain separate. Program ownership uses `coordinator`, one outcome uses `implement`,
-and bounded parallel work uses `swarm`. Native tracking follows explicit requests. Agent defaults link the shared
+and bounded parallel work uses `orchestration`. Native tracking follows explicit requests. Agent defaults link the shared
 orchestration policy rather than duplicating host rank settings. Existing commands and standards
 are linked rather than duplicated. Active instruction files are selected by the
 user/host or existing pointer ownership, with `AGENTS.md` for a new default.
@@ -1428,6 +1413,7 @@ cases cannot be averaged away.
 ## orchestration
 
 - Local: `skills/orchestration` (SreeStack).
+- [cursor/plugins / pstack/skills/swarm](https://github.com/cursor/plugins/tree/ae5650febf4320793844c12c4adaa937f417f8da/pstack/skills/swarm) — parallel work adaptation baseline `ae5650febf4320793844c12c4adaa937f417f8da`. MIT notice in `licenses/lauren-tan-pstack.txt`.
 - [cursor/plugins / pstack/skills/swarm](https://github.com/cursor/plugins/tree/ecc249f1e306fc64ddf83c7bed16cacf7c2239db/pstack/skills/swarm) — commit `ecc249f1e306fc64ddf83c7bed16cacf7c2239db`. MIT notice in `licenses/lauren-tan-pstack.txt`.
 - Conceptual input: DeepSeek source and revision recorded under [coordinator](#coordinator); no code or prose copied.
 
@@ -1435,9 +1421,9 @@ Automatically discoverable foundation skill with `agents/openai.yaml` metadata.
 Owns who does the work, self-contained briefs, communication by current
 responsibility with delivery into the recipient's running turn by default
 (T3 `auto` steering, `queue` only for after-turn work), model dispatch with
-ordered standing availability fallbacks, return contracts, and artifact acceptance. The skill names no callers in
-`SKILL.md`. Single-outcome threads edit directly by default (delegating for independent
-review/verification, Swarm fan-out, specialized models, or user-requested
+ordered standing availability fallbacks, return contracts, and artifact acceptance.
+Single-outcome threads edit directly by default (delegating for independent
+review/verification, parallel work, specialized models, or user-requested
 background work), Coordinator threads never edit project files directly, and
 children do their own work.
 
@@ -1448,8 +1434,16 @@ directives warrant replacement; ephemeral helpers, research, and review rechecks
 start fresh with consolidated scope by default (reusing only for costly live
 state or directly helpful context). Keeps one owner per slice, separate writer
 paths, serial git/index work, the 12-child default limit, independent assessment
-exclusion, and bounded recovery; `swarm` owns the decision to run work in
-parallel. `references/models.md` is the single source of truth for model
+exclusion, and bounded recovery.
+
+`references/parallel-work.md` tests independence and keeps cohesive work with
+one owner. It retains coverage, races, mixed assignments, declared selection
+rules, separate outputs, and one rerun for missing revision or method. Lost
+required slices leave the job unmet. Arena owns candidate judgment and synthesis.
+Omits upstream cloud placement, model defaults, mandatory fan-out, and program
+or native-goal ownership.
+
+`references/models.md` is the single source of truth for model
 defaults, ordered availability fallbacks where listed, live capability/option resolution,
 difficulty tiers, difficulty escalation, and UI operation rules. Goals
 and recurring work start only on explicit request.
