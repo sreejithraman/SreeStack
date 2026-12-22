@@ -38,7 +38,7 @@ simulators/emulators, or Xcode DerivedData, read
 
 Inspect candidate directories for checkouts, `.git` files and bare repositories.
 If a candidate sits inside a worktree, inspect staged, unstaged, and untracked files under its path
-and keep any changes the user has not said to discard.
+to separate user changes and uncertain files from disposable output.
 For an explicitly scoped task directory, inspect its contents, ownership, retained or ignored
 user data, nested checkouts, and active consumers before treating the directory as disposable.
 
