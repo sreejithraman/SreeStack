@@ -37,12 +37,15 @@ simulators/emulators, or Xcode DerivedData, read
 [development resources](references/development-resources.md#identify-resources).
 
 Inspect candidate directories for checkouts, `.git` files and bare repositories.
+If a candidate sits inside a worktree, inspect staged, unstaged, and untracked files under its path
+and keep any changes the user has not said to discard.
 For an explicitly scoped task directory, inspect its contents, ownership, retained or ignored
 user data, nested checkouts, and active consumers before treating the directory as disposable.
 
 **Before judging eligibility, read and follow [Git resources](references/git-resources.md)**
-if the scope includes a repository, branch, ref or worktree, or if inspection reveals a checkout,
-a `.git` file or a bare repository. Discovery does not expand the authorized scope.
+if the scope includes a repository, branch, ref or worktree, if inspection reveals a checkout,
+a `.git` file or a bare repository, or if disposal relies on a PR or commit having landed.
+Discovery, including of an enclosing repository, does not expand the authorized scope.
 
 Prefer project cleanup or slot-release commands over hand-written deletion (inspect their effects
 and arguments first; use them only when scoped to verified targets). Record each candidate's exact
