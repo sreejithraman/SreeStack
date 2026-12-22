@@ -297,9 +297,11 @@ premise; the runnable diagnosis phases remain local.
 Timing and lifecycle reproductions capture starting state, event order, and
 operation identity; invalid-transition repairs use the shared domain principle.
 
-The entrypoint consolidates repeated feedback-loop and cleanup guidance while
-retaining all six diagnosis phases. Minimising, comparing hypotheses, and
-bisecting apply when the causal uncertainty calls for them, and the loop's
+The entrypoint keeps all six phases without requiring a rationale for skips.
+It specifies the reproduction criteria without prescribing an ordered list of
+methods. Agents can test ranked hypotheses without presenting them first.
+Minimising, comparing hypotheses, and bisecting apply when the causal
+uncertainty calls for them, and the loop's
 time bar is the shortest faithful bounded run rather than seconds. Sensitive
 artifacts pass through redaction before inspection output enters the conversation, including
 initial reads. Conditional references follow the same conditional gates; the
