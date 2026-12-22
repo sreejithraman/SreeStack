@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "The self-contained Stageshow skill, React kit, examples, and playground.",
+  "description": "The self-contained product-ui-showcase skill, with the Stageshow React kit, examples, and playground.",
   "license": "MIT",
   "engines": {
     "node": ">=20.19"

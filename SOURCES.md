@@ -1463,7 +1463,8 @@ Matches upstream. Automatically discoverable in both hosts, as upstream.
 
 - [benjitaylor/skills / stageshow](https://github.com/benjitaylor/skills/tree/802057409787133703c56001080169e347305572/stageshow) — complete `stageshow/` folder; import baseline commit `802057409787133703c56001080169e347305572`. MIT notice in `licenses/benjitaylor-stageshow.txt`; bundled asset terms remain in `skills/product-ui-showcase/NOTICE.md` and its linked notices.
 
-Named locally as `product-ui-showcase` with Codex display metadata.
+Named locally as `product-ui-showcase` (including its README and package
+description) with Codex display metadata.
 Retains the upstream React kit, examples, playground, scripts, dependency
 lockfile, and license notices; `references/craft.md` and `references/motion.md`
 use plain-text section indexes without same-file anchor links. Automatic
