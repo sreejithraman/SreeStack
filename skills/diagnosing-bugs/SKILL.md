@@ -5,9 +5,9 @@ description: Use when the user asks to diagnose a failure or reports a bug or un
 
 # Diagnosing Bugs
 
-Trace a reported failure or slowdown to an evidence-backed cause. Report it as
-provisional if only a captured artifact supports it. Repair only when authorized
-and finish repairs only after Phase 6.
+Trace a reported failure or slowdown to an evidence-backed root cause. Report the
+diagnosis as provisional whenever no runnable loop exists. Repair only when
+authorized and finish repairs only after Phase 6.
 
 Resolve domain terms with
 [glossary paths](../domain-modeling/references/glossary-paths.md) and read
@@ -69,7 +69,8 @@ before hypothesizing.
 
 Confirm the reported failure across repeated runs and retain exact output or
 timing. Keep the original scenario for final verification. When noise obscures
-the cause, remove one element at a time until any further cut turns the loop green.
+the cause, shrink or remove one element at a time until any further cut turns the
+loop green.
 
 ## Phase 3: Rank falsifiable hypotheses
 
@@ -111,8 +112,8 @@ State the supported cause in the report and commit or PR message. For a
 recurring failure class, report examples, verified cause, and live path for
 the caller to route. An isolated incident supports only a regression repair.
 Keep diagnosis focused on this failure. Historical mining and broader
-prevention require user authorization. Pass recurring evidence to [Correct](../correct/SKILL.md) only on direct request
-within that scope.
+prevention require user authorization. Pass recurring evidence to
+[Correct](../correct/SKILL.md) only on direct request within that scope.
 
 If the decisive fact required deep investigation, propose the cheapest persistent
 signal that would have exposed it earlier (health check, counter, or structured
