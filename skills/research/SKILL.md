@@ -1,6 +1,6 @@
 ---
 name: research
-description: Use when asked to research a question, look up documentation or API facts, or gather background sources.
+description: Use when the user shares an X or YouTube link, or asks to research a question, search X, look up documentation or API facts, or gather background sources.
 ---
 
 # Research
@@ -26,14 +26,21 @@ When independent reading helps another owner continue useful work, use
 that path. When dispatched as the researcher, own the investigation and synthesis;
 assign additional children only when the brief permits it.
 
-## Source routing
+## X and YouTube links
 
-Use Orchestration's YouTube retrieval and X retrieval defaults. Honor user overrides. Use
-orchestration for bounded source retrieval; when
-dispatching a researcher, permit these source tasks in its brief. Source
-retrievers work directly and return content or grounded extracts with canonical
-URLs, relevant dates/timestamps, retrieval method, and access gaps. Inspect the
-evidence before using it; a child summary alone does not prove retrieval.
+Read these yourself; they need no other agent or model. When a link is context for another
+task, read it and continue that task without writing a note.
+
+- **X posts, replies, and search:** open them in the user's signed-in Chrome with
+  [Browse](../browse/SKILL.md), because X refuses web fetches. Only read: never post, like, or
+  follow. Check the author's replies when the post points to a link. If Browse is unavailable,
+  `https://api.fxtwitter.com/<user>/status/<id>` returns one post's text and media URLs.
+- **YouTube:** read the captions (`uvx yt-dlp`, or the transcript panel through Browse).
+- **Video in either:** look at frames when the answer depends on what is shown. Say when you
+  worked from captions or frames without hearing the audio.
+
+Return the canonical URL, date, and timestamps for what you use, and name anything you could not
+open. When a child did the reading, inspect its evidence; its summary alone does not prove it.
 
 ## Findings and acceptance
 

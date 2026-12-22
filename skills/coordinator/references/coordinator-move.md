@@ -12,7 +12,7 @@ explicitly passed on `move` or `land --landing --to cancelling|withdrawn|landed`
 Before acting on any request, direction, report, event, or pasted answer, and before every record
 write, read `chief` from `git -C /absolute/path show HEAD:program.json`. Before messaging that
 thread, read it with `t3_thread_read`, reconcile recent direction with `next`, live owners, waits,
-and `owner.route`, and apply [Orchestration's communication rule](../../orchestration/SKILL.md#communicate).
+and `owner.route`, and apply [Orchestration's communication rule](../../orchestration/references/messages.md).
 
 If this thread is not `chief`, forward actionable items to `chief` via `t3_thread_send` (linking
 the user's source message for requests, directions, or answers), then stop. Unwatch PRs when the

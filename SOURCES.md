@@ -1031,10 +1031,9 @@ a unique writable OS temp directory as fallback. Project output follows an
 explicit request or a task's maintained-document requirement. Handoffs and
 compaction summaries retain absolute note paths; continued work rereads and
 updates the note, keeping it available for the session and dependent workers.
-YouTube and X retrieval use orchestration's configured model defaults.
-Assigned researchers own synthesis; their briefs permit
-needed source tasks, whose retrievers work directly. Parents check source
-evidence and access gaps before acceptance.
+Agents read X and YouTube links themselves through `browse` or captions instead of
+handing them to a retrieval model. Assigned researchers own synthesis. Parents
+check source evidence and access gaps before acceptance.
 
 ## shape
 
@@ -1434,7 +1433,7 @@ cases cannot be averaged away.
 Automatically discoverable foundation skill with `agents/openai.yaml` metadata.
 Owns who does the work, self-contained briefs, communication by current
 responsibility with delivery into the recipient's running turn by default
-(T3 `auto` steering, `queue` only for after-turn work), model dispatch with
+(T3 `auto` steering, `queue` only for after-turn work, in `references/messages.md`), model dispatch with
 ordered standing availability fallbacks, return contracts, and artifact acceptance. The skill names no callers in
 `SKILL.md`. Single-outcome threads edit directly by default (delegating for independent
 review/verification, Swarm fan-out, specialized models, or user-requested

@@ -363,7 +363,7 @@ current operation's result. Simple state can stay simple.
 [Orchestration](skills/orchestration/SKILL.md) assigns work and resolves models
 from T3's live catalog. Edit
 [model defaults](skills/orchestration/references/models.md#model-defaults)
-to change working/research/review models, source-retrieval routes, and effort.
+to change working/research/review models and effort.
 The local concurrency ceiling is in Orchestration. That list is the one source
 for skill model defaults; explicit user/project requirements are resolved by
 [models](skills/orchestration/references/models.md).
@@ -404,8 +404,8 @@ Sample requests and expected results:
 
 - “Research these official docs”: the General research selection handles reading,
   comparison, and synthesis.
-- “Research this YouTube video and X post”: `research` routes retrieval to Gemini
-  and Grok respectively, then checks the source evidence before writing a cited note.
+- “What’s worth taking from this X post or YouTube video?”: `research` reads the post in
+  the signed-in browser or the video's captions itself, without another model.
 - “Implement this change”: the model defaults supply the subagent's model and options;
   parallel children have disjoint ownership in the same checkout.
 - “Review and fix this shared-contract change”: Primary, Ponytail, and Thermo
