@@ -1,6 +1,6 @@
 ---
 name: orchestration
-description: Use when asked to swarm, race approaches, or run work in parallel, or when delegating, choosing a model, recovering a run, or accepting results. Excludes judging or combining competing candidates (arena) and multi-outcome program tracking (coordinator).
+description: Use when asked to swarm, race approaches, or run agents in parallel, or when giving work to another agent, picking its model, recovering its failed run, or accepting its result. Excludes judging or combining competing candidates (arena) and multi-outcome program tracking (coordinator).
 ---
 
 # Orchestration

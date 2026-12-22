@@ -1,8 +1,10 @@
 # Parallel work
 
 Run one bounded job in parallel only when ready, independent assignments improve speed or
-coverage. Parallel work grants no authority to start a
-program, native goal, or recurring schedule, publish a PR, or merge.
+coverage. Before launching workers, read Orchestration's `SKILL.md` and follow its
+delegation, assignment, and dispatch rules, including writer separation and the child
+limit. Parallel work grants no authority to start a program, native goal, or recurring
+schedule, publish a PR, or merge.
 
 ## Check independence
 
