@@ -30,42 +30,48 @@ heads or reflogs).
 
 ## 1. Inventory
 
-When a repository is in scope, resolve the repository, worktrees, default and task branches,
-relevant pull requests, and local or remote refs; refresh remote refs before judging branch tips.
-Also inventory applicable candidate resources: explicitly scoped task directories, review surfaces,
+Inventory applicable candidate resources: explicitly scoped task directories, review surfaces,
 development apps and servers/watchers, simulator/emulator devices and installs, slot claims,
 runtime/state files, build folders, and Xcode DerivedData. For Mac apps, processes,
 simulators/emulators, or Xcode DerivedData, read
 [development resources](references/development-resources.md#identify-resources).
 
+Inspect candidate directories for checkouts, `.git` files and bare repositories.
+If a candidate sits inside a worktree, inspect staged, unstaged, and untracked files under its path
+to separate user changes and uncertain files from disposable output.
+For an explicitly scoped task directory, inspect its contents, ownership, retained or ignored
+user data, nested checkouts, and active consumers before treating the directory as disposable.
+
+**Before judging eligibility, read and follow [Git resources](references/git-resources.md)**
+if the scope includes a repository, branch, ref or worktree, if inspection reveals a checkout,
+a `.git` file or a bare repository, or if disposal relies on a PR or commit having landed.
+Discovery, including of an enclosing repository, does not expand the authorized scope.
+
 Prefer project cleanup or slot-release commands over hand-written deletion (inspect their effects
 and arguments first; use them only when scoped to verified targets). Record each candidate's exact
-target, owner, current tip if it is a ref, and disposal evidence. For a merged PR, obtain the
-merge-time source head from the handoff or another immutable record; the branch's current tip is
-not that evidence. Ask for clarification only when ownership or scope is ambiguous; assess
-multiple clear candidates separately.
+target, owner, current tip if it is a ref, and disposal evidence. Ask for clarification only when
+ownership or scope is ambiguous; assess multiple clear candidates separately.
 
 ## 2. Check eligibility
 
-Inspect staged, unstaged, and untracked files in affected worktrees. For an explicitly scoped task
-directory, inspect its contents, ownership, retained or ignored user data, nested checkouts, and
-active consumers before treating the directory as disposable.
-
-A commit has **landed** when it is reachable from its intended base, or when it equals or is an
-ancestor of the verified merge-time source head of a PR merged into that base. Landed work is
-complete; later commits on the same branch are not. An explicit abandonment request establishes
-abandonment only for its identified commits and task-owned changes. For housekeeping, verify
+An explicit abandonment request establishes abandonment only for its identified commits and
+task-owned changes. For housekeeping, verify
 completion or abandonment separately for each branch, folder, or task; preserve unique commits unless
 explicitly abandoned or authorized.
 
-Before calling a branch or detached commit unfinished, look for its PR with
-`gh pr list --head <branch> --state all --json number,state,headRefOid,baseRefName`. If no result's
-head matches or contains the tip, try `gh api "repos/{owner}/{repo}/commits/<sha>/pulls"`: a reused
-branch name can return an unrelated PR. A squash merge leaves the branch's own commits out of the
-base, so commits ahead of the base do not show that work never landed.
-
 Before calling something the only copy, check where the project stores it (its remote, releases, or
 content bucket). If you did not check, say so.
+
+- **Git repositories being removed** (clones, and package clones in build folders): a checkout you are
+  keeping can borrow their objects, and removal breaks it. Search the other known checkouts and their
+  build folders for `objects/info/alternates` files, and resolve each entry to its real path (relative
+  entries start at that `objects` folder). Keep a repository while a checkout outside the removal set
+  borrows from it, and report which folders you searched.
+- **Saved copies:** when the user asks to clear work that holds unique changes without saying to discard
+  them, save only what no command, remote, or project store can bring back, and verify each copy before
+  removing its source. Never commit secrets.
+  - Bundles and irreplaceable ignored files: one dated folder outside every target and temporary folder.
+  - List the build output, logs, and downloads you leave out, and propose a date to delete the copies.
 
 ## 3. Clean eligible resources
 
@@ -77,51 +83,10 @@ content bucket). If you did not check, say so.
   build folders or proven-disposable task directories while keeping retained app data and ignored
   user data. Remove a shared build cache only after user approval, when no build is active and no
   other worktree can use it.
-- **Git repositories being removed** (clones, and package clones in build folders): a checkout you are
-  keeping can borrow their objects, and removal breaks it. Search the other known checkouts and their
-  build folders for `objects/info/alternates` files, and resolve each entry to its real path (relative
-  entries start at that `objects` folder). Keep a repository while a checkout outside the removal set
-  borrows from it, and report which folders you searched.
-- **Saved copies:** when the user asks to clear work that holds unique changes without saying to discard
-  them, save only what no command, remote, or project store can bring back, and verify each copy before
-  removing its source. Never commit secrets.
-  - Changes and loose commits: detach `HEAD` so the branch tip stays put, commit the changes, then give
-    each unique tip its own ref with
-    `git update-ref refs/cleanup/<date>/<worktree>-<short-sha> <commit> ""`, which fails if the ref exists.
-    If that repository is also being removed, write a `git bundle` of those refs.
-  - Bundles and irreplaceable ignored files: one dated folder outside every target and temporary folder.
-  - List the build output, logs, and downloads you leave out, and propose a date to delete the copies.
-- **Worktrees:** identify each exact inactive worktree and inspect its status, ignored files,
-  `HEAD`, branch, and host ownership. Preserve active worktrees and user data; leave the current
-  worktree in place for Codex. A clean detached worktree can still hold unique commits — remove
-  it only when `HEAD` has landed or is reachable from a retained ref, or the user explicitly
-  abandoned those commits. Inspect any host cleanup command before using it; otherwise remove
-  only a worktree that is clean or contains solely identified, explicitly abandoned task changes
-  with no retained ignored data. When removing a worktree on macOS/Xcode, also clean its
-  DerivedData under development resource cleanup.
-- **Branches and refs:** recheck each tip and worktree use immediately before deleting. For
-  merged work, the tip must still have landed. Retain and report any branch that advanced beyond
-  completed or explicitly abandoned work (or whose eligibility cannot be proved). Retain any
-  remote branch used as an open PR's head or base. Delete a remote branch only when eligible and
-  in scope (merged task, explicitly abandoned task, or explicit request for that remote branch),
-  using an expected-tip lease (`git push --force-with-lease=refs/heads/<branch>:<expected-tip> <remote> :refs/heads/<branch>`) so a
-  concurrent push fails the delete. If a clean current worktree holds a branch
-  being deleted, detach it at the appropriate base first; otherwise leave the worktree and branch
-  in place. Delete a local branch only when no worktree holds it—skipping symbolic refs unless
-  alias cleanup is explicitly in scope—using an atomic expected-old-tip check
-  (`git update-ref --no-deref -d refs/heads/<branch> <expected-tip>`). Remove
-  branch-specific Git config afterward only if the branch name remains absent; retain and report
-  the config if recreated.
 
-## 4. Refresh the local default branch
+For Git targets, follow the removal and default-branch procedures in Git resources.
 
-When a repository is in scope (skip for directory-only cleanup), fetch the default branch's
-configured upstream (or established authoritative remote ref) and compare tips. If local is behind,
-fast-forward it in its existing worktree only when clean; if not checked out, confirm ancestry and
-use an atomic expected-old-tip ref update. Leave it unchanged and report why if ahead, diverged,
-dirty, or lacking a usable remote. Never switch another worktree to it, reset it, or force-move it.
-
-## 5. Verify and report
+## 4. Verify and report
 
 Confirm stopped processes have exited, kept devices have the expected power/install state, deleted
 temporary devices are absent from inventory, and removed folders or resources are absent on disk.

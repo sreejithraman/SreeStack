@@ -858,7 +858,11 @@ Mac apps, processes, and simulators/emulators live in
 to its manager. Run receipts support recovery and host-output cleanup; legacy
 ownership can still be reconstructed without launch-time bookkeeping.
 Preserves shared installs, retained data, inspection lifetimes, and resources
-needed by unmerged stack layers. Looks up merged PRs by branch name
+needed by unmerged stack layers. Git procedures live in
+`references/git-resources.md`, required during inventory for scoped Git resources,
+discovered repositories, or disposal that relies on landed work. The entry point
+keeps the alternates check and the uncommitted-change check for directories inside
+a worktree. Looks up merged PRs by branch name
 or commit before calling work unfinished, keeps repositories whose objects a kept
 checkout borrows, saves only irreplaceable work under dated refs or in a dated
 folder, and gives a keep-or-delete recommendation for each item left.
