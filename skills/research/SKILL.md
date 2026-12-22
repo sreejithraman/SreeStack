@@ -39,10 +39,12 @@ task, read it and continue that task without writing a note.
   searches, and replies as unread.
 - **YouTube:** read the captions, from the transcript panel through Browse or with the command
   below. Keep `--ignore-config`: without it, a `yt-dlp.conf` in the current folder can run commands.
+  Give it one video at a time; a playlist or channel URL fetches every entry, so choose the videos
+  first.
 
   ```bash
   uvx yt-dlp --ignore-config --no-playlist --skip-download --write-subs --write-auto-subs \
-    --sub-langs "en,en-orig" -o "<scratch-dir>/%(id)s" -- "<url>"
+    --sub-langs "en,en-orig" -o "<scratch-dir>/%(id)s" -- "<video-url>"
   ```
 
 - **Video in either:** look at frames when the answer depends on what is shown. Say when you
