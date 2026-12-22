@@ -41,7 +41,7 @@ different questions.
 | Several states, variants, or a before and after | A collage, with links to the full-size images |
 | Timing, gestures, transitions, or a connected flow | A video |
 | A mock, or a comparison or interaction images can't show | An inline HTML view, through the host's HTML preview tools |
-| A website | A checked link, from [web sharing](references/web-sharing.md) (falling back to [Tailscale Serve](references/tailscale-serve.md) only when web sharing routes there) |
+| A website | Always return a checked [Tailscale Serve](references/tailscale-serve.md) HTTPS link to the changed page, including after a merge. |
 | A native app the user should try by hand | A build on their device, from [device delivery](references/native-device-delivery.md) |
 | A command, API, or service | The command, its setup, and its real output or before-and-after numbers |
 | A file, document, or configuration | A link to the file by absolute path, with an excerpt or rendered view if that helps |
@@ -78,7 +78,8 @@ inline. Follow the captures guide above before making visual media.
 Keep any server the user needs running after you hand off. Put its URL or port,
 process identity, owner, lifetime, and exact stop action in your report, which is the
 record for later. Stop a process only if a showing started it and its recorded identity
-still matches. A reused service keeps its owner. To take a preview down, follow [web sharing](references/web-sharing.md#take-it-down).
+still matches. A reused service keeps its owner. To take a preview down, follow
+[Tailscale Serve teardown](references/tailscale-serve.md#take-it-down).
 
 ## Report
 
