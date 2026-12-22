@@ -6,11 +6,11 @@ smells below (_Refactoring_, ch. 3), even when the repo documents nothing.
 Skip anything tooling enforces. Documented repo standards always win. Suppress
 a smell where the repo endorses the pattern.
 
-- Mysterious Name
+- Mysterious Name — name obscures what something does or holds
 - Duplicated Code — same logic shape across hunks or files
 - Feature Envy — uses another object’s data more than its own
 - Data Clumps — fields or parameters repeatedly travel together
-- Primitive Obsession — primitive standing in for a missing domain type
+- Primitive Obsession — primitive or string standing in for a missing domain type
 - Repeated Switches — recurring switch or if cascade on the same type
 - Shotgun Surgery — one logical change scattered across many files
 - Divergent Change — one module edited for unrelated reasons
