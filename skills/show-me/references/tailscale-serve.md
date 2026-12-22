@@ -14,8 +14,8 @@ that it contains the change. Leave deployments and PR previews to their owners.
 2. Check the current Serve configuration, and choose an unused high port other than
    443, 8443, or 10000.
 3. Publish with `tailscale serve --bg --https=<port> http://127.0.0.1:<origin>`, or
-   `https+insecure://127.0.0.1:<origin>` for an HTTPS origin. Never use Funnel. Keep any
-   origin you started running.
+   `https+insecure://127.0.0.1:<origin>` for an HTTPS origin. Never use Funnel. Record
+   the Serve URL, port and origin immediately.
 4. Fetch the changed route through the Serve URL. A 403 `Blocked request. This host ("<host>") is not
    allowed.` means Vite rejects the `ts.net` host. If this showing started that server,
    restart it with `__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS=<machine>.<tailnet>.ts.net`
@@ -34,13 +34,15 @@ be on the tailnet. Include the Serve mapping and `tailscale serve --https=<port>
 off`. If you started the origin, include its stop command. If you reused it, say it
 keeps running.
 
-If you can't share a working Tailscale link, name the blocker and show checked
-captures instead.
+If sharing fails, use this attempt's records to take down its mapping and any
+unused origin it started, following the ownership checks below. Preserve earlier
+previews and reused services. Report the blocker and any resources left running,
+and show checked captures instead.
 
 ## Take it down
 
-Find the original report using thread search if needed. Without a record, explain
-what's missing and leave everything running.
+For a previous preview, find its report using thread search if needed.
+Without a record, explain what's missing and leave everything running.
 
 Compare the current Serve mapping and origin identity with the recorded ones. Stop
 Serve if its mapping still belongs to this preview, even if the origin changed. Stop
