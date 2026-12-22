@@ -1,45 +1,37 @@
 # Standards review
 
-Review the supplied scope against the repo’s documented standards. Read the
-standards files supplied by the parent and any rules that govern changed paths.
-Report findings; leave fixes and further delegation to the parent.
+Read the standards files supplied by the parent and any rules governing changed
+paths. Check the supplied scope against documented standards and the Fowler
+smells below (_Refactoring_, ch. 3), even when the repo documents nothing.
+Skip anything tooling enforces. Documented repo standards always win. Suppress
+a smell where the repo endorses the pattern.
 
-On top of whatever the repo documents, the Standards axis always carries the **smell baseline** below — a fixed set of Fowler code smells (_Refactoring_, ch.3) that applies even when a repo documents nothing. Two rules bind it:
+- Mysterious Name
+- Duplicated Code — same logic shape across hunks or files
+- Feature Envy — uses another object’s data more than its own
+- Data Clumps — fields or parameters repeatedly travel together
+- Primitive Obsession — primitive standing in for a missing domain type
+- Repeated Switches — recurring switch or if cascade on the same type
+- Shotgun Surgery — one logical change scattered across many files
+- Divergent Change — one module edited for unrelated reasons
+- Speculative Generality — flexibility for needs absent from the spec
+- Message Chains — caller depends on a long navigation path
+- Middle Man — mostly delegates
+- Refused Bequest — ignores or overrides most inherited behavior
 
-- **The repo overrides.** A documented repo standard always wins; where it endorses something the baseline would flag, suppress the smell.
-- **Always a judgement call.** Each smell is a labelled heuristic ("possible Feature Envy"), never a hard violation — and, like any standard here, skip anything tooling already enforces.
+## Report
 
-Each smell reads *what it is* → *how to fix*; match it against the diff:
+Return Standards separately from Spec in under 400 words. Distinguish hard
+violations from judgement calls.
 
-- **Mysterious Name** — a function, variable, or type whose name doesn't reveal what it does or holds. → rename it; if no honest name comes, the design's murky.
-- **Duplicated Code** — the same logic shape appears in more than one hunk or file in the change. → extract the shared shape, call it from both.
-- **Feature Envy** — a method that reaches into another object's data more than its own. → move the method onto the data it envies.
-- **Data Clumps** — the same few fields or params keep travelling together (a type wanting to be born). → bundle them into one type, pass that.
-- **Primitive Obsession** — a primitive or string standing in for a domain concept that deserves its own type. → give the concept its own small type.
-- **Repeated Switches** — the same `switch`/`if`-cascade on the same type recurs across the change. → replace with polymorphism, or one map both sites share.
-- **Shotgun Surgery** — one logical change forces scattered edits across many files in the diff. → gather what changes together into one module.
-- **Divergent Change** — one file or module is edited for several unrelated reasons. → split so each module changes for one reason.
-- **Speculative Generality** — abstraction, parameters, or hooks added for needs the spec doesn't have. → delete it; inline back until a real need shows.
-- **Message Chains** — long `a.b().c().d()` navigation the caller shouldn't depend on. → hide the walk behind one method on the first object.
-- **Middle Man** — a class or function that mostly just delegates onward. → cut it, call the real target direct.
-- **Refused Bequest** — a subclass or implementer that ignores or overrides most of what it inherits. → drop the inheritance, use composition.
-
-## Review brief
-
-Report — per file/hunk where relevant — (a) every place the diff violates a documented standard: cite the standard (file + the rule); and (b) any baseline smell you spot: name it and quote the hunk. Distinguish hard violations from judgement calls — documented-standard breaches can be hard, but baseline smells are always judgement calls, and a documented repo standard overrides the baseline. Skip anything tooling enforces. Under 400 words.
+- Report every documented breach by file or hunk and cite the standards file
+  and rule. These breaches can be hard violations.
+- Name every smell found and quote the hunk. Always label smells as judgement
+  calls (e.g. “possible Feature Envy”), never hard violations.
 
 For each finding, include the code location, evidence, impact, and a concrete
-remedy. Report coverage and gaps even when there are no findings.
+remedy. Report coverage and gaps even when there are no findings. No findings
+does not imply full coverage when gaps remain.
 
-## Why two axes
-
-A change can pass one axis and fail the other:
-
-- Code that follows every standard but implements the wrong thing → **Standards pass, Spec fail.**
-- Code that does exactly what the issue asked but breaks the project's conventions → **Spec pass, Standards fail.**
-
-Reporting them separately stops one axis from masking the other.
-
-Return this report separately from Spec. The parent owns triage and fixes
-and retains each finding’s source. No findings does not imply full coverage
-when gaps remain.
+The parent owns triage, fixes, and further delegation and retains each finding’s
+source.

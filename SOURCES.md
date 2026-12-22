@@ -1085,8 +1085,10 @@ Bug findings establish supported triggers, practical exposure, and consequences,
 distinguishing observed behavior, inference, and unknowns. Blocking findings need
 material impact or an explicit requirement or contract violation.
 Standards and Spec keep separate labeled reports, their upstream review bars,
-and 400-word limits. Thermo and Ponytail apply within the supplied scope;
-structural suggestions require evidence and a concrete benefit. Ponytail omits
+and 400-word limits. Standards uses the twelve Fowler names with brief cues
+instead of stock remedies and omits the two-axis rationale.
+Thermo and Ponytail apply within the supplied scope. Structural suggestions
+require evidence and a concrete benefit. Ponytail omits the developer persona,
 persistent modes, installation, benchmark displays, and whole-repo debt ledgers.
 Ponytail also assesses redundant defensive code through traced guarantees and
 error paths, preserves changing-state checks and resource lifetimes, and judges
