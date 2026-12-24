@@ -36,11 +36,13 @@ runtime/state files, build folders, and Xcode DerivedData. For Mac apps, process
 simulators/emulators, or Xcode DerivedData, read
 [development resources](references/development-resources.md#identify-resources).
 
-When the goal is disk space, start with the candidates whose removal frees the most. `du` counts APFS
-clones in full, so it only finds leads. If `coroner` is installed, read `coroner --help`, scan the
-candidates together with every folder whose repositories could borrow from them, and rank by
-`frees_bytes.at_least`. Its output is evidence for the checks below, never a verdict:
+When the goal is disk space, start with the candidates whose removal frees the most. If `coroner` is
+installed, read `coroner --help`, scan the candidates together with every folder whose repositories
+could borrow from them, and rank by `frees_bytes.at_least`. Otherwise use `du` for leads and make the
+checks below by hand; it counts APFS clones in full, so only `df` shows what a removal freed. Coroner's
+output is evidence for those checks, never a verdict:
 
+- `null` means unknown. Settle it another way, or keep the folder.
 - Treat a folder with entries in `lends_to` as a borrowed repository, and one with `tracked_files`
   above zero as holding source. Zero does not rule out logs, captures or other evidence, so list the
   folder's contents.
