@@ -866,7 +866,9 @@ a worktree. Recognizes explicitly rejected experiments and verifies local change
 against retained Git history before clearing duplicate copies. Looks up merged PRs by branch name
 or commit before calling work unfinished, keeps repositories whose objects a kept
 checkout borrows, saves only irreplaceable work under dated refs or in a dated
-folder, and gives a keep-or-delete recommendation for each item left.
+folder, and gives a keep-or-delete recommendation for each item left. For disk-space
+requests it ranks candidates by space really freed, using the optional local `coroner`
+command and falling back to `du`.
 
 ## merge
 
