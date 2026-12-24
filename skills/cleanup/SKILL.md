@@ -5,7 +5,7 @@ description: Use when asked to clean up finished or abandoned work or run housek
 
 # Cleanup
 
-Remove verified, disposable resources left behind by merged or explicitly abandoned work, and run
+Remove verified, disposable resources left behind by merged, explicitly rejected or abandoned work, and run
 safe housekeeping across git state and local development resources. Start from a merge handoff,
 an explicit abandonment/cleanup request, or a housekeeping scope. You are done when every in-scope
 eligible resource is verified removed or stopped, the local default branch is refreshed (or its
@@ -54,10 +54,12 @@ ownership or scope is ambiguous; assess multiple clear candidates separately.
 
 ## 2. Check eligibility
 
-An explicit abandonment request establishes abandonment only for its identified commits and
-task-owned changes. For housekeeping, verify
-completion or abandonment separately for each branch, folder, or task; preserve unique commits unless
-explicitly abandoned or authorized.
+Verify completion separately for each branch, folder or task. A recorded decision to reject
+or abandon a particular experiment can establish completion without a merge. A closed PR,
+inactivity or choosing another design alone cannot. Keep unique work unless the user explicitly
+authorized discarding those changes or you verified a saved copy under the rule below.
+Within authorized cleanup, proceed without asking again for inactive, task-owned resources
+that pass these checks, including worktrees whose local changes pass the Git copy check.
 
 Before calling something the only copy, check where the project stores it (its remote, releases, or
 content bucket). If you did not check, say so.
