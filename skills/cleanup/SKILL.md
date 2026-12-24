@@ -36,6 +36,18 @@ runtime/state files, build folders, and Xcode DerivedData. For Mac apps, process
 simulators/emulators, or Xcode DerivedData, read
 [development resources](references/development-resources.md#identify-resources).
 
+When the goal is disk space, start with the candidates whose removal frees the most. `du` counts APFS
+clones in full, so it only finds leads. If `coroner` is installed, read `coroner --help`, scan the
+candidates together with every folder whose repositories could borrow from them, and rank by
+`frees_bytes.at_least`. Its output is evidence for the checks below, never a verdict:
+
+- Treat a folder with entries in `lends_to` as a borrowed repository, and one with `tracked_files`
+  above zero as holding source. Zero does not rule out logs, captures or other evidence, so list the
+  folder's contents.
+- An empty `in_use_by` does not show that a task has finished. Check the PR and every host thread
+  that uses the worktree, including one coordinating work elsewhere.
+- Repeat the same scan right before removal, then compare the estimate with `df`.
+
 Inspect candidate directories for checkouts, `.git` files and bare repositories.
 If a candidate sits inside a worktree, inspect staged, unstaged, and untracked files under its path
 to separate user changes and uncertain files from disposable output.
