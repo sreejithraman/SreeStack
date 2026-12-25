@@ -45,6 +45,8 @@ def _example_repo_template():
                 draft.mkdir()
                 Program(draft).write(example(), "2026-11-02T17:00:00Z",
                                      git_config=("maintenance.auto=false", "gc.auto=0"))
+                # Copies keep this setting, so their commits start no maintenance process either.
+                Program(draft, init=False).git("config", "maintenance.auto", "false")
                 draft.rename(target)
     return target
 
@@ -100,6 +102,7 @@ FAKE = textwrap.dedent("""\
         sys.exit(f"{key} not found")
     print(json.dumps({"thread": fixtures["threads"][key], "messages": []}))
 """)
+FAKE_CODE = compile(FAKE, "fake-tool", "exec")
 SESSION = "https://app.t3.codes/threads/env/thread%3A{}"
 
 
@@ -131,6 +134,42 @@ def ready(state):
             need["blocks"] = [entry for entry in need.get("blocks", []) if entry["id"] != "W1"]
 
 
+def in_process(command, main, stdin=None):
+    """Call main() as if command had started it, and return what that process would have."""
+    out, err = io.StringIO(), io.StringIO()
+    with mock.patch.object(sys, "argv", command[1:] if command[0] == sys.executable else command), \
+            mock.patch.object(sys, "stdin", io.StringIO(stdin or "")), \
+            contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        try:
+            code = main() or 0
+        except SystemExit as stop:
+            code = stop.code or 0
+            if isinstance(code, str):
+                print(code, file=sys.stderr)
+                code = 1
+    return subprocess.CompletedProcess(command, code, out.getvalue(), err.getvalue())
+
+
+def commit_id(folder):
+    """HEAD's commit, read from its files so that asking starts no process."""
+    head = (folder / ".git/HEAD").read_text().strip()
+    ref = folder / ".git" / head.removeprefix("ref: ")
+    if head.startswith("ref: ") and ref.is_file():
+        return ref.read_text().strip()
+    return subprocess.run(["git", "-C", str(folder), "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
+
+
+COMMITTED = {}
+
+
+def at_head(folder, *args):
+    """The output of a git command that only HEAD's commit decides, run once for each commit."""
+    key = commit_id(folder), args
+    if key not in COMMITTED:
+        COMMITTED[key] = subprocess.run(["git", "-C", str(folder), *args], capture_output=True, text=True, check=True).stdout
+    return COMMITTED[key]
+
+
 class RecordCase(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
@@ -151,44 +190,56 @@ class RecordCase(unittest.TestCase):
     def serve(self, prs=None, threads=None):
         self.fixtures.write_text(json.dumps({"prs": prs or {}, "threads": threads or {}}))
 
-    def run_record(self, *args, stdin=None, env=None):
+    def run_record(self, *args, stdin=None, env=None, process=False):
         run_env = {**GIT_ENV, "PATH": f"{self.bin}{os.pathsep}{os.environ['PATH']}", "T3CODE_CLI_PATH": str(self.bin / "t3"),
                    "RECORD_FIXTURES": str(self.fixtures), **(env or {})}
-        argv = [args[0], "--state", str(self.program.source), *args[1:]]
-        out, err = io.StringIO(), io.StringIO()
-        code = 0
-        with mock.patch.dict(os.environ, run_env, clear=True), \
-                mock.patch.object(sys, "stdin", io.StringIO(stdin or "")), \
-                contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            try:
-                code = record.main(argv)
-            except SystemExit as exc:
-                code = exc.code if isinstance(exc.code, int) else 1
-        return subprocess.CompletedProcess([sys.executable, str(SCRIPT), *argv], code, out.getvalue(), err.getvalue())
+        return self.cli([args[0], "--state", str(self.program.source), *args[1:]], stdin=stdin, env=run_env, process=process)
+
+    def cli(self, argv, *, env=GIT_ENV, stdin=None, check=False, process=False):
+        """Run record.py in exactly this environment.
+
+        It runs in this process unless told otherwise, because an interpreter start costs far
+        more than the command. Its git commands are always real.
+        """
+        command = [sys.executable, str(SCRIPT), *argv]
+        if process:
+            return subprocess.run(command, input=stdin or "", capture_output=True, text=True, check=check, env=env)
+        with mock.patch.dict(os.environ, env, clear=True), mock.patch.object(subprocess, "run", self.run_tool(subprocess.run)):
+            result = in_process(command, lambda: record.main(argv), stdin)
+        if check:
+            result.check_returncode()
+        return result
+
+    def run_tool(self, run):
+        """Answer gh and t3 from the script their executables hold, and pass every other command on."""
+        def tool(command, **options):
+            if command[0] not in (str(self.bin / "gh"), str(self.bin / "t3")):
+                return run(command, **options)
+            self.assertTrue(options["capture_output"] and options["text"])
+            return in_process(command, lambda: exec(FAKE_CODE, {"__name__": "__main__"}))
+        return tool
 
     def head(self):
-        return json.loads(subprocess.run(["git", "-C", str(self.program.folder), "show", "HEAD:program.json"],
-                                         capture_output=True, text=True, check=True).stdout)
+        return json.loads(at_head(self.program.folder, "show", "HEAD:program.json"))
 
     def commits(self):
-        return subprocess.run(["git", "-C", str(self.program.folder), "log", "--format=%s"],
-                              capture_output=True, text=True, check=True).stdout.splitlines()
+        return at_head(self.program.folder, "log", "--format=%s").splitlines()
 
-    def event(self, *args, stdin=None):
+    def event(self, *args, stdin=None, process=False):
         """Run an event that must succeed; return what it changed in the committed record."""
         before = self.head()
-        result = self.run_record(*args, stdin=stdin)
+        result = self.run_record(*args, stdin=stdin, process=process)
         self.assertEqual(result.returncode, 0, result.stderr)
         after = self.head()
         self.assertEqual(json.loads(self.program.source.read_text()), after, "the working file is the commit")
         return changes(before, after), after, result
 
     def refused(self, *args, stdin=None, message=""):
-        before, commits = self.program.source.read_text(), self.commits()
+        before = self.program.source.read_text(), commit_id(self.program.folder)
         result = self.run_record(*args, stdin=stdin)
         self.assertEqual(result.returncode, 1, result.stdout)
         self.assertIn(message, result.stderr)
-        self.assertEqual((self.program.source.read_text(), self.commits()), (before, commits), "a refusal changes nothing")
+        self.assertEqual((self.program.source.read_text(), commit_id(self.program.folder)), before, "a refusal changes nothing")
         return result
 
     def commit(self, change):
@@ -567,7 +618,7 @@ class StatusTests(RecordCase):
 
     def test_status_records_each_owner_thread_as_running_idle_or_unknown(self):
         self.serve(threads={"w1": {"status": "idle"}, "w2": {"status": "running"}, "w6": {"status": "waiting"}})
-        changed, after, _ = self.event("status")
+        changed, after, _ = self.event("status", process=True)
         seen = {row["id"]: row["owner"].get("seen") for row in after["work"] if "owner" in row}
         at = seen["W1"]["at"]
         self.assertEqual(seen, {"W1": {"state": "idle", "at": at}, "W2": {"state": "running", "at": at},
@@ -1241,8 +1292,7 @@ class PictureTests(RecordCase):
         return path
 
     def committed_files(self):
-        return sorted(subprocess.run(["git", "-C", str(self.program.folder), "show", "--name-only", "--format=", "HEAD"],
-                                     capture_output=True, text=True, check=True).stdout.split())
+        return sorted(at_head(self.program.folder, "show", "--name-only", "--format=", "HEAD").split())
 
     def test_an_owners_ask_carries_its_pictures_into_the_inbox(self):
         before, after, option = (self.picture_file(f"{label}.png", f"\x89PNG {label}".encode()) for label in ("before", "after", "option"))
@@ -1413,11 +1463,11 @@ class LifecycleMutationTests(RecordCase):
         fresh = self.program.folder.parent / "fresh-program" / "program.json"
         env = {**GIT_ENV, "PATH": f"{self.bin}{os.pathsep}{os.environ['PATH']}", "T3CODE_CLI_PATH": str(self.bin / "t3"),
                "RECORD_FIXTURES": str(self.fixtures)}
-        result = subprocess.run([
-            sys.executable, str(SCRIPT), "init", "--state", str(fresh),
+        result = self.cli([
+            "init", "--state", str(fresh),
             "--title", "Payments", "--goal", "Ship retries", "--chief", SESSION.format("chief"),
             "--request", "Ship retries cleanly", "--request-source", "User msg 1", "--next", "Add outcomes",
-        ], capture_output=True, text=True, env=env)
+        ], env=env, process=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue((fresh.parent / "reports").is_dir())
         state = json.loads(fresh.read_text())
@@ -1429,11 +1479,11 @@ class LifecycleMutationTests(RecordCase):
         self.assertEqual((state["title"], state["next"], state["work"], state["decisions"]),
                          ("Payments", "Add outcomes", [], []))
         self.assertEqual(state["request"], {"text": "Ship retries cleanly", "sources": ["User msg 1"]})
-        again = subprocess.run([
-            sys.executable, str(SCRIPT), "init", "--state", str(fresh),
+        again = self.cli([
+            "init", "--state", str(fresh),
             "--title", "Payments", "--goal", "Ship retries", "--chief", SESSION.format("chief"),
             "--request", "Ship retries cleanly",
-        ], capture_output=True, text=True, env=env)
+        ], env=env, process=True)
         self.assertEqual(again.returncode, 1)
         self.assertIn("already exists", again.stderr)
 
@@ -1444,11 +1494,11 @@ class LifecycleMutationTests(RecordCase):
         hook = broken.parent / ".git" / "hooks" / "pre-commit"
         hook.write_text("#!/bin/sh\nexit 1\n")
         hook.chmod(0o755)
-        failed = subprocess.run([
-            sys.executable, str(SCRIPT), "init", "--state", str(broken),
+        failed = self.cli([
+            "init", "--state", str(broken),
             "--title", "Broken", "--goal", "Fail commit", "--chief", SESSION.format("chief"),
             "--request", "Fail commit",
-        ], capture_output=True, text=True, env=env)
+        ], env=env)
         self.assertEqual(failed.returncode, 1)
         self.assertFalse(broken.exists())
         staged = subprocess.run(["git", "-C", str(broken.parent), "ls-files"],
@@ -1602,15 +1652,15 @@ class LifecycleMutationTests(RecordCase):
         deleted_repo.parent.mkdir()
         env = {**GIT_ENV, "PATH": f"{self.bin}{os.pathsep}{os.environ['PATH']}",
                "T3CODE_CLI_PATH": str(self.bin / "t3"), "RECORD_FIXTURES": str(self.fixtures)}
-        subprocess.run([
-            sys.executable, str(SCRIPT), "init", "--state", str(deleted_repo),
+        self.cli([
+            "init", "--state", str(deleted_repo),
             "--title", "Keep", "--goal", "Keep", "--chief", SESSION.format("chief"), "--request", "Keep",
-        ], capture_output=True, text=True, check=True, env=env)
+        ], check=True, env=env)
         subprocess.run(["git", "-C", str(deleted_repo.parent), "rm", "-q", "program.json"], check=True, env=env)
-        reinit = subprocess.run([
-            sys.executable, str(SCRIPT), "init", "--state", str(deleted_repo),
+        reinit = self.cli([
+            "init", "--state", str(deleted_repo),
             "--title", "Overwrite", "--goal", "No", "--chief", SESSION.format("chief"), "--request", "No",
-        ], capture_output=True, text=True, env=env)
+        ], env=env)
         self.assertEqual(reinit.returncode, 1)
         self.assertIn("HEAD", reinit.stderr)
 
@@ -2010,18 +2060,18 @@ class LifecycleMutationTests(RecordCase):
         ok_env = {**GIT_ENV, "T3CODE_THREAD_ID": "thread:chief-1"}
         bad_env = {**GIT_ENV, "T3CODE_THREAD_ID": "thread:other-worker"}
 
-        ok_res = subprocess.run(
-            [sys.executable, str(SCRIPT), "wait", "--state", str(self.program.source),
+        ok_res = self.cli(
+            ["wait", "--state", str(self.program.source),
              "--on", "Owner", "--event", "Report", "--work", "W1"],
-            capture_output=True, text=True, env=ok_env,
+            env=ok_env,
         )
         self.assertEqual(ok_res.returncode, 0, ok_res.stderr)
 
         before_commits = self.commits()
-        refused_res = subprocess.run(
-            [sys.executable, str(SCRIPT), "wait", "--state", str(self.program.source),
+        refused_res = self.cli(
+            ["wait", "--state", str(self.program.source),
              "--on", "Hijack", "--event", "Never", "--work", "W1"],
-            capture_output=True, text=True, env=bad_env,
+            env=bad_env,
         )
         self.assertEqual(refused_res.returncode, 1)
         self.assertIn("not the program's coordinator (chief is thread:chief-1)", refused_res.stderr)
@@ -2040,15 +2090,15 @@ class LifecycleMutationTests(RecordCase):
             ["status", "--state", str(self.program.source), "--turn-end", "--chief-id", "thread:chief-1"],
             ["status", "--state", str(self.program.source), "--heartbeat", "--chief-id", "thread:chief-1"],
         ):
-            spoof = subprocess.run([sys.executable, str(SCRIPT), *cmd], capture_output=True, text=True, env=bad_env)
+            spoof = self.cli(cmd, env=bad_env)
             self.assertEqual(spoof.returncode, 1, cmd)
             self.assertIn("does not match this thread's T3CODE_THREAD_ID", spoof.stderr)
 
         # status and status --turn-end refuse mismatched T3CODE_THREAD_ID without --chief-id.
         for flag in ([], ["--turn-end"]):
-            st_refused = subprocess.run(
-                [sys.executable, str(SCRIPT), "status", "--state", str(self.program.source), *flag],
-                capture_output=True, text=True, env=bad_env,
+            st_refused = self.cli(
+                ["status", "--state", str(self.program.source), *flag],
+                env=bad_env,
             )
             self.assertEqual(st_refused.returncode, 1)
             self.assertIn("not the program's coordinator (chief is thread:chief-1)", st_refused.stderr)
@@ -2072,30 +2122,30 @@ class LifecycleMutationTests(RecordCase):
         # init with T3CODE_THREAD_ID refuses a mismatched --chief link, accepts matching link, and warns+proceeds on prose.
         with tempfile.TemporaryDirectory() as tmp:
             wrong_init_path = Path(tmp) / "wrong" / "program.json"
-            wrong_init = subprocess.run(
-                [sys.executable, str(SCRIPT), "init", "--state", str(wrong_init_path),
+            wrong_init = self.cli(
+                ["init", "--state", str(wrong_init_path),
                  "--title", "T", "--goal", "G", "--chief", "https://app.t3.codes/threads/env/thread%3Aother-worker",
                  "--request", "R"],
-                capture_output=True, text=True, env=ok_env,
+                env=ok_env,
             )
             self.assertEqual(wrong_init.returncode, 1)
             self.assertIn("not the program's coordinator (chief is thread:other-worker)", wrong_init.stderr)
             self.assertFalse(wrong_init_path.exists())
 
             ok_init_path = Path(tmp) / "ok" / "program.json"
-            ok_init = subprocess.run(
-                [sys.executable, str(SCRIPT), "init", "--state", str(ok_init_path),
+            ok_init = self.cli(
+                ["init", "--state", str(ok_init_path),
                  "--title", "T", "--goal", "G", "--chief", chief_link, "--request", "R"],
-                capture_output=True, text=True, env=ok_env,
+                env=ok_env,
             )
             self.assertEqual(ok_init.returncode, 0, ok_init.stderr)
             self.assertEqual(ok_init.stderr, "")
 
             prose_init_path = Path(tmp) / "prose" / "program.json"
-            prose_init = subprocess.run(
-                [sys.executable, str(SCRIPT), "init", "--state", str(prose_init_path),
+            prose_init = self.cli(
+                ["init", "--state", str(prose_init_path),
                  "--title", "T", "--goal", "G", "--chief", "Coordinator (this thread)", "--request", "R"],
-                capture_output=True, text=True, env=ok_env,
+                env=ok_env,
             )
             self.assertEqual(prose_init.returncode, 0, prose_init.stderr)
             self.assertIn("warning: chief is not a thread link", prose_init.stderr)
@@ -2104,10 +2154,10 @@ class LifecycleMutationTests(RecordCase):
         raw_id = "thread:delegated-task:command%3Amcp%3Aabc"
         encoded_link = "https://app.t3.codes/threads/env/thread%3Adelegated-task%3Acommand%253Amcp%253Aabc"
         self.commit(lambda s: s.update(chief=encoded_link))
-        deleg_ok = subprocess.run(
-            [sys.executable, str(SCRIPT), "wait", "--state", str(self.program.source),
+        deleg_ok = self.cli(
+            ["wait", "--state", str(self.program.source),
              "--on", "Deleg", "--event", "Done", "--work", "W1"],
-            capture_output=True, text=True, env={**GIT_ENV, "T3CODE_THREAD_ID": raw_id},
+            env={**GIT_ENV, "T3CODE_THREAD_ID": raw_id},
         )
         self.assertEqual(deleg_ok.returncode, 0, deleg_ok.stderr)
 
@@ -2189,11 +2239,11 @@ class LifecycleMutationTests(RecordCase):
                 "https://claude.ai/artifact/Demo#no_universal_links",
                 "<https://claude.ai/artifact/Demo#no_universal_links>",
             )):
-                bad_init = subprocess.run(
-                    [sys.executable, str(SCRIPT), "init", "--state", str(Path(tmp) / f"p{idx}.json"),
+                bad_init = self.cli(
+                    ["init", "--state", str(Path(tmp) / f"p{idx}.json"),
                      "--title", "T", "--goal", "G", "--chief", "C", "--request", "R",
                      "--hosting", bad_hosting],
-                    capture_output=True, text=True, env=GIT_ENV,
+                    env=GIT_ENV,
                 )
                 self.assertEqual(bad_init.returncode, 1)
                 self.assertIn("must not include #no_universal_links", bad_init.stderr)
@@ -2332,9 +2382,9 @@ class LifecycleMutationTests(RecordCase):
             "approval", "--add", "--id", "A-EXP", "--source", "Old msg", "--text", "Expired rule",
             "--covers", "old", "--picks", "old", "--expires", "2020-01-01",
         )
-        listed = subprocess.run([
-            sys.executable, str(SCRIPT), "approval", "--list", "--state", str(self.program.source),
-        ], check=True, capture_output=True, text=True)
+        listed = self.cli([
+            "approval", "--list", "--state", str(self.program.source),
+        ], check=True)
         self.assertIn("A1: covers=console clicks | picks=Use browse on signed-in Chrome", listed.stdout)
         self.assertIn("A2: covers=second | picks=second", listed.stdout)
         self.assertNotIn("A-EXP", listed.stdout)
@@ -2347,9 +2397,9 @@ class LifecycleMutationTests(RecordCase):
         self.refused("approval", "--revoke", "A1", message="already revoked")
         self.refused("approval", "--revoke", "A-NOPE", message="no approval A-NOPE")
 
-        listed_after = subprocess.run([
-            sys.executable, str(SCRIPT), "approval", "--list", "--state", str(self.program.source),
-        ], check=True, capture_output=True, text=True)
+        listed_after = self.cli([
+            "approval", "--list", "--state", str(self.program.source),
+        ], check=True)
         self.assertNotIn("A1:", listed_after.stdout)
         self.assertIn("A2:", listed_after.stdout)
 
@@ -2608,11 +2658,11 @@ class LifecycleMutationTests(RecordCase):
             root = Path(sandbox)
             xdg = root / "xdg-state"
             env = {**GIT_ENV, "XDG_STATE_HOME": str(xdg)}
-            created = subprocess.run([
-                sys.executable, str(SCRIPT), "init",
+            created = self.cli([
+                "init",
                 "--title", "2025-02-07 Payments v2!", "--goal", "Ship retries",
                 "--chief", SESSION.format("chief"), "--request", "Ship retries cleanly",
-            ], capture_output=True, text=True, env=env)
+            ], env=env)
             self.assertEqual(created.returncode, 0, created.stderr)
             state_line = next(line for line in created.stdout.splitlines() if line.startswith("state: "))
             state_file = Path(state_line.removeprefix("state: ").strip())
@@ -2661,33 +2711,33 @@ class LifecycleMutationTests(RecordCase):
                 (project / ".git" / "sub" / "program.json", "inside git repository"),
                 (staged_del / "program.json", "committed files"),
             ):
-                refused = subprocess.run([
-                    sys.executable, str(SCRIPT), "init", "--state", str(bad),
+                refused = self.cli([
+                    "init", "--state", str(bad),
                     "--title", "Bad", "--goal", "Reject", "--chief", SESSION.format("chief"), "--request", "Reject",
-                ], capture_output=True, text=True, env=env)
+                ], env=env)
                 self.assertEqual(refused.returncode, 1, f"expected refusal for {bad}")
                 self.assertIn(snippet, refused.stderr)
                 self.assertFalse(bad.exists())
             for untouched in (project, worktree, project / "subdir", bare, staged_del):
                 self.assertFalse((untouched / "reports").exists(), f"unexpected reports/ in {untouched}")
-            conflicting = subprocess.run([
-                sys.executable, str(SCRIPT), "init", "--state", str(root / "custom" / "program.json"), "--slug", "",
+            conflicting = self.cli([
+                "init", "--state", str(root / "custom" / "program.json"), "--slug", "",
                 "--title", "Bad", "--goal", "Reject", "--chief", SESSION.format("chief"), "--request", "Reject",
-            ], capture_output=True, text=True, env=env)
+            ], env=env)
             self.assertEqual(conflicting.returncode, 1)
             self.assertIn("only when --state is omitted", conflicting.stderr)
-            ceiling_refused = subprocess.run([
-                sys.executable, str(SCRIPT), "init", "--state", str(project / "subdir" / "program.json"),
+            ceiling_refused = self.cli([
+                "init", "--state", str(project / "subdir" / "program.json"),
                 "--title", "Bad", "--goal", "Reject", "--chief", SESSION.format("chief"), "--request", "Reject",
-            ], capture_output=True, text=True, env={**env, "GIT_CEILING_DIRECTORIES": str(project)})
+            ], env={**env, "GIT_CEILING_DIRECTORIES": str(project)})
             self.assertEqual(ceiling_refused.returncode, 1)
             self.assertIn("inside git repository", ceiling_refused.stderr)
             # Exported GIT_DIR/GIT_WORK_TREE for an unrelated repo must not hijack init's git writes.
             exclude_before = (project / ".git" / "info" / "exclude").read_text(encoding="utf-8")
-            isolated = subprocess.run([
-                sys.executable, str(SCRIPT), "init", "--state", str(root / "isolated" / "program.json"),
+            isolated = self.cli([
+                "init", "--state", str(root / "isolated" / "program.json"),
                 "--title", "Isolated", "--goal", "Stay isolated", "--chief", SESSION.format("chief"), "--request", "Stay isolated",
-            ], capture_output=True, text=True, env={**env, "GIT_DIR": str(project / ".git"), "GIT_WORK_TREE": str(project)})
+            ], env={**env, "GIT_DIR": str(project / ".git"), "GIT_WORK_TREE": str(project)})
             self.assertEqual(isolated.returncode, 0, isolated.stderr)
             self.assertEqual((project / ".git" / "info" / "exclude").read_text(encoding="utf-8"), exclude_before)
             self.assertTrue((root / "isolated" / ".git").is_dir())
@@ -2697,18 +2747,18 @@ class LifecycleMutationTests(RecordCase):
             programs = Path(sandbox) / "programs"
             env = {**GIT_ENV}
             def run_init(slug, title, goal):
-                res = subprocess.run([
-                    sys.executable, str(SCRIPT), "init", "--root", str(programs), "--slug", slug,
+                res = self.cli([
+                    "init", "--root", str(programs), "--slug", slug,
                     "--title", title, "--goal", goal, "--chief", SESSION.format("chief"), "--request", goal,
-                ], capture_output=True, text=True, env=env)
+                ], env=env)
                 self.assertEqual(res.returncode, 0, res.stderr)
                 line = next(l for l in res.stdout.splitlines() if l.startswith("state: "))
                 return Path(line.removeprefix("state: ").strip())
 
             def list_json():
-                listed = subprocess.run(
-                    [sys.executable, str(SCRIPT), "programs", "--root", str(programs), "--json"],
-                    capture_output=True, text=True, check=True, env=env,
+                listed = self.cli(
+                    ["programs", "--root", str(programs), "--json"],
+                    check=True, env=env,
                 )
                 return {item["title"]: item for item in json.loads(listed.stdout)["programs"]}
 
@@ -2716,29 +2766,29 @@ class LifecycleMutationTests(RecordCase):
 
             done_state = run_init("finished", "Finished", "Shipped")
             done_container = done_state.parent.parent
-            subprocess.run([
-                sys.executable, str(SCRIPT), "work", "--state", str(done_state),
+            self.cli([
+                "work", "--state", str(done_state),
                 "--id", "W1", "--add", "--title", "One", "--repo", "org/repo", "--finish-line", "land",
-            ], check=True, capture_output=True, text=True, env=env)
-            subprocess.run([
-                sys.executable, str(SCRIPT), "work", "--state", str(done_state), "--id", "W1", "--scrap",
-            ], check=True, capture_output=True, text=True, env=env)
+            ], check=True, env=env)
+            self.cli([
+                "work", "--state", str(done_state), "--id", "W1", "--scrap",
+            ], check=True, env=env)
             # Active heartbeat ID blocks pruning until recorded cleared.
-            subprocess.run([
-                sys.executable, str(SCRIPT), "grant", "--state", str(done_state),
+            self.cli([
+                "grant", "--state", str(done_state),
                 "--source", "User msg 1", "--start", "All outcomes", "--resolve", "Reversible choices",
                 "--user", "Merges", "--heartbeat", "10m task T1",
-            ], check=True, capture_output=True, text=True, env=env)
+            ], check=True, env=env)
             by_title = list_json()
             self.assertFalse(by_title["Empty"]["readyToPrune"])
             self.assertFalse(by_title["Finished"]["readyToPrune"])
             self.assertIn("heartbeat=10m task T1", by_title["Finished"]["keepReasons"])
 
             # Clear automation and add a clean sibling site/ git checkout -> ready to prune.
-            subprocess.run([
-                sys.executable, str(SCRIPT), "grant", "--state", str(done_state),
+            self.cli([
+                "grant", "--state", str(done_state),
                 "--heartbeat", "None (program done)",
-            ], check=True, capture_output=True, text=True, env=env)
+            ], check=True, env=env)
             site_dir = done_container / "site"
             site_dir.mkdir()
             subprocess.run(["git", "-C", str(site_dir), "init", "-q"], check=True, env=env)
@@ -2755,9 +2805,9 @@ class LifecycleMutationTests(RecordCase):
             (site_dir / "index.html").write_text("edited\n")
             self.assertFalse(list_json()["Finished"]["readyToPrune"])
             self.assertIn("site-dirty", list_json()["Finished"]["keepReasons"])
-            text_site_dirty = subprocess.run(
-                [sys.executable, str(SCRIPT), "programs", "--root", str(programs)],
-                capture_output=True, text=True, check=True, env=env,
+            text_site_dirty = self.cli(
+                ["programs", "--root", str(programs)],
+                check=True, env=env,
             ).stdout
             self.assertIn("prune=keep | site | site-dirty", text_site_dirty)
             (site_dir / "index.html").write_text("ok\n")
@@ -2792,14 +2842,14 @@ class LifecycleMutationTests(RecordCase):
             # and accepts a clean reopened site/.sites-checkout (rejecting dirty edits inside it).
             pr_state = run_init("pr-review-done", "PR Ready", "Open PR")
             pr_container = pr_state.parent.parent
-            subprocess.run([
-                sys.executable, str(SCRIPT), "work", "--state", str(pr_state),
+            self.cli([
+                "work", "--state", str(pr_state),
                 "--id", "W1", "--add", "--title", "One", "--repo", "org/repo", "--finish-line", "pr-review",
-            ], check=True, capture_output=True, text=True, env=env)
-            subprocess.run([
-                sys.executable, str(SCRIPT), "start", "--state", str(pr_state),
+            ], check=True, env=env)
+            self.cli([
+                "start", "--state", str(pr_state),
                 "--work", "W1", "--owner", "PR owner", "--session", SESSION.format("w1"),
-            ], check=True, capture_output=True, text=True, env=env)
+            ], check=True, env=env)
             (pr_state.parent / "reports" / "W1.md").write_text(
                 "```json\n" + json.dumps({
                     "outcome": "W1", "state": "ready",
@@ -2807,9 +2857,9 @@ class LifecycleMutationTests(RecordCase):
                                 "url": "https://github.com/org/repo/pull/1", "head": "aaaaaaa", "base": "main"}],
                 }) + "\n```\n"
             )
-            subprocess.run([
-                sys.executable, str(SCRIPT), "report", "--state", str(pr_state), "--work", "W1",
-            ], check=True, capture_output=True, text=True, env=env)
+            self.cli([
+                "report", "--state", str(pr_state), "--work", "W1",
+            ], check=True, env=env)
             pr_item = list_json()["PR Ready"]
             self.assertEqual(pr_item["verdict"], "done")
             self.assertFalse(pr_item["allTerminal"])
@@ -2817,17 +2867,17 @@ class LifecycleMutationTests(RecordCase):
             self.assertIn("heartbeat=unset", pr_item["keepReasons"])
 
             # Ambiguous None-prefixed automation text stays keep; exact None (<reason>) clears it.
-            subprocess.run([
-                sys.executable, str(SCRIPT), "grant", "--state", str(pr_state),
+            self.cli([
+                "grant", "--state", str(pr_state),
                 "--source", "User msg 2", "--start", "All", "--resolve", "Reversible", "--user", "Merges",
                 "--heartbeat", "None? old task still needs checking",
-            ], check=True, capture_output=True, text=True, env=env)
+            ], check=True, env=env)
             self.assertFalse(list_json()["PR Ready"]["readyToPrune"])
 
-            subprocess.run([
-                sys.executable, str(SCRIPT), "grant", "--state", str(pr_state),
+            self.cli([
+                "grant", "--state", str(pr_state),
                 "--heartbeat", "None (program done)",
-            ], check=True, capture_output=True, text=True, env=env)
+            ], check=True, env=env)
             reopened = pr_container / "site" / ".sites-checkout"
             reopened.mkdir(parents=True)
             subprocess.run(["git", "-C", str(reopened), "init", "-q"], check=True, env=env)
@@ -2840,14 +2890,14 @@ class LifecycleMutationTests(RecordCase):
 
             # Active program with a recorded running owner reports verdict=working (via recorded_threads).
             active_state = run_init("active-run", "Active", "Running")
-            subprocess.run([
-                sys.executable, str(SCRIPT), "work", "--state", str(active_state),
+            self.cli([
+                "work", "--state", str(active_state),
                 "--id", "W1", "--add", "--title", "One", "--repo", "org/repo", "--finish-line", "land",
-            ], check=True, capture_output=True, text=True, env=env)
-            subprocess.run([
-                sys.executable, str(SCRIPT), "start", "--state", str(active_state),
+            ], check=True, env=env)
+            self.cli([
+                "start", "--state", str(active_state),
                 "--work", "W1", "--owner", "Worker", "--session", SESSION.format("w2"),
-            ], check=True, capture_output=True, text=True, env=env)
+            ], check=True, env=env)
             data = json.loads(active_state.read_text())
             data["work"][0]["owner"]["seen"] = {"state": "running", "at": data["work"][0]["checkedAt"]}
             active_state.write_text(json.dumps(data, indent=2) + "\n")

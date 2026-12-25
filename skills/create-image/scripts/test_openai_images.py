@@ -1,9 +1,15 @@
-"""Run the real CLI against a scripted local Images API."""
+"""Run the real CLI against a scripted local Images API.
+
+Most cases call its main() here, because an interpreter start costs far more than the call.
+Cases about the process itself, such as exit, stdin, or a stuck exchange, start one.
+"""
 
 import base64
+import contextlib
 import email.parser
 import errno
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import io
 import json
 import os
 from pathlib import Path
@@ -123,7 +129,7 @@ class CliTestCase(unittest.TestCase):
         self.addCleanup(self.server.shutdown)
         self.base = f"http://127.0.0.1:{self.server.server_port}/v1"
 
-    def cli(self, *args, code=0, key=KEY, base=None, stdin=None, proxy=None):
+    def cli(self, *args, code=0, key=KEY, base=None, stdin=None, proxy=None, process=False):
         env = {name: value for name, value in os.environ.items() if name != "OPENAI_API_KEY"}
         env["OPENAI_IMAGES_BASE_URL"] = base or self.base
         env["NO_PROXY"] = env["no_proxy"] = "" if proxy else "127.0.0.1"
@@ -131,13 +137,28 @@ class CliTestCase(unittest.TestCase):
             env["https_proxy"] = proxy
         if key is not None:
             env["OPENAI_API_KEY"] = key
-        result = subprocess.run(
-            [sys.executable, str(CLI), *args], env=env, input=stdin, text=True, capture_output=True, timeout=30,
-        )
+        if process:
+            result = subprocess.run(
+                [sys.executable, str(CLI), *args], env=env, input=stdin, text=True, capture_output=True, timeout=30,
+            )
+        else:
+            result = self.call_main(args, env, stdin)
         self.assertEqual(result.returncode, code, result.stdout + result.stderr)
         self.assertEqual(result.stderr, "")
         self.assertNotIn(KEY, result.stdout)
         return json.loads(result.stdout)
+
+    def call_main(self, args, env, stdin):
+        openai_images = self.load_cli()
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch.dict(os.environ, env, clear=True), mock.patch.object(sys, "argv", [str(CLI), *args]), \
+                mock.patch.object(sys, "stdin", io.StringIO(stdin or "")), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            try:
+                code = openai_images.main()
+            except SystemExit as stop:
+                code = stop.code
+        return subprocess.CompletedProcess(args, code, out.getvalue(), err.getvalue())
 
     def generate(self, *args, out="out.png", code=0, **kwargs):
         return self.cli("generate", "--prompt", "a red kite", "--out", str(self.root / out), *args, code=code, **kwargs)
@@ -198,7 +219,7 @@ class DryRun(CliTestCase):
 
 class Generate(CliTestCase):
     def test_default_request_and_saved_file(self):
-        result = self.generate("--size", "1536x1024", "--quality", "low", "--complexity", "medium")
+        result = self.generate("--size", "1536x1024", "--quality", "low", "--complexity", "medium", process=True)
         request = self.server.requests[0]
         self.assertEqual(request["path"], "/v1/images/generations")
         self.assertEqual(request["headers"]["Authorization"], f"Bearer {KEY}")
@@ -280,7 +301,7 @@ class Generate(CliTestCase):
         self.assertIn("1 of 2", result["message"])
 
     def test_prompt_from_stdin_and_file(self):
-        self.cli("generate", "--prompt-file", "-", "--out", str(self.root / "a.png"), stdin="from stdin")
+        self.cli("generate", "--prompt-file", "-", "--out", str(self.root / "a.png"), stdin="from stdin", process=True)
         self.assertEqual(json.loads(self.server.requests[0]["body"])["prompt"], "from stdin")
         prompt = self.root / "prompt.txt"
         prompt.write_text("from file")
@@ -611,7 +632,7 @@ class Outcomes(CliTestCase):
 
     def test_the_timeout_bounds_the_whole_exchange(self):
         self.script("drip")
-        result = self.generate("--timeout", "0.4", code=3)
+        result = self.generate("--timeout", "0.4", code=3, process=True)
         self.assertEqual(result["reason"], "outcome_unknown")
         self.assertTrue(result["api"]["may_have_charged"])
         self.assertFalse((self.root / "out.png").exists())
@@ -619,7 +640,7 @@ class Outcomes(CliTestCase):
     def test_a_slow_error_body_stops_without_fallback(self):
         self.script("slow-error")
         started = time.monotonic()
-        result = self.generate("--timeout", "0.3", code=4)
+        result = self.generate("--timeout", "0.3", code=4, process=True)
         self.assertLess(time.monotonic() - started, 1.0)
         self.assertEqual(result["reason"], "incomplete_error")
         self.assertEqual(result["api"]["http_status"], 400)
