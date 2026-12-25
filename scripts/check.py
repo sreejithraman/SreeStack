@@ -52,7 +52,7 @@ SCRIPT_CHECKS = (
 # Only SCRIPT_CHECKS read these from the repo, and those run every time.
 UNTESTED_FILES = {
     "AGENTS.md", "CONTRIBUTING.md", "LICENSE", "README.md", "SECURITY.md", "SOURCES.md",
-    "THIRD_PARTY_NOTICES.md", "scripts/skill_layers.json",
+    "THIRD_PARTY_NOTICES.md",
 }
 
 

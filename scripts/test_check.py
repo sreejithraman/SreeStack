@@ -341,7 +341,7 @@ class CheckRunnerTests(unittest.TestCase):
         self.assertIn("broken link", docs_only.stderr)
 
         # Records only the static checks read select no tests either; other root files still run everything.
-        for name in ("SOURCES.md", "licenses/x.txt", "scripts/skill_layers.json"):
+        for name in ("SOURCES.md", "licenses/x.txt"):
             self.write(name, "x\n")
         records = self.run_checks(code=1, env={"CHECK_CHANGED_SINCE": "docs-feature"})
         self.assertIn("selected 0/10 test dirs for skills docs-only", records.stdout)
@@ -357,7 +357,7 @@ class CheckRunnerTests(unittest.TestCase):
             self.assertIn("Ran 10 tests across 10 files", self.run_checks(code=1, env=env).stdout)
         self.write("instructions/AGENTS.md", "x\n")
         self.assertIn("full suite triggered by instructions/AGENTS.md", self.run_checks(code=1).stdout)
-        for name in ("SOURCES.md", "licenses", "scripts/skill_layers.json", "instructions"):
+        for name in ("SOURCES.md", "licenses", "instructions"):
             path = self.repo / name
             shutil.rmtree(path) if path.is_dir() else path.unlink()
 
