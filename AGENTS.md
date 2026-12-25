@@ -7,8 +7,10 @@ skill folders. Built-in and plugin-managed skills stay with their hosts.
   especially a large one, reconsider its structure as if writing it from scratch.
   Preserve useful behavior and important details, not inherited file layouts or
   wording. Merge overlap and resolve conflicting guidance.
-- Keep cross-skill dependencies downward-only. Checks reject links to a higher
-  layer; ordering between lower and higher workflows stays a review check.
+- Keep cross-skill dependencies downward-only. The one exception is a link that
+  only routes a request to another skill's entry point. Checks reject unlisted
+  links to a higher layer; an exception's purpose, and ordering between lower and
+  higher workflows, stay review checks.
 - Organize references by the task, concept, or interaction they teach. Link them
   from `SKILL.md` where an agent needs them. Source authors and upstream skill
   boundaries must not shape the skill's instructions or reference groups.
