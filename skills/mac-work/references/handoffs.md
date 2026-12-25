@@ -70,11 +70,18 @@ groups while waiting for them. A direct graceful SIGTERM left no observed
 descendants, but that is not canonical cancellation/crash qualification. Swift
 and xcodebuild are not qualified examples here. The command qualification owner
 maintains lifecycle proof; do not weaken the contract or kill shared build services to fit it.
-The qualification record in `plan.md` records
-the installed Node + JS pnpm invocation of SimLock
-`run build:daemon:run` staying in one group for a 2.371s build. Native pnpm12/Turbo
-spawned other groups and is unqualified. Eligibility attaches to the exact
-qualified invocation/toolchain, not to a generic command name.
+Exact qualified invocation: Node 22.23.4 plus installed JS pnpm 10.34.6,
+`pnpm.cjs run build:daemon:run` on SimLock `a323`. All 12 matched builds passed
+(2.371s single-group baseline), three queued pairs never overlapped, and public
+compiler cancellation left no surviving group members (final queued build
+`task124`, `parent-real-build-final-20261117`, `main.js` SHA prefix `50e9b035`).
+Median two-build manual serial was 3.796s vs queued 5.035s (+1.239s / 32.6%
+overhead for this short workload, not compiler speedup; pressure normal, swap
+flat 1084.44 MiB). Keep heavy=1 (or opt-in adaptive capacity) and device caps
+4/4/1. Native pnpm12/Turbo spawned other groups and is unqualified. Eligibility
+attaches to the exact qualified invocation/toolchain, not to a generic command
+name, native pnpm/Turbo, Swift, app artifacts, interactive T3, or device
+cancellation.
 
 `handoff_fitness.py --root ROOT --output NEW_DIR` proves the public CLI/MCP seams
 using actual pinned admission plus controlled foreground runner fixtures. It

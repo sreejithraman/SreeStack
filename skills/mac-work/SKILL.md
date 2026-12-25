@@ -42,8 +42,8 @@ results, recovery holds and the installed admission mode from T3. Job reads
 reconcile like status and may stop verified expired/orphaned work. Report samples
 are observation-only. To opt into two slots under low memory pressure, use the
 [installation flag](references/runner.md#create-a-task-owned-try-install).
-Installation and device owners coordinate workload proof, adoption and release
-through the [spec/tasks](references/plan.md). Device limits and slim/full choices stay unchanged.
+Installation and device owners coordinate workload proof, adoption and capacity
+changes; device limits and slim/full choices stay unchanged.
 
 When changing the dependency, use the [lifecycle recipe](references/lifecycle.md),
 [implemented ownership seam](references/repair.md), [original qualification](references/setup.md)

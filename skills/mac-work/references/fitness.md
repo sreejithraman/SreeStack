@@ -80,5 +80,5 @@ upgrade/rollback, hardware workload, pressure policy or T3 device-open admission
 was proved here. No fresh-model skill discovery/invocation trial ran; this slice
 was explicitly assigned one writer with no further agents. Finite process probes
 establish observed counterexamples and bounded passing cases, not a general
-formal proof of every possible interleaving. See `repair.md`
-and the parent-owned remaining tasks in `plan.md`.
+formal proof of every possible interleaving. See `repair.md` and `handoffs.md`
+for the maintained ownership seam and current qualification limits.
