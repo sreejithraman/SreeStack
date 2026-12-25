@@ -36,6 +36,10 @@ and workers; it does not admit or schedule jobs.
 
 Acceptance includes worker ownership, not merely process creation. This matters
 because an exited submitter must not be mistaken for a dead worker before handoff.
+Before a worker claims ownership, `runner.py` closes an expired or failed waiting
+reservation atomically inside `BEGIN IMMEDIATE` only while `worker_json` is still
+unset and the row remains `waiting` (leaving any claimed or admitted worker in
+control); once claimed, all closures go through `queue_lifecycle.close_task`.
 A failed/interrupted start retains its original association and result instead of
 replaying. A live worker can close a proven pre-launch abort through the same
 lifecycle operation; a crashed owner's unknown spawn window still quarantines.

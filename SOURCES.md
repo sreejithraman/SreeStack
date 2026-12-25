@@ -1553,7 +1553,9 @@ serialized explicit initialization, fail-closed active schema/policy validation,
 recorded-deadline/zombie-owner reconciliation and complete sealed runtime inventory,
 atomic admission clocks, cancellation-serialized gated birth/group/boot identities,
 isolated trusted Python startup with preserved command environments,
-one durable closure/quarantine path, atomic operation/task associations and worker
+one durable closure/quarantine path (plus atomic pre-claim expiry/failure closure
+of unclaimed startup waiters in `runner.py` that never preempts a claimed or
+admitted worker), atomic operation/task associations and worker
 claims in the existing database, bounded SQLite contention retry, protected final
 closure, fixed durable policy, separate queue/execution
 limits, and exact source/patch/runtime/config verification. The user authorized
