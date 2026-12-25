@@ -306,49 +306,55 @@ class WorkerStartupWindow(unittest.TestCase):
         self.assertLess(len(sleeps), 220)
         self.assertAlmostEqual(elapsed, 45.0, places=6)
 
-    def test_claim_racing_with_timeout_close_leaves_queue_empty_for_waiting_worker(self):
-        original_close = self.lifecycle.close_task
+    def test_claim_racing_with_timeout_close_leaves_worker_in_control(self):
+        original_close = runner._close_unclaimed_waiter
 
-        def claim_just_before_close(conn, task_id, *args, **kwargs):
-            if kwargs.get('reason') == 'worker_start_failed':
-                self.assertIsNotNone(self.claim_in_db('race-waiting'))
-            return original_close(conn, task_id, *args, **kwargs)
+        def claim_just_before_close(conn, lifecycle, operation_id, task_id, result, reason, **kwargs):
+            if reason == 'worker_start_failed':
+                self.assertIsNotNone(self.claim_in_db(operation_id))
+            return original_close(conn, lifecycle, operation_id, task_id, result, reason, **kwargs)
 
-        with patch.object(self.lifecycle, 'close_task', side_effect=claim_just_before_close):
+        with patch.object(runner, '_close_unclaimed_waiter', side_effect=claim_just_before_close):
             result, _, _, _ = self.run_submit(
                 'race-waiting', on_sleep=lambda elapsed, op_id: None, poll_fn=lambda: None,
             )
-        self.assertEqual(result['status'], 'error')
+        self.assertEqual(result['status'], 'queued')
+        self.assertIsNotNone(result['worker'])
         self.assertFalse(result['capacity_held'])
         with self.queue_core.get_db(self.db_path) as conn:
-            self.assertIsNone(conn.execute('SELECT * FROM queue WHERE id=?', (result['task_id'],)).fetchone())
+            row = conn.execute('SELECT status FROM queue WHERE id=?', (result['task_id'],)).fetchone()
+            self.assertEqual(row['status'], 'waiting')
 
-    def test_admitted_worker_racing_with_timeout_close_retains_capacity(self):
+    def test_admitted_worker_racing_with_timeout_close_stays_running_without_abort(self):
         for case, op_id, queue_seconds, expected_reason in (
             ('startup-timeout', 'race-running-start', 120, 'worker_start_failed'),
             ('queue-timeout', 'race-running-queue', 20, 'queue_timeout'),
         ):
             with self.subTest(case=case):
-                original_close = self.lifecycle.close_task
+                original_close = runner._close_unclaimed_waiter
 
-                def admit_just_before_close(conn, task_id, *args, _op=op_id, _reason=expected_reason, **kwargs):
-                    if kwargs.get('reason') == _reason:
+                def admit_just_before_close(conn, lifecycle, operation_id, task_id, result, reason,
+                                            _op=op_id, _reason=expected_reason, **kwargs):
+                    if reason == _reason:
                         self.assertIsNotNone(self.claim_in_db(_op))
-                        admit_time = self.lifecycle.time.time() - 0.001
+                        admit_time = self.lifecycle.time.time() - 0.125
                         with self.queue_core.get_db(self.db_path) as other, \
                              patch.object(self.lifecycle.time, 'time', return_value=admit_time):
                             other.execute("UPDATE queue SET status='running' WHERE id=?", (task_id,))
                             self.lifecycle.admitted(other, task_id)
                             other.commit()
-                    return original_close(conn, task_id, *args, **kwargs)
+                    return original_close(conn, lifecycle, operation_id, task_id, result, reason, **kwargs)
 
-                with patch.object(self.lifecycle, 'close_task', side_effect=admit_just_before_close):
+                with patch.object(runner, '_close_unclaimed_waiter', side_effect=admit_just_before_close):
                     result, _, _, _ = self.run_submit(
                         op_id, on_sleep=lambda elapsed, op_id: None, poll_fn=lambda: None,
                         queue_seconds=queue_seconds,
                     )
-                self.assertEqual(result['status'], 'recovery-pending')
+                self.assertEqual(result['status'], 'running')
                 self.assertTrue(result['capacity_held'])
+                self.assertIsNone(result.get('intended_status'))
+                self.assertEqual(result['lifecycle']['state'], 'admitted')
+                self.assertIsNotNone(result['worker'])
                 with self.queue_core.get_db(self.db_path) as conn:
                     row = conn.execute('SELECT status FROM queue WHERE id=?', (result['task_id'],)).fetchone()
                     self.assertEqual(row['status'], 'running')
