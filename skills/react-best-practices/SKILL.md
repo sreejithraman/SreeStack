@@ -12,15 +12,6 @@ and its measurement-validity reference to locate the bottleneck and compare the
 same workload before and after. Check the project's React, Next.js, compiler,
 and data-layer choices before selecting rules.
 
-## When to Apply
-
-Reference these guidelines when:
-
-- Eliminating waterfalls in data fetching (client or server-side)
-- Reviewing code for performance issues
-- Refactoring React/Next.js for load time or re-renders
-- Optimizing bundle size or load times
-
 ## Rule Categories by Priority
 
 | Priority | Category | Impact | Prefix |

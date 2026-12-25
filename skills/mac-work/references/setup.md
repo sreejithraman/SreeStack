@@ -51,7 +51,7 @@ Treat that as a new candidate. Update the source hashes in `fitness.py` from the
 reviewed official archive, create a fresh runtime, then run every gate. Keep the
 old lock and proof in Git/history; never mutate an active runtime in place.
 This workflow qualifies a dependency set; it is not a production upgrade or
-rollback. Those operations remain task 5 in the plan. The existing live route
+rollback (see `runner.md`). The existing live route
 and holds are the rollback baseline because this slice activates nothing.
 
 Repository tests need no queue installation:

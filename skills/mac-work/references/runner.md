@@ -186,8 +186,8 @@ this first pilot. The pre-isolation reviewed launcher has a different bootstrap
 hash and cannot be upgraded in place; keep its root/proof and create a fresh private
 Try root for the repaired release. Supported artifact handoffs and job/pressure
 reports use the contracts above. Installation and device owners coordinate host
-profile activation, broader tool/device qualification, pressure policy and capacity
-decisions through `plan.md`.
+profile activation, broader tool/device qualification (see `handoffs.md`),
+pressure policy and capacity decisions.
 
 ## Prove it privately
 
