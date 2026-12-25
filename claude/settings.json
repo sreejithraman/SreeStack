@@ -3,6 +3,7 @@
   "effortLevel": "high",
   "autoCompactWindow": 500000,
   "autoMemoryEnabled": false,
+  "cleanupPeriodDays": 200,
   "pluginConfigs": {
     "cc-plugin-agents-md@builtin": {
       "options": {
