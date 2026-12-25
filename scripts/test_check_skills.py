@@ -207,6 +207,8 @@ class MarkdownLinkChecks(unittest.TestCase):
         self.check({"SOURCES.md": "\n## demo\n", "skills/demo/SKILL.md": demo, "skills/demo/references/guide.md": "# Guide\n"})
         result = self.check({"skills/demo/child/SKILL.md": demo}, succeeds=False)
         self.assertIn("skills/demo/child/SKILL.md: nested skill", result.stderr)
+        result = self.check({"skills/group/child/SKILL.md": demo}, succeeds=False)
+        self.assertIn("skills/group/child/SKILL.md: nested skill", result.stderr)
 
     def test_source_entries_name_one_current_skill(self):
         demo = "---\nname: demo\ndescription: Demo.\n---\n\n# Demo\n"
@@ -214,6 +216,7 @@ class MarkdownLinkChecks(unittest.TestCase):
             "SOURCES.md": "\n## demo\n\n## Host instructions and sync\n\n```md\n## example\n```\n",
             "skills/demo/SKILL.md": demo,
         })
+        (self.root / "skills/old-demo").mkdir()  # Git leaves empty folders behind after a rename.
         result = self.check({"SOURCES.md": "\n## demo\n\n## old-demo\n\n## demo\n"}, succeeds=False)
         self.assertIn("SOURCES.md: entry 'old-demo' names no current skill", result.stderr)
         self.assertIn("SOURCES.md: duplicate entry 'demo'", result.stderr)

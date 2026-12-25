@@ -92,6 +92,10 @@ files = [path for path in files if path.is_file()]
 sources = (ROOT / "SOURCES.md").read_text()
 skills = sorted({ROOT / "skills" / p.relative_to(ROOT).parts[1]
                  for p in files if p.relative_to(ROOT).parts[0] == "skills"})
+for path in files:
+    parts = path.relative_to(ROOT).parts
+    if parts[0] == "skills" and len(parts) > 3 and path.name == "SKILL.md":
+        errors.append(f"{path.relative_to(ROOT)}: nested skill; keep every skill directly under skills/")
 for folder in skills:
     if not folder.is_dir():
         errors.append(f"skills/{folder.name}: expected a skill folder")
@@ -100,9 +104,6 @@ for folder in skills:
     if not skill.is_file():
         errors.append(f"skills/{folder.name}: missing SKILL.md")
         continue
-    for path in files:
-        if path.name == "SKILL.md" and path != skill and path.is_relative_to(folder):
-            errors.append(f"{path.relative_to(ROOT)}: nested skill; keep every skill directly under skills/")
     text = skill.read_text()
     budget = SKILL_TOKEN_BUDGETS.get(folder.name)
     if budget is not None:
@@ -267,7 +268,7 @@ for index, token in enumerate(source_tokens):
         continue
     if entry in source_entries:
         errors.append(f"SOURCES.md: duplicate entry {entry!r}")
-    elif not (ROOT / "skills" / entry).is_dir():
+    elif ROOT / "skills" / entry not in skills:
         errors.append(f"SOURCES.md: entry {entry!r} names no current skill; rename or remove it")
     source_entries.add(entry)
 
