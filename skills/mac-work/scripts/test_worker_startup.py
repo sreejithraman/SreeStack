@@ -362,6 +362,63 @@ class WorkerStartupWindow(unittest.TestCase):
                     conn.execute('DELETE FROM queue WHERE id=?', (result['task_id'],))
                     conn.commit()
 
+    def test_wall_clock_rollback_keeps_polling_until_durable_closure(self):
+        original_close = runner._close_unclaimed_waiter
+        wall_ref = [None]
+        rolled_back = [False]
+
+        def rollback_once_before_close(conn, lifecycle, operation_id, task_id, result, reason, **kwargs):
+            if reason == 'queue_timeout' and not rolled_back[0]:
+                rolled_back[0] = True
+                # Simulate NTP stepping wall clock back 1s between outer read and locked recheck.
+                wall_ref[0][0] -= 1.0
+            return original_close(conn, lifecycle, operation_id, task_id, result, reason, **kwargs)
+
+        mono = [0.0]
+        wall = [1_700_000_000.0]
+        wall_ref[0] = wall
+        spawn_count = [0]
+        original_popen = runner.subprocess.Popen
+        original_monotonic = runner.time.monotonic
+        original_sleep = runner.time.sleep
+
+        def fake_monotonic():
+            return original_monotonic() if spawn_count[0] == 0 else mono[0]
+
+        def fake_wall():
+            return wall[0]
+
+        def fake_sleep(seconds):
+            if spawn_count[0] == 0:
+                return original_sleep(seconds)
+            mono[0] += seconds
+            wall[0] += seconds
+
+        def fake_popen(argv, *args, **kwargs):
+            if '_worker' in argv:
+                spawn_count[0] += 1
+                return FakeChild(lambda: None)
+            return original_popen(argv, *args, **kwargs)
+
+        with patch.dict(sys.modules, {'queue_lifecycle': self.lifecycle, 'queue_core': self.queue_core}), \
+             patch.object(runner, 'require_active'), \
+             patch.object(runner, '_close_unclaimed_waiter', side_effect=rollback_once_before_close), \
+             patch.object(runner.subprocess, 'Popen', side_effect=fake_popen), \
+             patch.object(runner.time, 'monotonic', side_effect=fake_monotonic), \
+             patch.object(runner.time, 'time', side_effect=fake_wall), \
+             patch.object(self.lifecycle.time, 'time', side_effect=fake_wall), \
+             patch.object(runner.time, 'sleep', side_effect=fake_sleep):
+            result = runner.submit(
+                self.config, 'clock-rollback', 'startup-test', ['/usr/bin/true'],
+                self.repo, 20, 120,
+            )
+        self.assertTrue(rolled_back[0])
+        self.assertEqual(result['status'], 'queue-timeout')
+        self.assertFalse(result['capacity_held'])
+        self.assertAlmostEqual(mono[0], 21.0, places=6)
+        with self.queue_core.get_db(self.db_path) as conn:
+            self.assertEqual(conn.execute('SELECT COUNT(*) FROM queue').fetchone()[0], 0)
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -206,12 +206,13 @@ def submit(config, operation_id, owner, argv, worktree, queue_seconds, execution
                         break
                     queue_deadline = state.get('lifecycle', {}).get('queue_deadline')
                     if queue_deadline is not None and time.time() >= queue_deadline:
-                        _close_unclaimed_waiter(
+                        if _close_unclaimed_waiter(
                             conn, lifecycle, spec['operation_id'], task,
                             {'status': 'queue-timeout', 'duration_seconds': 0},
                             'queue_timeout', require_queue_expiry=True,
-                        )
-                        break
+                        ):
+                            break
+                        continue
                     if child.poll() is not None or time.monotonic() >= deadline:
                         _close_unclaimed_waiter(
                             conn, lifecycle, spec['operation_id'], task,
