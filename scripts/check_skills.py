@@ -1,4 +1,4 @@
-"""Check required skill fields, source entries, local Markdown targets, skill link hygiene, and skill layers.
+"""Check required skill fields, flat skill folders, source entries, local Markdown targets, skill link hygiene, and skill layers.
 
 Markdown fragments support ATX/Setext headings and explicit HTML id/name
 anchors. Generated anchors use rendered inline text (including image alt text),
@@ -100,6 +100,9 @@ for folder in skills:
     if not skill.is_file():
         errors.append(f"skills/{folder.name}: missing SKILL.md")
         continue
+    for path in files:
+        if path.name == "SKILL.md" and path != skill and path.is_relative_to(folder):
+            errors.append(f"{path.relative_to(ROOT)}: nested skill; keep every skill directly under skills/")
     text = skill.read_text()
     budget = SKILL_TOKEN_BUDGETS.get(folder.name)
     if budget is not None:
@@ -255,6 +258,18 @@ def document(path):
         documents[path] = (tokens, markdown_anchors(tokens, markdown))
     return documents[path]
 
+
+source_entries = set()
+source_tokens, _ = document(ROOT / "SOURCES.md")
+for index, token in enumerate(source_tokens):
+    entry = source_tokens[index + 1].content if token.type == "heading_open" and token.tag == "h2" else ""
+    if not re.fullmatch(r"[a-z0-9-]+", entry):  # Repo-wide records have prose titles.
+        continue
+    if entry in source_entries:
+        errors.append(f"SOURCES.md: duplicate entry {entry!r}")
+    elif not (ROOT / "skills" / entry).is_dir():
+        errors.append(f"SOURCES.md: entry {entry!r} names no current skill; rename or remove it")
+    source_entries.add(entry)
 
 for path in files:
     if path.suffix.lower() != ".md":
