@@ -70,18 +70,21 @@ groups while waiting for them. A direct graceful SIGTERM left no observed
 descendants, but that is not canonical cancellation/crash qualification. Swift
 and xcodebuild are not qualified examples here. The command qualification owner
 maintains lifecycle proof; do not weaken the contract or kill shared build services to fit it.
-Exact qualified invocation: Node 22.23.4 plus installed JS pnpm 10.34.6,
-`pnpm.cjs run build:daemon:run` on SimLock `a323`. All 12 matched builds passed
-(2.371s single-group baseline), three queued pairs never overlapped, and public
-compiler cancellation left no surviving group members (final queued build
-`task124`, `parent-real-build-final-20261117`, `main.js` SHA prefix `50e9b035`).
-Median two-build manual serial was 3.796s vs queued 5.035s (+1.239s / 32.6%
-overhead for this short workload, not compiler speedup; pressure normal, swap
-flat 1084.44 MiB). Keep heavy=1 (or opt-in adaptive capacity) and device caps
-4/4/1. Native pnpm12/Turbo spawned other groups and is unqualified. Eligibility
-attaches to the exact qualified invocation/toolchain, not to a generic command
-name, native pnpm/Turbo, Swift, app artifacts, interactive T3, or device
-cancellation.
+Exact qualified toolchain invocation: Node 22.23.4 plus installed JS pnpm 10.34.6,
+`pnpm.cjs run build:daemon:run` on SimLock `a323` (2.371s single-group baseline).
+Historical single-slot (`heavy=1`) proof on runner `0c4bc1c` passed all 12
+matched builds with three non-overlapping queued pairs, left no surviving group
+members on public compiler cancellation, and restored complete daemon output
+(final queued build `task124`, `parent-real-build-final-20261117`, `main.js` SHA
+prefix `50e9b035`; median two-build manual serial 3.796s vs queued 5.035s,
++1.239s / 32.6% overhead for this short workload, pressure normal, swap flat
+1084.44 MiB). Those measurements and cancellation results apply only to identical
+single-slot functional runner code; repaired releases (such as `0.4.1+macwork.5`
+in `candidate.json`) and opt-in two-slot adaptive capacity require fresh matched
+proof before carrying those claims forward. Device caps remain 4/4/1. Native
+pnpm12/Turbo spawned other groups and is unqualified. Eligibility attaches to the
+exact qualified invocation/toolchain, not to a generic command name, native
+pnpm/Turbo, Swift, app artifacts, interactive T3, or device cancellation.
 
 `handoff_fitness.py --root ROOT --output NEW_DIR` proves the public CLI/MCP seams
 using actual pinned admission plus controlled foreground runner fixtures. It
