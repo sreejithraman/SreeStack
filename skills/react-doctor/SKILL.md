@@ -36,11 +36,7 @@ If the user needs their authenticated browser state, use `--cdp <remote-debuggin
 
 When the user wants to understand a rule, disagrees with one, or wants to disable / tune which rules run (not fix code), read [references/explain.md](references/explain.md) and follow it. Start with `npx react-doctor@latest rules explain <rule>`, then apply the narrowest control via `npx react-doctor@latest rules disable|set|category|ignore-tag …`, which edits your `doctor.config.*` (or `package.json#reactDoctor`).
 
-## Command
-
-```bash
-npx react-doctor@latest --verbose
-```
+## Flags
 
 | Flag              | Purpose                                                          |
 | ----------------- | ---------------------------------------------------------------- |

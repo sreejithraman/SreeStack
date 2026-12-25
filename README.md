@@ -567,10 +567,8 @@ show wait, execution, results and observation-only signals. Unknown group closur
 Detached/shared-daemon workloads are outside the user-approved pilot contract.
 
 Use the [private runner setup](skills/mac-work/references/runner.md) for an
-immutable Try install and generated Codex/Claude templates. The
-[task plan](skills/mac-work/references/plan.md) keeps device handoffs, pressure
-work, real workloads and rollout separate. Repository edits activate no host
-profiles and migrate no existing holds. [Original counterexamples](skills/mac-work/references/fitness.md)
+immutable Try install and generated Codex/Claude templates. Repository edits
+activate no host profiles and migrate no existing holds. [Original counterexamples](skills/mac-work/references/fitness.md)
 and the [maintained lifecycle seam](skills/mac-work/references/repair.md) remain inspectable.
 
 ### Shared simulators

@@ -132,15 +132,16 @@ required contract blocker remains):
   table from prior passes — do **not** re-run open-ended Adversarial red-team
   fuzzing across unchanged surfaces (Wave 1 + Wave 2 already did full discovery).
 - **`PREMISE_CUT`** (same production file repaired in 2+ consecutive passes, 3+
-  total passes, or repair additions >50% of its Pass 1 diff): **additive patching
+  total passes, or repair additions of at least 100 lines and >50% of its Pass 1
+  churn): **additive patching
   on the flagged file(s) is forbidden.** Pause incremental fixes, apply
   [Attack the Premise](../engineering-principles/references/attack-the-premise.md)
   (and run a fresh `Ponytail` simplification pass if the cut isn't obvious) to
   **delete or narrow the offending abstraction** (tighten permissive inputs to
   structured contracts, or fail closed instead of auto-reconciling). Commit the
   simplification and pass `--premise-cut-at <sha>` on the next convergence check.
-- **`DEFER_AND_FINISH`** (oscillation persists after a premise cut, or 5+ repair
-  commits with repeated hits): stop adding complexity. Fail closed or `Defer`
+- **`DEFER_AND_FINISH`** (repeated hits or 4+ repair commits after a premise
+  cut, or 5+ repair commits with repeated hits): stop adding complexity. Fail closed or `Defer`
   remaining non-critical or synthetic edge cases with 1-line factual premises (to
   durable homes), run one final scoped verification check on the settled head, and
   finish. Escalate to the caller/user only if a required contract blocker or

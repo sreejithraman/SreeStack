@@ -161,7 +161,8 @@ saved-work lifecycle.
   `references/<name>/guide.md`. Guides retain supporting paths and local links
   and omit skill frontmatter. The skill omits upstream scripts and app settings.
 - Guide selection by task, checks against the installed CLI, and IDs and release
-  rules from the project. API key creation requires a setup request. Apple Ads
+  rules from the project. API key creation requires a setup request and points
+  its example `--output-dir` at a private home directory instead of `./keys`. Apple Ads
   detail lives in its guide only. In-app events and Asset Library media are
   discoverable through this entrypoint; cross-guide handoffs use local links.
 - First-version and multi-item event recovery use release assembly. Review
@@ -910,8 +911,9 @@ Omits the compiled `AGENTS.md`, contributor README, metadata, rule template, and
 section compiler files. Origin notes and license frontmatter are omitted from the
 skill. Description is limited to React or Next performance work (waterfalls,
 bundle size, server rendering, data fetching, re-renders) rather than upstream's
-broader write/review/refactor trigger. When to Apply stays limited to
-performance work. The entrypoint retains upstream category priorities as a
+broader write/review/refactor trigger. Omits the redundant When to Apply section
+because the description and How to Use already scope the skill to performance
+work and performance review. The entrypoint retains upstream category priorities as a
 triage aid, treats actual impact as workload-dependent, requires before/after
 measurement through the shared evidence principle and its measurement-validity
 reference, and checks project versions and existing architecture. How to Use
@@ -944,8 +946,9 @@ Description covers diagnostics scans or fixes, static design checks, browser
 performance traces, and rule config. It omits `/doctor`, finishing a feature,
 fixing a bug, and committing React code. The changed-scope regression scan lives in
 `review`, with affected diagnostics rechecked by `review-sweep` after fixes. The skill omits the upstream
-"After making React code changes" commit gate and the `/doctor` remote playbook. The example command is
-the full verbose scan. The flag table includes `--base` and
+"After making React code changes" commit gate and the `/doctor` remote playbook.
+The general-scan section keeps the full verbose command without repeating it
+above the flag table. The flag table includes `--base` and
 `--include-untracked` for partial scopes. Scan-only requests report findings
 without edits, and static design diagnostics do not stand in for a rendered UI
 audit. The unsupported upstream `version` frontmatter field is omitted.
@@ -1357,8 +1360,9 @@ prohibitions, and the upstream goal of the same process on every run.
 
 `SKILL.md` opens with its contract and routes immediately to four standalone references
 without cross-file step-number links. Links inside the skill stay limited to unread local
-files, scripts, handoff skills, and external specs an agent must look up (`claude plugin
-eval`), keeping static host-doc citations here rather than inline. It replaces the fixed
+files, scripts, handoff skills, external specs an agent must look up (`claude plugin
+eval`), and technical citations supporting an API or behavior claim, keeping background
+reading and static host-doc provenance here rather than inline. It replaces the fixed
 3-run gate on every added rule with a proportional proof ladder (static/safe checks for
 factual fixes, smoke trials for behavioral edits and triggers, `Settle what changed` for
 removals and rewrites, and controlled comparison for improvement claims or clearing a

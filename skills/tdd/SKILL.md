@@ -67,6 +67,4 @@ change the result and the choice cannot be inferred. You can't test everything â
 agreeing the seams up front is how testing effort lands on the critical paths
 and complex logic instead of every edge case.
 
-Ask yourself: "What's the public interface, and which seams should we test?"
-
 When the shape of that interface is itself in question (how deep the module is, where the seam belongs, what the interface should expose), apply the skill "codebase-design" for the vocabulary. It is the shared source of the module, interface, depth, seam, adapter, leverage and locality terms, and it is a reference to consult, not a session to run.
