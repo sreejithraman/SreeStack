@@ -16,7 +16,7 @@ import time
 from runner_config import ADAPTIVE_CAPACITY, POLICY, activation_lock, validate_config, write_json, require_active
 
 ADMISSION_SAMPLE_SECONDS = .1
-WORKER_START_SECONDS = 60
+WORKER_START_SECONDS = 45
 WORKER_START_POLL_MIN = .025
 WORKER_START_POLL_MAX = .25
 
@@ -161,6 +161,7 @@ def submit(config, operation_id, owner, argv, worktree, queue_seconds, execution
             deadline = time.monotonic() + WORKER_START_SECONDS
             poll = WORKER_START_POLL_MIN
             while True:
+                queue_deadline = None
                 with database(config) as conn:
                     row = conn.execute('SELECT worker_json FROM task_operations WHERE operation_id=?',
                                        (spec['operation_id'],)).fetchone()
@@ -169,12 +170,20 @@ def submit(config, operation_id, owner, argv, worktree, queue_seconds, execution
                     state = lifecycle.read_task(conn, task)
                     if state['status'] not in {'queued', 'running'}:
                         break
+                    queue_deadline = state.get('lifecycle', {}).get('queue_deadline')
+                    if queue_deadline is not None and time.time() >= queue_deadline:
+                        lifecycle.close_task(conn, task,
+                            {'status': 'queue-timeout', 'duration_seconds': 0},
+                            reason='queue_timeout')
+                        break
                     if child.poll() is not None or time.monotonic() >= deadline:
                         lifecycle.close_task(conn, task,
                             {'status': 'error', 'error': 'Worker did not establish ownership; inspect log', 'duration_seconds': 0},
                             reason='worker_start_failed')
                         break
                 remaining = deadline - time.monotonic()
+                if queue_deadline is not None:
+                    remaining = min(remaining, queue_deadline - time.time())
                 if remaining > 0:
                     time.sleep(min(poll, remaining))
                     poll = min(poll * 2, WORKER_START_POLL_MAX)

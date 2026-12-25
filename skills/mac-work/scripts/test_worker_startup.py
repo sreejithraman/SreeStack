@@ -2,7 +2,6 @@
 
 from contextlib import contextmanager
 from datetime import datetime
-import json
 import os
 from pathlib import Path
 import sqlite3
@@ -80,6 +79,10 @@ class FakeChild:
         return self._poll_fn()
 
 
+def fake_process_identity(pid):
+    return {'pid': pid, 'pgid': pid, 'birth': [pid, 1], 'zombie': False}
+
+
 class WorkerStartupWindow(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -116,13 +119,22 @@ class WorkerStartupWindow(unittest.TestCase):
             '_sha256': 'a' * 64,
         }
         self.repo = str(Path(__file__).resolve().parents[3])
+        # Stub macOS-only identity probes so real lifecycle/SQLite tests run on Linux CI and macOS.
+        boot_patch = patch.object(self.lifecycle, 'boot_identity', return_value='fixture-boot')
+        proc_patch = patch.object(self.lifecycle, 'process_identity', side_effect=fake_process_identity)
+        boot_patch.start()
+        proc_patch.start()
+        self.addCleanup(boot_patch.stop)
+        self.addCleanup(proc_patch.stop)
 
     def claim_in_db(self, operation_id):
         with self.queue_core.get_db(self.db_path) as conn:
             return self.lifecycle.claim_operation(conn, operation_id, self.config['_sha256'])
 
-    def run_submit(self, operation_id, *, on_sleep, poll_fn=lambda: None, queue_seconds=120, execution_seconds=120):
-        now = [0.0]
+    def run_submit(self, operation_id, *, on_sleep, poll_fn=lambda: None, queue_seconds=120,
+                   execution_seconds=120, wall_start=1_700_000_000.0):
+        mono = [0.0]
+        wall = [wall_start]
         sleeps = []
         spawn_count = [0]
         original_popen = runner.subprocess.Popen
@@ -132,14 +144,18 @@ class WorkerStartupWindow(unittest.TestCase):
         def fake_monotonic():
             if spawn_count[0] == 0:
                 return original_monotonic()
-            return now[0]
+            return mono[0]
+
+        def fake_wall():
+            return wall[0]
 
         def fake_sleep(seconds):
             if spawn_count[0] == 0:
                 return original_sleep(seconds)
             sleeps.append(seconds)
-            now[0] += seconds
-            on_sleep(now[0], operation_id)
+            mono[0] += seconds
+            wall[0] += seconds
+            on_sleep(mono[0], operation_id)
 
         def fake_popen(argv, *args, **kwargs):
             if '_worker' in argv:
@@ -151,12 +167,14 @@ class WorkerStartupWindow(unittest.TestCase):
              patch.object(runner, 'require_active'), \
              patch.object(runner.subprocess, 'Popen', side_effect=fake_popen), \
              patch.object(runner.time, 'monotonic', side_effect=fake_monotonic), \
+             patch.object(runner.time, 'time', side_effect=fake_wall), \
+             patch.object(self.lifecycle.time, 'time', side_effect=fake_wall), \
              patch.object(runner.time, 'sleep', side_effect=fake_sleep):
             result = runner.submit(
                 self.config, operation_id, 'startup-test', ['/usr/bin/true'],
                 self.repo, queue_seconds, execution_seconds,
             )
-        return result, now[0], sleeps, spawn_count[0]
+        return result, mono[0], sleeps, spawn_count[0]
 
     def test_slow_worker_past_old_15s_window_establishes_ownership(self):
         claimed = [False]
@@ -193,7 +211,7 @@ class WorkerStartupWindow(unittest.TestCase):
         self.assertEqual(result['status'], 'error')
         self.assertEqual(result['error'], 'Worker did not establish ownership; inspect log')
         self.assertFalse(result['capacity_held'])
-        self.assertAlmostEqual(elapsed, 60.0, places=6)
+        self.assertAlmostEqual(elapsed, 45.0, places=6)
 
         # Late hung worker waking up after submit timed out must never claim or run.
         self.assertIsNone(self.claim_in_db('hung-worker'))
@@ -203,7 +221,33 @@ class WorkerStartupWindow(unittest.TestCase):
             self.assertIsNone(row['worker_json'])
             self.assertEqual(conn.execute('SELECT COUNT(*) FROM queue').fetchone()[0], 0)
 
-    def test_second_operation_runs_while_late_timed_out_worker_is_refused(self):
+    def test_short_queue_budget_expires_unclaimed_waiter_before_startup_window(self):
+        result, elapsed, _, spawns = self.run_submit(
+            'short-queue-stalled', on_sleep=lambda elapsed, op_id: None, poll_fn=lambda: None,
+            queue_seconds=20,
+        )
+        self.assertEqual(spawns, 1)
+        self.assertEqual(result['status'], 'queue-timeout')
+        self.assertFalse(result['capacity_held'])
+        self.assertAlmostEqual(elapsed, 20.0, places=6)
+        self.assertIsNone(self.claim_in_db('short-queue-stalled'))
+
+        # A healthy successor submitted right afterward is not blocked by the expired waiter.
+        def claim_successor(elapsed_s, op_id):
+            if elapsed_s >= 0.025:
+                self.claim_in_db(op_id)
+
+        successor, _, _, spawns2 = self.run_submit(
+            'healthy-successor', on_sleep=claim_successor, queue_seconds=30,
+        )
+        self.assertEqual(spawns2, 1)
+        self.assertEqual(successor['status'], 'queued')
+        self.assertIsNotNone(successor['worker'])
+        with self.queue_core.get_db(self.db_path) as conn:
+            rows = conn.execute('SELECT id FROM queue ORDER BY id').fetchall()
+            self.assertEqual([r['id'] for r in rows], [successor['task_id']])
+
+    def test_second_operation_queues_cleanly_while_late_timed_out_worker_is_refused(self):
         first, _, _, _ = self.run_submit(
             'timed-out-first', on_sleep=lambda elapsed, op_id: None, poll_fn=lambda: None,
         )
@@ -225,9 +269,10 @@ class WorkerStartupWindow(unittest.TestCase):
             self.assertEqual([r['id'] for r in rows], [second['task_id']])
 
     def test_resubmitting_same_id_after_startup_timeout_never_spawns_second_worker(self):
-        first, _, _, spawns1 = self.run_submit(
-            'no-double-spawn', on_sleep=lambda elapsed, op_id: None, poll_fn=lambda: 1,
+        first, elapsed, _, spawns1 = self.run_submit(
+            'no-double-spawn', on_sleep=lambda elapsed, op_id: None, poll_fn=lambda: None,
         )
+        self.assertAlmostEqual(elapsed, 45.0, places=6)
         second, _, _, spawns2 = self.run_submit(
             'no-double-spawn', on_sleep=lambda elapsed, op_id: None, poll_fn=lambda: None,
         )
@@ -241,14 +286,14 @@ class WorkerStartupWindow(unittest.TestCase):
         claimed = [False]
 
         def claim_at_boundary(elapsed, op_id):
-            if elapsed >= 60.0 and not claimed[0]:
+            if elapsed >= 45.0 and not claimed[0]:
                 claimed[0] = True
                 self.assertIsNotNone(self.claim_in_db(op_id))
 
         result, elapsed, _, _ = self.run_submit('boundary-claim', on_sleep=claim_at_boundary)
         self.assertEqual(result['status'], 'queued')
         self.assertIsNotNone(result['worker'])
-        self.assertAlmostEqual(elapsed, 60.0, places=6)
+        self.assertAlmostEqual(elapsed, 45.0, places=6)
 
     def test_startup_poll_backs_off_and_clamps_to_deadline(self):
         result, elapsed, sleeps, _ = self.run_submit(
@@ -258,15 +303,15 @@ class WorkerStartupWindow(unittest.TestCase):
         self.assertEqual(sleeps[:4], [0.025, 0.05, 0.1, 0.2])
         self.assertEqual(sleeps[4], 0.25)
         self.assertLessEqual(max(sleeps), 0.25)
-        self.assertLess(len(sleeps), 300)
-        self.assertAlmostEqual(elapsed, 60.0, places=6)
+        self.assertLess(len(sleeps), 220)
+        self.assertAlmostEqual(elapsed, 45.0, places=6)
 
     def test_claim_racing_with_timeout_close_leaves_queue_empty_for_waiting_worker(self):
         original_close = self.lifecycle.close_task
 
         def claim_just_before_close(conn, task_id, *args, **kwargs):
-            # Simulate worker claiming right between submit's SELECT worker_json and close_task.
-            self.assertIsNotNone(self.claim_in_db('race-waiting'))
+            if kwargs.get('reason') == 'worker_start_failed':
+                self.assertIsNotNone(self.claim_in_db('race-waiting'))
             return original_close(conn, task_id, *args, **kwargs)
 
         with patch.object(self.lifecycle, 'close_task', side_effect=claim_just_before_close):
@@ -276,31 +321,40 @@ class WorkerStartupWindow(unittest.TestCase):
         self.assertEqual(result['status'], 'error')
         self.assertFalse(result['capacity_held'])
         with self.queue_core.get_db(self.db_path) as conn:
-            # Queue row is gone, so the waiting worker exits on its next loop read without admitting.
             self.assertIsNone(conn.execute('SELECT * FROM queue WHERE id=?', (result['task_id'],)).fetchone())
 
     def test_admitted_worker_racing_with_timeout_close_retains_capacity(self):
-        original_close = self.lifecycle.close_task
+        for case, op_id, queue_seconds, expected_reason in (
+            ('startup-timeout', 'race-running-start', 120, 'worker_start_failed'),
+            ('queue-timeout', 'race-running-queue', 20, 'queue_timeout'),
+        ):
+            with self.subTest(case=case):
+                original_close = self.lifecycle.close_task
 
-        def admit_just_before_close(conn, task_id, *args, **kwargs):
-            if kwargs.get('reason') == 'worker_start_failed':
-                # Simulate worker claiming and moving to running right before timeout close_task.
-                self.assertIsNotNone(self.claim_in_db('race-running'))
-                with self.queue_core.get_db(self.db_path) as other:
-                    other.execute("UPDATE queue SET status='running' WHERE id=?", (task_id,))
-                    other.commit()
-            return original_close(conn, task_id, *args, **kwargs)
+                def admit_just_before_close(conn, task_id, *args, _op=op_id, _reason=expected_reason, **kwargs):
+                    if kwargs.get('reason') == _reason:
+                        self.assertIsNotNone(self.claim_in_db(_op))
+                        admit_time = self.lifecycle.time.time() - 0.001
+                        with self.queue_core.get_db(self.db_path) as other, \
+                             patch.object(self.lifecycle.time, 'time', return_value=admit_time):
+                            other.execute("UPDATE queue SET status='running' WHERE id=?", (task_id,))
+                            self.lifecycle.admitted(other, task_id)
+                            other.commit()
+                    return original_close(conn, task_id, *args, **kwargs)
 
-        with patch.object(self.lifecycle, 'close_task', side_effect=admit_just_before_close):
-            result, _, _, _ = self.run_submit(
-                'race-running', on_sleep=lambda elapsed, op_id: None, poll_fn=lambda: None,
-            )
-        # Capacity must remain held so no second worker can run concurrently with the admitted worker.
-        self.assertEqual(result['status'], 'recovery-pending')
-        self.assertTrue(result['capacity_held'])
-        with self.queue_core.get_db(self.db_path) as conn:
-            row = conn.execute('SELECT status FROM queue WHERE id=?', (result['task_id'],)).fetchone()
-            self.assertEqual(row['status'], 'running')
+                with patch.object(self.lifecycle, 'close_task', side_effect=admit_just_before_close):
+                    result, _, _, _ = self.run_submit(
+                        op_id, on_sleep=lambda elapsed, op_id: None, poll_fn=lambda: None,
+                        queue_seconds=queue_seconds,
+                    )
+                self.assertEqual(result['status'], 'recovery-pending')
+                self.assertTrue(result['capacity_held'])
+                with self.queue_core.get_db(self.db_path) as conn:
+                    row = conn.execute('SELECT status FROM queue WHERE id=?', (result['task_id'],)).fetchone()
+                    self.assertEqual(row['status'], 'running')
+                    # Clean up fixture row before next subtest.
+                    conn.execute('DELETE FROM queue WHERE id=?', (result['task_id'],))
+                    conn.commit()
 
 
 if __name__ == '__main__':
