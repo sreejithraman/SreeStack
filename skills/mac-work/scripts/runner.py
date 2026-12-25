@@ -132,6 +132,40 @@ def status(config, operation_id):
             return snapshot(conn, config, operation_id)
 
 
+def _close_unclaimed_waiter(conn, lifecycle, operation_id, task_id, result, reason, *, require_queue_expiry=False):
+    """Close an unclaimed waiting task atomically; if a worker already claimed it, leave it in control."""
+    if conn.in_transaction:
+        conn.commit()
+    conn.execute('BEGIN IMMEDIATE')
+    try:
+        operation = conn.execute('SELECT worker_json FROM task_operations WHERE operation_id=?',
+                                 (operation_id,)).fetchone()
+        if operation is None or operation['worker_json'] is not None:
+            conn.commit()
+            return False
+        row = conn.execute('SELECT * FROM queue WHERE id=?', (task_id,)).fetchone()
+        if row is None or row['status'] != 'waiting':
+            conn.commit()
+            return False
+        metadata = json.loads(row['lifecycle_json']) if row['lifecycle_json'] else {}
+        if metadata.get('result') is not None or metadata.get('state') in {'closing', 'recovery-pending', 'closed'}:
+            conn.commit()
+            return False
+        if require_queue_expiry:
+            queue_deadline = metadata.get('queue_deadline')
+            if queue_deadline is None or time.time() < queue_deadline:
+                conn.commit()
+                return False
+        metadata.update(result=result, reason=reason, state='closed')
+        lifecycle.receipt(conn, row, metadata, result, False)
+        conn.execute('DELETE FROM queue WHERE id=?', (task_id,))
+        conn.commit()
+        return True
+    except Exception:
+        conn.rollback()
+        raise
+
+
 def submit(config, operation_id, owner, argv, worktree, queue_seconds, execution_seconds, handoff_id=None):
     with activation_lock(Path(config['root'])):
         require_active(config)
@@ -172,14 +206,18 @@ def submit(config, operation_id, owner, argv, worktree, queue_seconds, execution
                         break
                     queue_deadline = state.get('lifecycle', {}).get('queue_deadline')
                     if queue_deadline is not None and time.time() >= queue_deadline:
-                        lifecycle.close_task(conn, task,
+                        _close_unclaimed_waiter(
+                            conn, lifecycle, spec['operation_id'], task,
                             {'status': 'queue-timeout', 'duration_seconds': 0},
-                            reason='queue_timeout')
+                            'queue_timeout', require_queue_expiry=True,
+                        )
                         break
                     if child.poll() is not None or time.monotonic() >= deadline:
-                        lifecycle.close_task(conn, task,
+                        _close_unclaimed_waiter(
+                            conn, lifecycle, spec['operation_id'], task,
                             {'status': 'error', 'error': 'Worker did not establish ownership; inspect log', 'duration_seconds': 0},
-                            reason='worker_start_failed')
+                            'worker_start_failed',
+                        )
                         break
                 remaining = deadline - time.monotonic()
                 if queue_deadline is not None:
