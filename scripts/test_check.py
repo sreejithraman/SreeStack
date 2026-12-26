@@ -99,7 +99,7 @@ class CheckRunnerTests(unittest.TestCase):
         return [sys.executable, str((root or self.repo) / "scripts/check.py")]
 
     def clean_env(self, extra=None):
-        env = {k: v for k, v in os.environ.items() if not k.startswith("CHECK_")}
+        env = {k: v for k, v in os.environ.items() if k != "CI" and not k.startswith("CHECK_")}
         if extra:
             env.update(extra)
         return env
@@ -339,6 +339,30 @@ class CheckRunnerTests(unittest.TestCase):
         self.assertIn("selected 0/10 test dirs for skills docs-only", docs_only.stdout)
         self.assertIn("Ran 0 tests across 0 files", docs_only.stdout)
         self.assertIn("broken link", docs_only.stderr)
+
+        # Records only the static checks read select no tests either; other root files still run everything.
+        for name in ("SOURCES.md", "licenses/x.txt"):
+            self.write(name, "x\n")
+        records = self.run_checks(code=1, env={"CHECK_CHANGED_SINCE": "docs-feature"})
+        self.assertIn("selected 0/10 test dirs for skills docs-only", records.stdout)
+        self.assertIn("broken link", records.stderr)
+        shutil.rmtree(self.repo / "skills/docs-only")
+        records = self.run_checks(code=1, env={"CHECK_CHANGED_SINCE": "docs-feature"})
+        self.assertIn("selected 0/10 test dirs for records only", records.stdout)
+
+        # A plain local run selects against origin/main; CI and an empty base run everything.
+        self.git("update-ref", "refs/remotes/origin/main", "docs-feature")
+        self.assertIn("Ran 0 tests", self.run_checks(code=1).stdout)
+        for env in ({"CI": "true"}, {"CI": "true", "CHECK_CHANGED_SINCE": "origin/main"}, {"CHECK_CHANGED_SINCE": ""}):
+            self.assertIn("Ran 10 tests across 10 files", self.run_checks(code=1, env=env).stdout)
+        self.write("instructions/AGENTS.md", "x\n")
+        self.assertIn("full suite triggered by instructions/AGENTS.md", self.run_checks(code=1).stdout)
+        for name in ("SOURCES.md", "licenses", "instructions"):
+            path = self.repo / name
+            shutil.rmtree(path) if path.is_dir() else path.unlink()
+        clean = self.run_checks(code=1)
+        self.assertIn("no changed files since origin/main; running full suite", clean.stdout)
+        self.assertIn("Ran 10 tests across 10 files", clean.stdout)
 
         # 5. Non-HEAD pre-push ref update is refused cleanly; annotated tag on HEAD passes.
         main_sha = self.git("rev-parse", "main").strip()

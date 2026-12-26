@@ -8,8 +8,10 @@ Builds take turns and a finished one moves into place in one step, so a run sees
 a whole environment or none.
 
 With arguments, run them with the environment's Python instead of the checks.
-Environment overrides for the full suite: CHECK_WORKERS, CHECK_SEED,
-CHECK_CHANGED_SINCE, and CHECK_PUSH_REFS.
+Without arguments, a local run tests what changed since origin/main, and CI always
+tests everything. Locally, CHECK_CHANGED_SINCE names another base, or runs everything
+when empty.
+Other overrides: CHECK_WORKERS, CHECK_SEED, and CHECK_PUSH_REFS.
 """
 
 import contextlib
@@ -48,6 +50,11 @@ SCRIPT_CHECKS = (
     ("scripts/check_skills.py",),
     ("scripts/check_whitespace.py",),
 )
+# Only SCRIPT_CHECKS read these from the repo, and those run every time.
+RECORD_FILES = {
+    "AGENTS.md", "CONTRIBUTING.md", "LICENSE", "README.md", "SECURITY.md", "SOURCES.md",
+    "THIRD_PARTY_NOTICES.md",
+}
 
 
 def environment_path() -> Path:
@@ -179,13 +186,15 @@ def select_test_dirs(changed_since: str) -> tuple[tuple[str, ...], str]:
     if not changed:
         return TEST_DIRS, f"no changed files since {changed_since}; running full suite"
 
+    changed = [p for p in changed if p not in RECORD_FILES and not p.startswith("licenses/")]
     outside = next((p for p in changed if not p.startswith("skills/")), None)
     if outside:
         return TEST_DIRS, f"full suite triggered by {outside}"
 
     changed_skills = {Path(path).parts[1] for path in changed}
     selected = tuple(d for d in TEST_DIRS if d.startswith("skills/") and Path(d).parts[1] in changed_skills)
-    return selected, f"selected {len(selected)}/{len(TEST_DIRS)} test dirs for skills {', '.join(sorted(changed_skills))}"
+    return selected, (f"selected {len(selected)}/{len(TEST_DIRS)} test dirs for "
+                      f"{'skills ' + ', '.join(sorted(changed_skills)) if changed_skills else 'records only'}")
 
 
 def check_push_refs(push_refs: str) -> str | None:
@@ -438,7 +447,7 @@ def _run_parallel_checks(python: str) -> int:
             print(f"Failed: {push_error}", file=sys.stderr)
             return 1
 
-    changed_since = os.environ.get("CHECK_CHANGED_SINCE", "").strip()
+    changed_since = "" if os.environ.get("CI") else os.environ.get("CHECK_CHANGED_SINCE", "origin/main").strip()
     if changed_since:
         selected_dirs, reason = select_test_dirs(changed_since)
         print(f"Selection ({changed_since}): {reason}", flush=True)
