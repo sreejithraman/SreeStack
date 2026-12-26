@@ -82,7 +82,7 @@ class FakeApi(BaseHTTPRequestHandler):
             self.drip()
             return
         if step == "slow-error":
-            self.drip(api_error(400, "moderation_blocked", "image_generation_user_error"))
+            self.drip(api_error(400, "moderation_blocked", "image_generation_user_error"), chunks=50)
             return
         self.send_response(step["status"])
         for name, value in step["headers"].items():
@@ -94,7 +94,7 @@ class FakeApi(BaseHTTPRequestHandler):
 
     do_GET = do_POST
 
-    def drip(self, response=None):
+    def drip(self, response=None, chunks=12):
         """Keep every socket wait short while the whole response runs long."""
         response = response or image_response(PNG)
         body = response["body"]
@@ -103,12 +103,12 @@ class FakeApi(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         try:
-            for start in range(0, len(body), len(body) // 12):
-                self.wfile.write(body[start:start + len(body) // 12])
+            for start in range(0, len(body), len(body) // chunks):
+                self.wfile.write(body[start:start + len(body) // chunks])
                 self.wfile.flush()
                 time.sleep(0.1)
         except OSError:
-            pass
+            self.server.client_left_early.set()
 
     def do_CONNECT(self):
         self.server.requests.append({"path": self.path, "headers": self.headers, "body": b""})
@@ -122,6 +122,7 @@ class CliTestCase(unittest.TestCase):
         self.root = Path(os.path.realpath(directory.name))
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), FakeApi)
         self.server.requests = []
+        self.server.client_left_early = threading.Event()
         self.server.script = [image_response(PNG)]
         thread = threading.Thread(target=self.server.serve_forever, args=(0.01,), daemon=True)
         thread.start()
@@ -639,9 +640,8 @@ class Outcomes(CliTestCase):
 
     def test_a_slow_error_body_stops_without_fallback(self):
         self.script("slow-error")
-        started = time.monotonic()
         result = self.generate("--timeout", "0.3", code=4, process=True)
-        self.assertLess(time.monotonic() - started, 1.0)
+        self.assertTrue(self.server.client_left_early.wait(5), "the process waited for the whole error body")
         self.assertEqual(result["reason"], "incomplete_error")
         self.assertEqual(result["api"]["http_status"], 400)
         self.assertEqual(result["api"]["request_id"], "req_test")
