@@ -1460,8 +1460,17 @@ and recurring work start only on explicit request.
 
 - [ibelick/skills / skills/extract-taste](https://github.com/ibelick/skills/tree/aa3806d9817883d1c9d7a0a31d14d22d2da06571/skills/extract-taste) — complete `extract-taste/` folder; import baseline commit `aa3806d9817883d1c9d7a0a31d14d22d2da06571`. MIT notice in `licenses/ibelick-skills.txt`.
 
-Matches upstream, including its link to the bundled `create-canvas`.
-Automatically discoverable in both hosts, as upstream.
+Keeps upstream's workflow, canvas and link to the bundled `create-canvas`.
+Automatically discoverable in both hosts, as upstream. `measure.mjs`
+prefers Playwright's Chromium to installed browsers, finds current
+`Chrome for Testing` builds, waits for the browser to quit before killing it, and
+reports a browser that fails to start or stops early. It clicks only consent
+buttons inside a cookie overlay, opens only http, https and file URLs, keeps
+screenshot names inside the output folder, compares headlines without dropping
+letters, and accepts `Lettering: none` or `Lettering: one style` for images.
+The mock-keychain and password-store flags match
+[upstream at 301548b](https://github.com/ibelick/skills/blob/301548b627b2415413756e85203f1cd1d47b77b4/skills/extract-taste/measure.mjs).
+`SKILL.md` describes browser selection, URL schemes and the image exceptions.
 
 ## create-canvas
 
@@ -1480,7 +1489,9 @@ discovery covers faux UI and cursor demos and excludes functional app UI.
 Local edits in `SKILL.md`, `README.md`, and `references/rehearse.md` treat the
 installed skill folder as read-only input (running rehearsal, installs,
 typechecks, and filming in a scratch copy or authorized target project) and
-carry `LICENSE` and applicable `NOTICE.md` entries when copying `kit/`. Root
+carry `LICENSE` and applicable `NOTICE.md` entries when copying `kit/`. Filming launches
+Playwright's Chromium instead of installed Chrome (`CHROME_PATH` still
+overrides) and closes it before exiting on a page reload or error. Root
 `.gitattributes` preserves the upstream Discover SVG's CRLF
 and teaching reference's final blank line during whitespace checks without
 changing their bytes.
