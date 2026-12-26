@@ -136,12 +136,18 @@ Swaps: none -->
                 f"<style>p {{ font-size: 40px }}</style><p>{text}</p></template>")
 
     def test_check_compares_headlines_and_keeps_shots_in_the_folder(self):
+        sentinel = self.write("outside.png", "keep")
+        (self.tmp / "shots").mkdir()
+        (self.tmp / "shots/a.png").symlink_to(sentinel)
         output, out = self.check(
             self.piece("a", "Palette · a", "Glass house") + self.piece("b", "Fonts · b", "Gla  hou e")
             + self.piece("c", "Type scale · c", "Same   words") + self.piece("d", "Signature · d", "Same words")
-            + self.piece("../../escape", "Application · e", "Fifth")
-            + self.piece("-escape", "Mark · f", "Sixth"))
+            + self.piece("../../escape", "Application · e", "Constructor")
+            + self.piece("-escape", "Mark · f", "Constructor"))
         self.assertIn("“same words” is a large line in c, d", output)
+        self.assertIn("“constructor” is a large line in ../../escape, -escape", output)
+        self.assertEqual(sentinel.read_bytes(), b"keep")
+        self.assertFalse((out / "a.png").is_symlink())
         self.assertNotIn("is a large line in a, b", output)
         self.assertEqual(sorted(p.name for p in out.iterdir()),
                          ["-escape-2.png", "-escape.png", "a.png", "b.png", "c.png", "d.png"])
@@ -186,7 +192,7 @@ Swaps: none -->
         clicks, output = self.clicked("""
           <div class="tracking"><button id="ok">OK</button></div>
           <button id="invite">Accept invitation</button>
-          <div role="dialog"><p>We use cookies. Pay now?</p><button id="pay">Accept and pay</button></div>
+          <div role="dialog"><p>We use cookies. Pay now?</p><button id="pay">OK</button><button>Accept and pay</button></div>
           <div style="position:fixed;bottom:0"><p>We use cookies.</p><button id="cookies">Accept all cookies</button></div>""")
         self.assertEqual(clicks, ["cookies"])
         self.assertIn('Clicked "Accept all cookies"', output)
@@ -197,7 +203,9 @@ Swaps: none -->
         self.assertEqual(clicks, ["de"])
 
     def test_no_button_is_clicked_without_a_cookie_banner(self):
-        clicks, _ = self.clicked("""<button id="a">Accept</button><div role="dialog"><button id="b">OK</button></div>
+        clicks, _ = self.clicked("""<button id="a">Accept</button><div role="dialog">We use cookies. Pay now?<button id="b">OK</button></div>
+          <form class="gdpr-newsletter"><button id="agree" type="button">Agree</button></form>
+          <div class="cookie-consent-ready"><button id="invite">Accept</button></div>
           <div class="cookie-consent-ready"><main><button id="c">Allow</button></main></div>""")
         self.assertEqual(clicks, [])
 
