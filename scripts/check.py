@@ -8,8 +8,9 @@ Builds take turns and a finished one moves into place in one step, so a run sees
 a whole environment or none.
 
 With arguments, run them with the environment's Python instead of the checks.
-Without arguments, a local run tests what changed since origin/main, and CI tests
-everything. CHECK_CHANGED_SINCE names another base, or runs everything when empty.
+Without arguments, a local run tests what changed since origin/main, and CI always
+tests everything. Locally, CHECK_CHANGED_SINCE names another base, or runs everything
+when empty.
 Other overrides: CHECK_WORKERS, CHECK_SEED, and CHECK_PUSH_REFS.
 """
 
@@ -446,7 +447,7 @@ def _run_parallel_checks(python: str) -> int:
             print(f"Failed: {push_error}", file=sys.stderr)
             return 1
 
-    changed_since = os.environ.get("CHECK_CHANGED_SINCE", "" if os.environ.get("CI") else "origin/main").strip()
+    changed_since = "" if os.environ.get("CI") else os.environ.get("CHECK_CHANGED_SINCE", "origin/main").strip()
     if changed_since:
         selected_dirs, reason = select_test_dirs(changed_since)
         print(f"Selection ({changed_since}): {reason}", flush=True)

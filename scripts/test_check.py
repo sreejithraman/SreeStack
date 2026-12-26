@@ -353,7 +353,7 @@ class CheckRunnerTests(unittest.TestCase):
         # A plain local run selects against origin/main; CI and an empty base run everything.
         self.git("update-ref", "refs/remotes/origin/main", "docs-feature")
         self.assertIn("Ran 0 tests", self.run_checks(code=1).stdout)
-        for env in ({"CI": "true"}, {"CHECK_CHANGED_SINCE": ""}):
+        for env in ({"CI": "true"}, {"CI": "true", "CHECK_CHANGED_SINCE": "origin/main"}, {"CHECK_CHANGED_SINCE": ""}):
             self.assertIn("Ran 10 tests across 10 files", self.run_checks(code=1, env=env).stdout)
         self.write("instructions/AGENTS.md", "x\n")
         self.assertIn("full suite triggered by instructions/AGENTS.md", self.run_checks(code=1).stdout)
