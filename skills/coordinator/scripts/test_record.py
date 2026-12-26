@@ -143,10 +143,9 @@ def in_process(command, main, stdin=None):
         try:
             code = main() or 0
         except SystemExit as stop:
-            code = stop.code or 0
-            if isinstance(code, str):
-                print(code, file=sys.stderr)
-                code = 1
+            code = stop.code or 0 if stop.code is None or isinstance(stop.code, int) else 1
+            if isinstance(stop.code, str):
+                print(stop.code, file=sys.stderr)
     return subprocess.CompletedProcess(command, code, out.getvalue(), err.getvalue())
 
 
@@ -215,7 +214,7 @@ class RecordCase(unittest.TestCase):
         def tool(command, **options):
             if command[0] not in (str(self.bin / "gh"), str(self.bin / "t3")):
                 return run(command, **options)
-            self.assertTrue(options["capture_output"] and options["text"])
+            self.assertEqual({**options, "timeout": None}, {"capture_output": True, "text": True, "timeout": None})
             return in_process(command, lambda: exec(FAKE_CODE, {"__name__": "__main__"}))
         return tool
 

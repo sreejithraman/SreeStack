@@ -98,13 +98,14 @@ class FakeApi(BaseHTTPRequestHandler):
         """Keep every socket wait short while the whole response runs long."""
         response = response or image_response(PNG)
         body = response["body"]
+        size = -(-len(body) // chunks)
         self.send_response(response["status"])
         self.send_header("x-request-id", "req_test")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         try:
-            for start in range(0, len(body), len(body) // chunks):
-                self.wfile.write(body[start:start + len(body) // chunks])
+            for start in range(0, len(body), size):
+                self.wfile.write(body[start:start + size])
                 self.wfile.flush()
                 time.sleep(0.1)
         except OSError:
@@ -670,7 +671,7 @@ class Outcomes(CliTestCase):
             with self.subTest(name):
                 self.server.requests.clear()
                 self.script(step)
-                result = self.generate("--timeout", "0.3", code=3)
+                result = self.generate("--timeout", "0.3", code=3, process=step == "hang")
                 self.assertEqual(result["reason"], "outcome_unknown")
                 self.assertEqual(result["api"]["outcome"], "unknown")
                 self.assertTrue(result["api"]["may_have_charged"])
