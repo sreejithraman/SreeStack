@@ -494,7 +494,8 @@ and configures `.git/info/exclude`), `programs` (inventories program containers
 with deterministic prune-readiness facts), `grant` (refusing `#no_universal_links`
 on `--hosting`), `work` (add, update, scrap, and atomic dead-base scrap/rebase
 with `--decision`), `start`, `report` (ingesting owner `asks` as `untriaged`
-and `followups` into open `discoveries`), `discovery`, `answer` (including
+and `followups` into open `discoveries`, taking only delayed follow-ups for
+terminal work), `discovery`, `answer` (including
 `--pasted`), `approval`, `picture`, `resolve`, `escalate` (reserved class or
 `grant-user`, plus structured option replacement), `bounce` (3rd-bounce cap along
 `supersedes`), `reopen`, `withdraw`, `applied`, `land`, `wait`, `move`, and

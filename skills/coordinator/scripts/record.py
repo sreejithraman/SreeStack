@@ -734,12 +734,13 @@ def report(state, at, work, block, source, files):
     if block["state"] in TERMINAL:
         raise Refused(f"a report cannot record {block['state']}: run status, which reads merges at the forge, "
                       "or record a scrap by hand")
-    if row["state"] == "landed":
+    if row["state"] in TERMINAL:
+        finished = f"{work} is already {row['state']}"
         if not block.get("followups"):
-            raise Refused(f"{work} is already landed; create a follow-up outcome for post-merge work instead of overwriting landed state")
-        notes = [f"{work} is already landed; kept landed state and layers intact and ingested delayed followups only"]
+            raise Refused(f"{finished}; create a follow-up outcome instead of overwriting finished work")
+        notes = [f"{finished}; kept state and layers intact and ingested delayed followups only"]
         if block.get("asks"):
-            notes.append(f"ignored asks on already-landed {work}; create a follow-up outcome if post-merge work needs a decision")
+            notes.append(f"ignored asks on {work}; create a follow-up outcome if new work needs a decision")
         followed, to_route, _ = ingest_followups(state, at, work, block, source, notes)
         if to_route:
             notes.append(f"route {', '.join(to_route)} with `discovery --id <ID> --route ...`")

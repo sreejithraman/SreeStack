@@ -115,7 +115,10 @@ type ReportBlock = {
 };
 ```
 
-Each present field replaces that part of the row; an empty list clears it; absent leaves it alone.
+For landed, done, or scrapped work, `report` accepts only delayed `followups`. It refuses reports
+without them and ignores all other updates so the work stays closed.
+For active work, each present field replaces that part of the row. An empty list clears it.
+Omitted fields stay unchanged.
 `report` copies referenced absolute picture paths into `files/` by content hash and commits them,
 ingests new `asks` with `status: "untriaged"` (keeping `status` `runnable` and blocking publishing
 until triaged with `resolve`, `bounce`, or `escalate`), and ingests new `followups` into

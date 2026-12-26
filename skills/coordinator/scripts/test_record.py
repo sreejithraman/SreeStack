@@ -401,6 +401,35 @@ class ReportTests(RecordCase):
         path.parent.mkdir(exist_ok=True)
         path.write_text(f"```json\n{json.dumps(block, indent=2)}\n```\n\n{prose}")
 
+    def test_delayed_followup_tracks_reply_without_reopening_finished_work(self):
+        at = "2026-11-15T12:30:00Z"
+        support = {"id": "W1", "title": "Investigate", "repo": "example/app",
+                   "kind": "support", "state": "done", "checkedAt": at,
+                   "owner": {"name": "Support owner", "session": SESSION.format("W1"),
+                             "start": "delegated", "route": "Return to coordinator"}}
+        for end, row in (("scrapped", outcome("W1", "ready")), ("done", support), ("landed", outcome("W1", "landed"))):
+            with self.subTest(state=end):
+                self.program.write(program([row]), at)
+                if end == "scrapped":
+                    self.event("work", "--id", "W1", "--scrap")
+                finished = self.head()["work"]
+                self.write_report({
+                    "outcome": "W1", "state": "building" if end == "done" else "ready",
+                    "followups": [{"id": "W1-F1", "text": "Retry flake", "thread": "PRRT_1"}],
+                })
+                _, reported, _ = self.event("report", "--work", "W1")
+                self.assertEqual(reported["work"], finished)
+                _, routed, _ = self.event("discovery", "--id", "W1-F1", "--route", "Issue #42")
+                tasks = assess(routed, at, {})["runnable"]
+                self.assertEqual([(task["kind"], task["id"]) for task in tasks],
+                                 [("send deferred reply", "W1-F1")])
+                _, sent, _ = self.event("discovery", "--id", "W1-F1", "--reply-sent")
+                _, replayed, _ = self.event("report", "--work", "W1")
+                for state in (sent, replayed):
+                    self.assertEqual(state["work"], finished)
+                    self.assertEqual(len(state["discoveries"]), 1)
+                    self.assertEqual(assess(state, at, {})["verdict"], "done")
+
     def test_the_report_block_replaces_only_the_fields_it_names(self):
         layers = copy.deepcopy(work(self.state, "W1")["layers"])
         layers[1] |= {"status": "ready", "head": "c0ffee1"}
