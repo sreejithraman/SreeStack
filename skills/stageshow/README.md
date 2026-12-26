@@ -45,8 +45,8 @@ different project, keep its local assets and install that icon dependency or
 adapt the icons.
 
 The kit supports React 18 and later. It needs no third-party animation runtime. The
-playground uses Vite; filming uses `playwright-core` and locally installed
-Chrome (or `CHROME_PATH`). Those tools are not runtime dependencies of a demo.
+playground uses Vite; filming uses `playwright-core` and its
+Chromium (`npx playwright-core install chromium`, or `CHROME_PATH`). Those tools are not runtime dependencies of a demo.
 
 ## Verify
 
