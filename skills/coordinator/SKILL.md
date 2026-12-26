@@ -156,9 +156,11 @@ or [Diagnosing Bugs](../diagnosing-bugs/SKILL.md), parallel work to Swarm
 or [Arena](../arena/SKILL.md), and simulator work to [Simulator Lifecycle](../simulator-lifecycle/SKILL.md).
 
 Before settling an owner thread, compare its closing messages and report with the record.
-If an unresolved, actionable engineering finding is missing, use `record.py discovery --add`
-to record an issue, a named active owner who accepted responsibility, or an explicit decision
-to drop it with a reason. Offering another session leaves the finding open.
+For each missing, actionable engineering finding still open, record an issue, a named active
+owner who accepted responsibility, or an explicit decision to drop it with a reason. Offering
+another session leaves the finding open. For a held PR reply, have the owner report the
+follow-up with `followups[].thread` and run `record.py report` before routing so the reply
+stays pending until acknowledged. Use `record.py discovery --add` only for other missed findings.
 
 Settle finished (`landed`, `done`, `scrapped`) or parked owner threads (`t3_thread_organize`,
 `action: "settle"`) — settling preserves their worktree and repair ownership. Reconcile direct user
