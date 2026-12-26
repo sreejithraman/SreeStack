@@ -50,7 +50,7 @@ SCRIPT_CHECKS = (
     ("scripts/check_whitespace.py",),
 )
 # Only SCRIPT_CHECKS read these from the repo, and those run every time.
-UNTESTED_FILES = {
+RECORD_FILES = {
     "AGENTS.md", "CONTRIBUTING.md", "LICENSE", "README.md", "SECURITY.md", "SOURCES.md",
     "THIRD_PARTY_NOTICES.md",
 }
@@ -185,7 +185,7 @@ def select_test_dirs(changed_since: str) -> tuple[tuple[str, ...], str]:
     if not changed:
         return TEST_DIRS, f"no changed files since {changed_since}; running full suite"
 
-    changed = [p for p in changed if p not in UNTESTED_FILES and not p.startswith("licenses/")]
+    changed = [p for p in changed if p not in RECORD_FILES and not p.startswith("licenses/")]
     outside = next((p for p in changed if not p.startswith("skills/")), None)
     if outside:
         return TEST_DIRS, f"full suite triggered by {outside}"

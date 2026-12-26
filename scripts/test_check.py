@@ -360,6 +360,9 @@ class CheckRunnerTests(unittest.TestCase):
         for name in ("SOURCES.md", "licenses", "instructions"):
             path = self.repo / name
             shutil.rmtree(path) if path.is_dir() else path.unlink()
+        clean = self.run_checks(code=1)
+        self.assertIn("no changed files since origin/main; running full suite", clean.stdout)
+        self.assertIn("Ran 10 tests across 10 files", clean.stdout)
 
         # 5. Non-HEAD pre-push ref update is refused cleanly; annotated tag on HEAD passes.
         main_sha = self.git("rev-parse", "main").strip()
