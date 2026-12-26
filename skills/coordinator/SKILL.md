@@ -133,13 +133,16 @@ for unaffected work. Route every discovery or deferred owner `followups` item vi
 `record.py discovery`: return defects or required fixes to that slice's owner with requirement and
 evidence; add related work as a follow-up outcome for that owner with its own finish line; add
 separate program work as a sequenced outcome; fold shared env/tooling/cross-repo blockers into one
-deduplicated support task (repo code changes get a work outcome); file out-of-program concrete repo
-work as a tracked issue (confirm first on an external repo, or report unfiled when no tracker is
-available); save speculative feature ideas worth exploring later via
-[Snip Snap](../snip-snap/SKILL.md) and keep its ID; triage decisions; record why for duplicate,
-obsolete, or declined items and link any existing disposition. When a followup carries a `thread`
-ID, send the recorded route to that PR's owner so it posts the reply and resolves the thread, then
-mark `--reply-sent`.
+deduplicated support task (repo code changes get a work outcome); save speculative feature ideas
+worth exploring later via [Snip Snap](../snip-snap/SKILL.md) and keep its ID; triage decisions;
+record why for duplicate, obsolete, or declined items and link any existing disposition.
+When a followup carries a `thread` ID, send the recorded route to that PR's owner so it posts
+the reply and resolves the thread, then mark `--reply-sent`.
+
+For concrete work outside the program, first link an existing issue or arrange a handoff to
+a named active owner who accepts it. Only file a new issue for independently actionable work
+with evidence, within the grant. Confirm first on external repos. If filing is needed but
+permission or a tracker is missing, keep ownership and open an Inbox decision.
 
 Enforce [Implement's shrink-only scope rule](../implement/SKILL.md#keep-scope-and-decisions). Let
 converging review passes finish in scope, but stop approving repairs onto a PR when it **diverges**
@@ -151,6 +154,12 @@ user-solvable blocker instead of burying it in `work.blocked`.
 Keep product changes with owners; route read-only investigation to [Research](../research/SKILL.md)
 or [Diagnosing Bugs](../diagnosing-bugs/SKILL.md), parallel work to Swarm
 or [Arena](../arena/SKILL.md), and simulator work to [Simulator Lifecycle](../simulator-lifecycle/SKILL.md).
+
+Before settling an owner or program thread, check its closing messages and reports for actionable
+engineering findings missing from the record. Use `record.py discovery` to record a verified fix,
+an issue, a named active owner, or an explicit decision to drop the finding with a reason.
+An offer to start another session leaves the finding open.
+
 Settle finished (`landed`, `done`, `scrapped`) or parked owner threads (`t3_thread_organize`,
 `action: "settle"`) — settling preserves their worktree and repair ownership. Reconcile direct user
 steering in owner threads before dispatching dependents.
