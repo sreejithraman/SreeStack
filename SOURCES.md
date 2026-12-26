@@ -453,8 +453,8 @@ runnable, ends every program turn with `status --turn-end` (enforcing cleared `g
 `done`), and in waiting ends with the `say:` line `status` prints. Routine owner
 reports, dashboard publish wakes, and quiet heartbeats that add nothing for the user to use, try,
 decide, or unblock end with a single short acknowledgement line (never an empty turn, which some
-ACP harnesses reject as a provider error). Before settling owner or program threads,
-the coordinator checks closing messages and reports for missed findings and records their
+ACP harnesses reject as a provider error). Before settling an owner thread, the coordinator
+checks its closing messages and report for missed actionable findings and records their
 disposition, reusing active owners or issues before filing new ones. Diverging PRs (scope expansion beyond
 declared scope / ~2× diff growth, or non-converging regressions across passes) stop and split or
 escalate, while converging review passes finish hands-off. User-solvable blocks and ready-to-land

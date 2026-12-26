@@ -155,10 +155,10 @@ Keep product changes with owners; route read-only investigation to [Research](..
 or [Diagnosing Bugs](../diagnosing-bugs/SKILL.md), parallel work to Swarm
 or [Arena](../arena/SKILL.md), and simulator work to [Simulator Lifecycle](../simulator-lifecycle/SKILL.md).
 
-Before settling an owner or program thread, check its closing messages and reports for actionable
-engineering findings missing from the record. Use `record.py discovery` to record a verified fix,
-an issue, a named active owner, or an explicit decision to drop the finding with a reason.
-An offer to start another session leaves the finding open.
+Before settling an owner thread, compare its closing messages and report with the record.
+If an unresolved, actionable engineering finding is missing, use `record.py discovery --add`
+to record an issue, a named active owner who accepted responsibility, or an explicit decision
+to drop it with a reason. Offering another session leaves the finding open.
 
 Settle finished (`landed`, `done`, `scrapped`) or parked owner threads (`t3_thread_organize`,
 `action: "settle"`) — settling preserves their worktree and repair ownership. Reconcile direct user
