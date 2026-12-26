@@ -198,8 +198,13 @@ Swaps: none -->
         self.assertIn('Clicked "Accept all cookies"', output)
 
     def test_other_languages_still_count(self):
-        clicks, _ = self.clicked("""<div id="cookie-banner"><p>Wir verwenden Cookies.</p>
-          <button id="de">Alle akzeptieren und schließen</button></div>""")
+        clicks, _ = self.clicked("""<div role="dialog">Pay now? <button id="pay">OK</button></div>
+          <div id="cookie-banner" style="position:fixed;inset:0">
+            <button id="invite">Accept invitation</button>
+            <form><button type="button" id="other">OK</button></form>
+            <div role="dialog"><p>Wir verwenden Cookies.</p>
+              <button id="de">Alle akzeptieren und schließen</button></div>
+          </div>""")
         self.assertEqual(clicks, ["de"])
 
     def test_no_button_is_clicked_without_a_cookie_banner(self):

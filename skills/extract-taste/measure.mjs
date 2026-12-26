@@ -300,8 +300,7 @@ const CONSENT = `(() => {
       if (p.matches('main, nav') || p.querySelector('main')) return false
       const names = [p.id, ...p.classList, p.getAttribute('aria-label')]
       if (names.some(n => /^cookies?[-_ ]?(banner|dialog|consent|notice)$/i.test(n))) return true
-      const floats = p.matches('dialog, [role=dialog], [role=alertdialog]') || ['fixed', 'sticky'].includes(getComputedStyle(p).position)
-      if (floats) return / cookies$/i.test(t)
+      if (/ cookies$/i.test(t) && (p.matches('dialog, [role=dialog], [role=alertdialog]') || ['fixed', 'sticky'].includes(getComputedStyle(p).position))) return true
     }
     return false
   }
