@@ -18,16 +18,15 @@ repair made stale or newly required.
 
 ## Select reviewers
 
-Map each required assessment to its named review default in
-[model defaults](../../orchestration/references/models.md#model-defaults).
+Map each required assessment to its [reviewer model](../../review/references/models.md).
 Record unavailable targets with reasons, and retain the mapping per loop
 through repairs and any superseded first pass unless the selection policy
 changes.
 
 ## Use the selected provider
 
-Run a read-only Review assignment in the selected provider's harness through
-Orchestration. Include the applicable checked-in provider reference linked from
+Run a read-only Review assignment in the selected provider's harness.
+Include the applicable checked-in provider reference linked from
 Review alongside any assigned lens. Gemini reviews use
 these repository instructions without installing plugins or invoking native
 review commands; when Gemini runs an assigned review, the assigned criteria —
@@ -39,10 +38,12 @@ incomplete coverage.
 
 ## Handle failures
 
-Use Orchestration's
-[recovery](../../orchestration/references/reuse-and-recovery.md#recover-work)
-for every reviewer at every stage and for uncertain dispatches. A reviewer
-that stays unknown after recovery is an incomplete review and gets a fresh run.
+For a lost dispatch response, reuse its request key in the same session.
+After a session change check known task IDs first. A wait timeout leaves a
+live task running. Preserve partial reports and retry a transient terminal failure
+once per target with a fresh key. An unknown result after recovery leaves a gap
+and needs a fresh assessment. Use the reviewer policy above for quota and
+availability. Report access or policy failures without bypassing them.
 
 Review Sweep resolves overlapping or conflicting findings using its
 [classification](../../review-sweep/references/classification.md).

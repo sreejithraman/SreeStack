@@ -98,8 +98,11 @@ emulators, and [device delivery](../show-me/references/native-device-delivery.md
 for physical-device installs. For login or authenticated commands, read
 [authenticated verification](references/authenticated-verification.md) before
 retrieving credentials or driving a login.
-Follow [Orchestration's UI rule](../orchestration/references/models.md#operate-a-ui)
-to choose the driver. The driver reports observations and you keep verdicts.
+Drive the UI yourself when your tools reach it. Delegate driving only for a long
+or difficult flow, unavailable tooling, independent verification or repeated
+operator errors. Give the driver the session or device, expected and observed
+state, evidence and unresolved checks. Keep assertions and verdicts yourself.
+Send product defects to the implementer.
 
 Find launch commands, readiness signals, prerequisites, fixtures and isolation options
 in the repo and environment. Prefer run-scratch scripts for repeatable setup, driving

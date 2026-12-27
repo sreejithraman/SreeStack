@@ -7,6 +7,10 @@ program's single coordination record, kept in its own git repo at
 `record.py init` enforces this and populates `.git/info/exclude`). `HEAD` is authoritative; the
 git log is its history.
 
+In a new [T3 ensemble](ensembles.md), `chief` is Operations. The pinned conversation
+reads HEAD and Operations confirms visible replies. Delivery state in the local Git directory
+stays outside `program.json` and the private inbox.
+
 **One writer:** owners write only `reports/<ID>.md`. Only the current coordinator writes
 `program.json`; `record.py` enforces `chief` on `init`, writes, `status`, `--turn-end`, and
 `--heartbeat` whenever caller identity is known (`T3CODE_THREAD_ID` wins and refuses a conflicting
@@ -66,9 +70,11 @@ compaction scratchpad:
 - **`goal` and `finishLine`:** 1–2 plain sentences of user outcome and landing policy.
 - **`work[].description`:** 1–2 plain sentences of what the outcome delivers for the user — not its
   title, current status, or implementation internals.
-- **Inbox (`question`, `context`, `options`):** short, scannable choices the user can answer on a
-  phone — concrete effects and brief reversal costs; omit raw file paths or commit SHAs unless the
-  decision is specifically about them.
+- **Inbox** asks one short question. Put the deciding fact in the first `context` item,
+  ideally one sentence. Give each option a verb and a short `effect`. Keep costs, risks
+  and reversal limits visible there. The list previews the first fact. The full page
+  shows evidence, context, reasoning, links and what continues. Avoid repeating the
+  same point across these fields.
 
 ## Rare hand edits
 

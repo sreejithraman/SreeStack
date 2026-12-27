@@ -35,13 +35,10 @@ Avoid a second source of truth for commands, standards, or shared procedures.
   stacks through `gh-stack` and each layer's PR workflow. `merge` handles landing
   when requested. Document deviations or missing host support without promising
   automatic publication or merging from a setup request.
-- **Delegation:** link `orchestration` for shared delegation mechanics and
-  `swarm` for bounded parallel assignments. `implement` carries one outcome,
-  as one PR or a stack; `coordinator` coordinates several outcomes and their
-  dependencies.
-  Link orchestration's shared model policy for agent defaults;
-  preserve explicit project/user overrides. Do not infer new model or effort
-  preferences from this setup run or duplicate the shared policy in project docs.
+- **Delegation.** Link `implement` for a single outcome, `swarm` for bounded parallel
+  work and `coordinator` for multiple outcomes and dependencies. Keep explicit
+  project and user overrides. Leave inherited settings and review model defaults
+  out of project docs. Never infer preferences from the setup session.
 
 Include only conventions relevant to the requested project and skills available
 in its target host. When a needed tool is absent, name the prerequisite and

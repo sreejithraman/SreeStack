@@ -14,7 +14,7 @@ settled on it, and no accepted code or substantive-instruction fixes remain — 
 stop is reported with the decision needed.
 
 The change's owner (or invoking runner) drives this loop, delegates independent
-read-only assessments through [Orchestration](../orchestration/SKILL.md), settles
+read-only assessments, settles
 findings with [Review Sweep](../review-sweep/SKILL.md), and applies or commits
 in-scope repairs between passes. Never let an agent that wrote or directed the
 assessed work serve as its independent reviewer.
@@ -72,9 +72,8 @@ context.
 
 ## Initial discovery
 
-Each pass gets a fresh brief, frozen snapshot, and unique report path. Dispatch
-each selected read-only assessment through Orchestration, excluding any agent that
-wrote or directed the assessed work. Await all required assessments.
+Launch each selected read-only assessment as a fresh task with its own brief,
+frozen snapshot and unique report path. Await all required assessments.
 
 Substantial work runs in two waves, using Validate and settle between them:
 
@@ -146,11 +145,11 @@ required contract blocker remains):
   finish. Escalate to the caller/user only if a required contract blocker or
   product/scope decision genuinely cannot be settled autonomously.
 
-Every repair pass uses fresh reviewer tasks under
-[Orchestration's review-pass rule](../orchestration/references/reuse-and-recovery.md#reuse-an-agent)
-(never resuming a prior reviewer thread), scoped to all changes since the last
-completed pass plus affected behavior, consumers, and dependencies, with the
-original diff and prior findings' compact disposition table as context. Reviewers
+Start a fresh reviewer task for each recheck. Keep the prior provider, model and
+effort when available. Identify the previous assignment and preserve its report.
+Give the reviewer its criteria, prior report path, original diff and compact disposition
+table. Exclude same-round peer outputs. Cover changes since the last completed
+pass plus affected behavior, consumers and dependencies. Reviewers
 with no routed fix keep their valid coverage.
 
 Choose the route by what changed:

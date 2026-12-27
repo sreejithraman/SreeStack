@@ -20,6 +20,8 @@ import re
 import shutil
 import subprocess
 import sys
+
+import updates
 from urllib.parse import unquote, urlsplit
 
 from render_dashboard import (ACTIVE, APPROVAL_KEYS, BOUNCED_ENTRY, DECISION_KEYS, DISCOVERY_IMPACTS, FINISH_LINES, GRANT, HALTING, IMAGE_SUFFIXES, LAYER_KEYS,
@@ -28,7 +30,7 @@ from render_dashboard import (ACTIVE, APPROVAL_KEYS, BOUNCED_ENTRY, DECISION_KEY
                               UntriagedAsks, assess, blocking_decisions, check_pictures, committed, content_name,
                               dead_base, effective_finish, fields, git, git_env, known_keys, layout, now, observation,
                               page_files, parse_time, pending_landing, place, quoted, recorded_threads, records,
-                              revision, stage_page, unsatisfied, url, validate)
+                              revision, stage_page, untriaged_decisions, unsatisfied, url, validate)
 
 
 VERDICTS = ("pass", "fail", "blocked", "untested")
@@ -1382,12 +1384,12 @@ def check_chief_ownership(state, chief_id_arg=None, takeover=False):
         raise Refused(
             f"this thread ({caller}) is not the program's coordinator (chief is {expected}); "
             f"forward actionable items to chief under {ref('coordinator-move.md', 'check-the-coordinator')} "
-            "(or pass --takeover on move/land after explicit user takeover or resume approval)"
+            "(or pass --takeover on move/land after explicit user takeover approval)"
         )
 
 
 def check_chief_thread(state, read_thread):
-    """Return a rotation warning note when the coordinator's own thread is large or times out."""
+    """Return a size warning when the coordinator's own thread is large or times out."""
     identity = chief_thread_id(state.get("chief"))
     if not identity:
         return None
@@ -1395,8 +1397,8 @@ def check_chief_thread(state, read_thread):
         thread = read_thread(identity)
     except subprocess.TimeoutExpired:
         return (
-            "chief: coordinator thread timed out while reading; rotate to a fresh thread via record.py move "
-            f"(see {ref('coordinator-move.md', 'move')})"
+            "chief: coordinator thread timed out while reading; keep this thread and read the committed record "
+            f"(see {ref('lifecycle.md', 'heartbeat')})"
         )
     except (OSError, ValueError, KeyError):
         return None
@@ -1408,8 +1410,8 @@ def check_chief_thread(state, read_thread):
     if (runs is not None and runs >= CHIEF_MAX_RUNS) or (items is not None and items >= CHIEF_MAX_ITEMS):
         parts = ([f"{runs} runs"] if runs is not None else []) + ([f"{items} items"] if items is not None else [])
         return (f"chief: coordinator thread is large ({', '.join(parts)}; "
-                f"threshold {CHIEF_MAX_RUNS} runs / {CHIEF_MAX_ITEMS} items); rotate to a fresh thread via record.py move "
-                f"(see {ref('coordinator-move.md', 'move')})")
+                f"threshold {CHIEF_MAX_RUNS} runs / {CHIEF_MAX_ITEMS} items); keep this thread and read the committed record "
+                f"(see {ref('lifecycle.md', 'heartbeat')})")
     return None
 
 
@@ -1630,7 +1632,7 @@ def heartbeat_resume_cue(state, prev_running, cur_running):
     )
 
 
-def show(assessment, state=None):
+def show(assessment, state=None, *, bound=False):
     print(f"verdict: {assessment['verdict']} (digest {assessment['digest']})")
     for group in ("runnable", "working", "waiting", "attention"):
         for entry in assessment[group]:
@@ -1640,7 +1642,10 @@ def show(assessment, state=None):
             print(f"{entry['kind']}: {entry['id']}: {entry['text']}{since}{pointer}")
     if assessment["verdict"] == "waiting":
         print(f"say: {waiting_line(assessment)}")
-        print(f"hint: {waiting_cadence_hint(assessment, state)}")
+        if bound:
+            print("hint: Keep Operations awake through confirmation. Pause only for a pure user wait after delivery.")
+        else:
+            print(f"hint: {waiting_cadence_hint(assessment, state)}")
 
 
 # Command line.
@@ -1857,6 +1862,28 @@ class Record:
         """Stage HEAD's page and return 'current', 'behind', or 'blocked'."""
         staged = self.page.with_name(f"{self.page.stem}.next{self.page.suffix}")
         try:
+            import inbox
+            state = committed(self.file)
+            hosting = state.get("hosting", "").rstrip("/")
+            if hosting.endswith(".ts.net:10443"):
+                expected = programs_root() / self.file.parent.parent.name / "record/program.json"
+                if self.file.resolve() != expected.resolve():
+                    print(f"page: blocked. The private inbox scans {programs_root()}/*/record/program.json")
+                    return "blocked"
+                try:
+                    target = inbox.destination()
+                except (ValueError, OSError) as error:
+                    print(f"page: blocked by private inbox configuration. {error}")
+                    return "blocked"
+                if hosting != target.url:
+                    print("page: blocked. Private inbox address differs from the program hosting grant.")
+                    return "blocked"
+                validate(state)
+                if pending := untriaged_decisions(state):
+                    raise UntriagedAsks(pending)
+                check_pictures(self.file.parent, state)
+                print(f"page: private inbox source current at HEAD; verify sync separately at {target.url}")
+                return "current"
             behind = stage_page(self.file, self.page)
             head = self.git("rev-parse", "--short", "HEAD").strip()
         except UntriagedAsks as error:
@@ -2208,7 +2235,7 @@ def check_status(args, record, read_pr, read_thread):
         check_chief_ownership(state, getattr(args, "chief_id", None))
         threads = read_owners(state, read_thread)
         result = assess(state, at, threads, args.stale_hours)
-        show(result, state)
+        show(result, state, bound=updates.path(record).exists())
         dirty = bool(record.dirty())
         if dirty:
             print(f"uncommitted: {record.file.name} has a change; settle it before the turn ends")
@@ -2217,18 +2244,23 @@ def check_status(args, record, read_pr, read_thread):
             print(f"unrecorded: the owner state of {', '.join(moved)} moved since status recorded it; run status and publish")
         hb_val = state.get("grant", {}).get("heartbeat")
         heartbeat_active = result["verdict"] == "done" and not automation_cleared(hb_val)
-        if heartbeat_active:
+        page_status = record.render()
+        result |= {"uncommitted": dirty, "unrecorded": moved, "heartbeatActive": heartbeat_active,
+                   "notes": [], "page": page_status}
+        ready = page_status == "current" and not dirty and not moved and result["verdict"] != "runnable"
+        notice = updates.scan(record, state, result["verdict"] == "done") if ready else None
+        must_clear = heartbeat_active and not updates.reminder(record, state)
+        if must_clear and (ready or not updates.path(record).exists()):
             print(
                 f"heartbeat: program is done but grant.heartbeat is not cleared ({hb_val or 'unset'}); "
                 f"delete the scheduled task and record `record.py grant --heartbeat \"None (program done)\"` "
                 f"(see {ref('lifecycle.md', 'heartbeat')})"
             )
-        page_status = record.render()
-        result |= {"uncommitted": dirty, "unrecorded": moved, "heartbeatActive": heartbeat_active,
-                   "notes": [], "page": page_status}
-        result["passes"] = (result["page"] == "current" and not dirty and not moved
-                            and not heartbeat_active and result["verdict"] != "runnable")
+        result["passes"] = ready and not must_clear
         if result["passes"]:
+            if notice:
+                result["update"] = notice
+                print(f"coordinator update: {notice}. Follow {ref('ensembles.md', 'delivery')} before ending.")
             record.remember(result["digest"], running=len(result["working"]))
             print("turn-end: pass. Reminder: show user-facing times in local time (never UTC), "
                   "and end routine wakes with a one-line acknowledgement (never empty text or a long recap).")
@@ -2251,7 +2283,7 @@ def check_status(args, record, read_pr, read_thread):
         notes.append(chief_note)
     for line in notes:
         print(f"note: {line}")
-    show(result, state)
+    show(result, state, bound=updates.path(record).exists())
     page_status = record.render()
     return result | {"notes": notes, "page": page_status}
 
@@ -2261,7 +2293,7 @@ def heartbeat(args, record, read_pr, read_thread, at):
 
     It wakes on runnable work, a changed digest, or a note not seen before: a forge fact the digest
     leaves alone, such as a base closing under provisional work, a failed read, a row gone stale
-    because reads keep failing, or a large coordinator thread that should rotate. It says done only
+    because reads keep failing, or a large coordinator thread. It says done only
     when the committed record is done too, so the woken coordinator records the last merges first.
     """
     committed_state = validate(committed(record.file))
@@ -2278,11 +2310,12 @@ def heartbeat(args, record, read_pr, read_thread, at):
     committed_done = (result["verdict"] == "done"
                       and assess(committed_state, at, threads, args.stale_hours)["verdict"] == "done")
     if result["verdict"] != "done" and (chief_note := check_chief_thread(committed_state, read_thread)):
-        keyed = (f"chief ({committed_chief}): coordinator thread is large; rotate to a fresh thread via record.py move "
-                 f"(see {ref('coordinator-move.md', 'move')})"
+        keyed = (f"chief ({committed_chief}): coordinator thread is large; keep this thread and read the committed record "
+                 f"(see {ref('lifecycle.md', 'heartbeat')})"
                  if "coordinator thread is large" in chief_note
                  else f"chief ({committed_chief}): {chief_note.removeprefix('chief: ')}")
         raw_notes.append(keyed)
+    notice = updates.reminder(record, committed_state)
     observed = {re.sub(r"(could not read \S+): .*", r"\1", note) for note in raw_notes}
     stale = {f"{entry['id']}: not observed since {entry['since']}" for entry in result["attention"] if entry["kind"] == "stale"}
     notes = sorted(observed | stale)
@@ -2290,17 +2323,22 @@ def heartbeat(args, record, read_pr, read_thread, at):
     fresh = [note for note in notes if note not in seen["notes"]]
     record.remember(result["digest"], notes)
     skill = Path(__file__).resolve().parents[1] / "SKILL.md"
-    done = committed_done and not fresh
+    if notice and notice != "in-flight":
+        fresh.append(f"coordinator update: {notice}. Follow {ref('ensembles.md', 'delivery')}")
+    done = committed_done and not fresh and not notice
     if done:
         tick = "done"
-        print("heartbeat: done. Check chief in HEAD:program.json. Delete the scheduled task in the record's "
-              f"grant.heartbeat, then finish the program under {skill}.")
+        if updates.path(record).exists():
+            print(f"heartbeat: done. Verify the final reply before clearing the heartbeat under {ref('ensembles.md', 'delivery')}.")
+        else:
+            print("heartbeat: done. Check chief in HEAD:program.json. Delete the scheduled task in the record's "
+                  f"grant.heartbeat, then finish the program under {skill}.")
     elif fresh or result["verdict"] not in QUIET or seen["digest"] != result["digest"]:
         tick = "wake"
         print(f"heartbeat: wake. Check chief in HEAD:program.json. Re-read {skill}, run status, and act on what it lists.")
         for note in fresh:
             print(f"note: {note}")
-        show(result, state)
+        show(result, state, bound=updates.path(record).exists())
     else:
         tick = "quiet"
         print(f"heartbeat: quiet ({result['verdict']}, digest {result['digest']}). Skip SKILL.md and end the turn with a one-line acknowledgement (never empty text).")
@@ -2440,6 +2478,8 @@ def main(argv=None):
         if args.command == "land" and args.takeover and not (args.landing and args.to in TAKEOVER_LAND_STATES):
             raise Refused("--takeover on land applies only with --landing and --to cancelling, withdrawn, or landed")
         allow_takeover = args.command in ("move", "land") and args.takeover
+        if (args.command == "move" or allow_takeover) and updates.path(record).exists():
+            raise Refused("Keep the existing ensemble conversation and Operations thread")
         check_chief_ownership(state, getattr(args, "chief_id", None), takeover=allow_takeover)
         before = copy.deepcopy(state)
         files = {}
