@@ -66,7 +66,8 @@ and the Claude in Chrome credential-tool section. README.md provides discovery l
 `references/writes.md` matches upstream. Automatically discoverable in both
 hosts. Local `SKILL.md` narrows unprompted agent saves to speculative feature
 ideas worth exploring later and keeps concrete repo bugs, tech debt, and
-deferred review findings in the repo's issue tracker. Project snip catch-up and
+deferred review findings in the repo's issue tracker. It also sends agents without
+the CLI to a connected tool that runs it. Project snip catch-up and
 triage live in `snipsnap-catch-up`, which uses this skill's boundary and
 saved-work lifecycle.
 
