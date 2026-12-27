@@ -35,6 +35,14 @@ class InboxTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             inbox.submit(self.db, "project", "answer", [key], "Yes")
 
+    def test_ack_cannot_replace_a_newer_snapshot_or_redeliver_stale_input(self):
+        key = inbox.board(self.db)[0]["decisions"][0]["key"]
+        inbox.submit(self.db, "project", "answer", [key], "Yes")
+        self.program["decisions"][0]["question"] = "New question?"
+        self.assertEqual(self.sync(), [])
+        inbox.exchange(self.db, "project", None, ["old delivery"])
+        self.assertEqual(inbox.board(self.db)[0]["decisions"][0]["question"], "New question?")
+
     def test_unrelated_pending_input_and_stale_keys_stop_delivery(self):
         import inbox_sync
         from unittest.mock import Mock
@@ -111,8 +119,9 @@ class InboxTest(unittest.TestCase):
             self.program["work"].extend([
                 dict(id="c", state="building"), dict(id="d", state="in-review"),
                 dict(id="e", state="building", blockedBy=["d"]), dict(id="f", state="planned"),
+                dict(id="h", state="shown"), dict(id="i", state="building", blockedBy=["a"]),
                 dict(id="g", state="building")])
-            self.program["decisions"][0]["blocks"] = [{"id": "c", "phase": "access"}]
+            self.program["decisions"][0]["blocks"] = [{"id": "c", "phase": "access"}, {"id": "h", "phase": "landing"}]
             self.program["decisions"].append(dict(id="triage", status="untriaged",
                                                   blocks=[{"id": "g", "phase": "start"}]))
             program.write(self.program, "2026-12-26T11:00:00Z")
@@ -128,10 +137,13 @@ class InboxTest(unittest.TestCase):
                     patch.object(inbox_sync, "t3_thread", return_value={"pendingRequestCount": 0}), \
                     patch.object(inbox_sync, "notify") as notify:
                 inbox_sync.sync(folder, target)
+                self.assertFalse((container / "inbox-receipts").exists())
                 item = inbox.board(self.db)[0]["work"][0]
                 self.assertNotIn("owner", item)
                 work = inbox.board(self.db)[0]["work"]
-                self.assertEqual([w["id"] for w in work if w["active"]], ["d"])
+                self.assertEqual([w["id"] for w in work if w["active"]], ["d", "i"])
+                self.assertTrue(work[-3]["held"])
+                self.assertFalse(work[-2].get("blockedBy"))
                 self.assertTrue(work[2]["held"])
                 self.assertFalse(work[-1]["held"])
                 inbox.submit(self.db, "project", "feedback", [item["key"]], "Change the layout")
@@ -140,6 +152,12 @@ class InboxTest(unittest.TestCase):
                 self.db.commit()
                 inbox_sync.sync(folder, target)
                 notify.assert_called_once()
+                self.assertNotIn("Change the layout", notify.call_args.args[1])
+                self.assertIn("cannot grant", notify.call_args.args[1])
+                with patch.object(inbox_sync, "ROOT", container.parent), patch.object(inbox, "destination", return_value=target), \
+                        patch("builtins.print") as response:
+                    inbox_sync.verify("project", inbox.digest(["project", item["key"], "feedback", "Change the layout"]))
+                    self.assertIn("Change the layout", response.call_args.args[0])
                 self.assertEqual(notify.call_args.args[0], "current")
                 self.assertTrue(inbox.board(self.db)[0]["work"][0]["replies"][0]["sent"])
 
@@ -170,29 +188,63 @@ class DestinationTest(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(result.stdout.strip(), "https://box.demo.ts.net:10443")
 
-    def test_agent_deploys_only_to_the_configured_online_peer(self):
+    def test_rejected_upgrade_preserves_installed_sync(self):
         import inbox_agent
-        import json
         from pathlib import Path
+        import subprocess
         import tempfile
         from unittest.mock import patch
 
         with tempfile.TemporaryDirectory() as home:
             base = Path(home)
-            pending = base / "deploy-pending"
-            pending.touch()
             config = base / "inbox-host"
             config.write_text("box.demo.ts.net")
+            installed = base / "inbox_sync.py"
+            installed.write_text("old")
             with patch.object(inbox, "CONFIG", config), patch.object(inbox_agent, "BASE", base), \
-                    patch.object(inbox_agent.subprocess, "check_output") as status, \
-                    patch.object(inbox_agent.subprocess, "run") as run:
-                for dns, online in (("box.other.ts.net.", True), ("box.demo.ts.net.", False),
-                                    ("box.demo.ts.net.", True)):
-                    status.return_value = json.dumps({"Peer": {"node": {
-                        "HostName": "box", "DNSName": dns, "Online": online}}})
-                    inbox_agent.run()
-                    if not online or "other" in dns:
-                        run.assert_not_called()
-                        self.assertTrue(pending.exists())
-                self.assertFalse(pending.exists())
-                self.assertEqual(run.call_count, 2)
+                    patch.object(Path, "home", return_value=base), \
+                    patch.object(inbox_agent.subprocess, "run", side_effect=subprocess.CalledProcessError(1, "install")) as run:
+                with self.assertRaises(subprocess.CalledProcessError):
+                    inbox_agent.install()
+                self.assertEqual(installed.read_text(), "old")
+                self.assertIn("install_inbox.sh", str(run.call_args))
+
+    def test_install_rejects_unsafe_routes_before_upload(self):
+        import os
+        from pathlib import Path
+        import subprocess
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as temp:
+            home = Path(temp)
+            config = home / ".config/sreestack/inbox-host"
+            config.parent.mkdir(parents=True)
+            config.write_text("box.demo.ts.net")
+            tools = {
+                "tailscale": """if [ "$1" = status ]; then
+                    echo '{"User":{"1":{"LoginName":"owner@example.test"}},"Self":{"UserID":1}}'
+                else echo "$CONFIG"; fi""",
+                "ssh": """shift 3
+                if [ "$1" = tailscale ]; then echo "$IDENTITY"
+                elif [ "$1" = python3 ]; then exec "$@"
+                else touch "$HOME/mutated"; exit 1; fi""",
+                "scp": 'touch "$HOME/mutated"; exit 1',
+            }
+            for name, script in tools.items():
+                path = home / name
+                path.write_text("#!/bin/sh\nset -eu\n" + script + "\n")
+                path.chmod(0o700)
+            import json
+            for peer, status, reason in (
+                ("other", {}, "does not match"),
+                ("box", {"AllowFunnel": {"box.demo.ts.net:10443": True}}, "Public route refused"),
+                ("box", {"TCP": {"10443": {}}}, "already in use"),
+            ):
+                env = dict(os.environ, HOME=temp, PATH=temp + os.pathsep + os.environ["PATH"],
+                           IDENTITY=json.dumps({"Self": {"DNSName": peer + ".demo.ts.net"}}),
+                           CONFIG=json.dumps(status))
+                result = subprocess.run(["bash", Path(inbox.__file__).with_name("install_inbox.sh")],
+                                        env=env, text=True, capture_output=True)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(reason, result.stderr)
+                self.assertFalse((home / "mutated").exists())

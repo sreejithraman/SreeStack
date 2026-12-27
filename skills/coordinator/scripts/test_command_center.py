@@ -928,6 +928,15 @@ class PrivateInboxTests(CommandCenterCase):
         self.assertEqual(page.run("requests"), [])
         self.assertTrue(page.run("document.body.scrollWidth<=innerWidth"))
 
+    def test_reopened_decision_without_options_accepts_free_text(self):
+        page = self.open_page(PHONE, """
+          window.fetch = async () => ({ok:true,json:async()=>[{
+            title:'Photos',name:'photos',goal:'Sync',synced:1000,work:[],
+            decisions:[{question:'What changed?',key:'one',replies:[]}]}]})
+        """)
+        page.click('.message')
+        self.assertTrue(page.run("!!document.querySelector('article textarea')"))
+
     def test_inbox_previews_open_into_full_decisions(self):
         page = self.open_page(PHONE, """
           window.fetch = async () => ({ok:true,json:async()=>[{
@@ -981,6 +990,19 @@ class PrivateInboxTests(CommandCenterCase):
         self.assertFalse(page.run("!!document.querySelector('textarea')"))
         self.assertEqual(page.run("location.hash"), "#inbox")
         self.assertIn("Second", page.text())
+
+    def test_review_pages_separate_repositories(self):
+        page = self.open_page(PHONE, """
+          window.fetch = async () => ({ok:true,json:async()=>[{
+            title:'Photos',name:'photos',goal:'Sync',synced:1000,decisions:[],
+            work:['App','Server'].map(repo=>({repo,key:repo,title:repo,state:'done',replies:[]}))
+          }]})
+        """)
+        page.click('nav button:nth-child(2)')
+        self.assertEqual(page.run("document.querySelector('article h3').innerText"), "App")
+        page.click('.pager [aria-label="Next"]')
+        self.assertEqual(page.run("document.querySelector('article h3').innerText"), "Server")
+        self.assertTrue(page.run("document.body.scrollWidth<=innerWidth"))
 
     def test_phone_questions_batch_and_progress(self):
         page = self.open_page(PHONE, """

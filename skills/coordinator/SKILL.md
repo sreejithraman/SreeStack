@@ -195,7 +195,9 @@ Done when the inbox source matches `HEAD` and shows every result and open Inbox 
 
 ## 6. Finish, pause, or resume
 
-On **Program done**: delete the heartbeat (`delete_scheduled_task` in T3), verify it is absent, and
+On **Program done**, Operations in a bound ensemble must first confirm the
+[final reply](references/ensembles.md#delivery). Then, or immediately for other
+programs, delete the heartbeat (`delete_scheduled_task` in T3), verify it is absent, and
 record `record.py grant --heartbeat "None (program done)"`. Keep acceptance evidence, tradeoffs,
 resolved decisions, follow-ups, and remaining gaps (in
 [finding schema](../review-sweep/references/finding-schema.md)) in the record, set each retained
@@ -208,7 +210,10 @@ simulators via [Cleanup](../cleanup/SKILL.md) once dependents no longer need the
 thread (`t3_thread_organize`, `action: "settle"`).
 
 When asked to prune old program folders, run `record.py programs` first. Require `prune=ready` for
-finished programs (updating unset/stale heartbeat records after verifying tasks are absent). On
+finished programs (updating unset/stale heartbeat records after verifying tasks are absent).
+For private programs first reconcile pending replies. Keep the record while its
+board still accepts replies. Preserve `visuals/` and `inbox-receipts/` as evidence
+outside the container before pruning, then rerun inventory. On
 explicit user abandonment, stop/hand off active owners, reconcile/cancel pending landings, verify
 the heartbeat is absent and recorded `None (<reason>)`, and confirm no unverified files remain
 before passing only verified container paths to Cleanup.

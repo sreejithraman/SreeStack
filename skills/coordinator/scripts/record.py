@@ -1862,6 +1862,10 @@ class Record:
             state = committed(self.file)
             hosting = state.get("hosting", "").rstrip("/")
             if hosting.endswith(".ts.net:10443"):
+                expected = programs_root() / self.file.parent.parent.name / "record/program.json"
+                if self.file.resolve() != expected.resolve():
+                    print(f"page: blocked. The private inbox scans {programs_root()}/*/record/program.json")
+                    return "blocked"
                 try:
                     target = inbox.destination()
                 except (ValueError, OSError) as error:
@@ -2236,7 +2240,8 @@ def check_status(args, record, read_pr, read_thread):
             print(f"unrecorded: the owner state of {', '.join(moved)} moved since status recorded it; run status and publish")
         hb_val = state.get("grant", {}).get("heartbeat")
         heartbeat_active = result["verdict"] == "done" and not automation_cleared(hb_val)
-        if heartbeat_active:
+        bound = updates.path(record).exists()
+        if heartbeat_active and not bound:
             print(
                 f"heartbeat: program is done but grant.heartbeat is not cleared ({hb_val or 'unset'}); "
                 f"delete the scheduled task and record `record.py grant --heartbeat \"None (program done)\"` "
@@ -2246,7 +2251,7 @@ def check_status(args, record, read_pr, read_thread):
         result |= {"uncommitted": dirty, "unrecorded": moved, "heartbeatActive": heartbeat_active,
                    "notes": [], "page": page_status}
         result["passes"] = (result["page"] == "current" and not dirty and not moved
-                            and not heartbeat_active and result["verdict"] != "runnable")
+                            and (not heartbeat_active or bound) and result["verdict"] != "runnable")
         if result["passes"]:
             if notice := updates.scan(record, state, result["verdict"] == "done"):
                 result["update"] = notice
@@ -2305,8 +2310,7 @@ def heartbeat(args, record, read_pr, read_thread, at):
                  if "coordinator thread is large" in chief_note
                  else f"chief ({committed_chief}): {chief_note.removeprefix('chief: ')}")
         raw_notes.append(keyed)
-    if notice := updates.reminder(record, committed_state):
-        raw_notes.append(f"coordinator update: {notice}. Follow {ref('ensembles.md', 'delivery')}")
+    notice = updates.reminder(record, committed_state)
     observed = {re.sub(r"(could not read \S+): .*", r"\1", note) for note in raw_notes}
     stale = {f"{entry['id']}: not observed since {entry['since']}" for entry in result["attention"] if entry["kind"] == "stale"}
     notes = sorted(observed | stale)
@@ -2314,11 +2318,16 @@ def heartbeat(args, record, read_pr, read_thread, at):
     fresh = [note for note in notes if note not in seen["notes"]]
     record.remember(result["digest"], notes)
     skill = Path(__file__).resolve().parents[1] / "SKILL.md"
-    done = committed_done and not fresh
+    if notice and notice != "in-flight":
+        fresh.append(f"coordinator update: {notice}. Follow {ref('ensembles.md', 'delivery')}")
+    done = committed_done and not fresh and not notice
     if done:
         tick = "done"
-        print("heartbeat: done. Check chief in HEAD:program.json. Delete the scheduled task in the record's "
-              f"grant.heartbeat, then finish the program under {skill}.")
+        if updates.path(record).exists():
+            print(f"heartbeat: done. Verify the final reply before clearing the heartbeat under {ref('ensembles.md', 'delivery')}.")
+        else:
+            print("heartbeat: done. Check chief in HEAD:program.json. Delete the scheduled task in the record's "
+                  f"grant.heartbeat, then finish the program under {skill}.")
     elif fresh or result["verdict"] not in QUIET or seen["digest"] != result["digest"]:
         tick = "wake"
         print(f"heartbeat: wake. Check chief in HEAD:program.json. Re-read {skill}, run status, and act on what it lists.")

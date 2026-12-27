@@ -48,6 +48,32 @@ class Updates(unittest.TestCase):
             self.bind()
         self.assertIsNone(updates.scan(self.record, self.state, False))
 
+    def test_owner_report_images_reach_review_and_trigger_a_batch(self):
+        import inbox
+        import inbox_sync
+        from record import shown_pictures
+
+        self.bind()
+        target = inbox.Destination("box.demo.ts.net")
+        self.state["hosting"] = target.url
+        folder = self.record.file.parent
+        (folder / "files").mkdir()
+        files = {}
+        for name in ("A", "B"):
+            source = folder.parent / (name + ".png")
+            source.write_bytes(name.encode())
+            report = {"shown": [{"label": name, "image": str(source)}]}
+            shown_pictures(report, files)
+            self.state["work"].append(outcome(name, "landed") | {"results": report["shown"]})
+        for name, content in files.items():
+            (folder / name).write_bytes(content)
+        self.commit()
+        data, uploads = inbox_sync.snapshot(folder, target)
+        self.assertEqual([row["media"] for row in data["work"]],
+                         [[dict(file=Path(path).name, caption=name)] for name, path in zip(("A", "B"), files)])
+        self.assertEqual(set(uploads.values()), {folder / name for name in files})
+        self.assertEqual(updates.scan(self.record, self.state, False), "claim")
+
     def test_only_visual_batches_and_regressions_wake_once(self):
         self.bind()
         self.state["work"] = [outcome("A", "landed"), outcome("B", "in-review")]
@@ -134,6 +160,42 @@ class Updates(unittest.TestCase):
             self.program.write(self.state)
             self.assertEqual(check_status(args, self.record, None, lambda _: {"status": "idle"})["update"], "claim")
         self.assertEqual(updates.action(self.record, "claim")["events"], [{"kind": "complete"}])
+
+    def test_final_update_can_retry_until_operations_confirms_visible_reply(self):
+        from record import arguments, check_status
+        self.bind()
+        self.state.update(work=[outcome("A", "landed")], grant={"date": "2026-12-08T01:30:00Z", "heartbeat": "task"})
+        self.commit()
+        args = arguments().parse_args(["status", "--state", str(self.record.file), "--turn-end"])
+        with patch("builtins.print"), patch.object(self.record, "render", return_value="current"):
+            result = check_status(args, self.record, None, lambda _: {"status": "idle"})
+            self.assertEqual(result["update"], "claim")
+            self.assertTrue(result["heartbeatActive"])
+        def tick():
+            with patch("builtins.print"):
+                return check_status(arguments().parse_args(["status", "--state", str(self.record.file), "--heartbeat"]),
+                                    self.record, None, lambda _: {"status": "idle"})
+        for _ in range(2):
+            self.assertEqual(tick()["heartbeat"], "wake")
+        for interruption in ("queued", "drafted", None):
+            claim = updates.action(self.record, "claim")
+            token = claim["token"]
+            self.assertNotEqual(tick()["heartbeat"], "done")
+            self.assertEqual(claim["events"], [{"kind": "complete"}])
+            with self.assertRaises(ValueError):
+                updates.action(self.record, "confirm", token=token)
+            if interruption != "queued":
+                os.environ["T3CODE_THREAD_ID"] = "pin"
+                updates.action(self.record, "read")
+                updates.action(self.record, "ack", token=token)
+                os.environ["T3CODE_THREAD_ID"] = "ops"
+                self.assertEqual(updates.action(self.record, "status")["due"], "check-delivery")
+            if interruption:
+                updates.action(self.record, "retry", token=token)
+        updates.action(self.record, "confirm", token=token)
+        self.assertIsNone(updates.scan(self.record, self.state, True))
+        self.assertFalse(updates.action(self.record, "status")["events"])
+        self.assertEqual(tick()["heartbeat"], "done")
 
     def test_operations_cannot_rotate_a_bound_program(self):
         import record

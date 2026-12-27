@@ -271,7 +271,7 @@ function createViews(submit) {
     evidence(box,d)
     const notes = [...new Set([...background,p.goal,d.meanwhile,d.recommendation])]
     more(box,d,notes.filter(text=>text!==summary),true)
-    choices(box,d.options,o=>{
+    choices(box,d.options || [],o=>{
       if (o.reversible || confirm('Confirm this choice? '+o.label+' — '+o.effect))
         submit(p,'answer',[d],o.label)
     })

@@ -201,6 +201,13 @@ class EventTests(RecordCase):
         import inbox
         with mock.patch.object(inbox, "destination", return_value=inbox.Destination("box.demo.ts.net")):
             _, _, result = self.event("grant", "--hosting", "https://box.demo.ts.net:10443")
+            self.assertIn("page: blocked", result.stdout)
+            root = self.program.folder.parent
+            folder = root / "project/record"
+            shutil.copytree(self.program.folder, folder)
+            with mock.patch.object(record, "programs_root", return_value=root), \
+                    mock.patch("builtins.print"):
+                self.assertEqual(record.Record(folder / "program.json").render(), "current")
         self.assertIn("private inbox", result.stdout)
         self.assertNotIn("Publish ", result.stdout)
 

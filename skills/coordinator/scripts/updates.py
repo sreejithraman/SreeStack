@@ -10,6 +10,7 @@ import sys
 import time
 import uuid
 
+import inbox
 from render_dashboard import at_stop, committed, revision
 
 
@@ -60,14 +61,6 @@ def check_route(data, state):
         raise ValueError("Missing ensemble binding or Operations changed. Check the route before dispatch.")
 
 
-def visual(record, identity):
-    folder = record.file.parent.parent / "visuals/work" / identity
-    return (folder.is_dir() and not folder.is_symlink() and
-            any(p.is_file() and not p.is_symlink() and p.suffix.lower() in
-                {".png", ".jpg", ".jpeg", ".webp", ".avif", ".gif", ".mp4", ".webm", ".mov"}
-                for p in folder.iterdir()))
-
-
 def facts(record, state, previous, done):
     current = {"decision/" + d["id"]: dict(kind="decision", id=d["id"], revision=revision(d))
                for d in state["decisions"] if d["status"] == "open"}
@@ -75,7 +68,8 @@ def facts(record, state, previous, done):
         key = row["id"]
         if row["state"] in {"done", "landed"}:
             current["finished/" + key] = None
-            if visual(record, key):
+            if any(inbox.pictures(row)) or any(p.name != "reply.txt" for p in
+                                               inbox.visual_files(record.file.parent, "work", key)):
                 current["visual/" + key] = dict(kind="visual", id=key)
         elif row["state"] != "scrapped" and ("finished/" + key in previous or "regression/" + key in previous):
             current["regression/" + key] = dict(kind="regression", id=key)
@@ -98,7 +92,7 @@ def due(data):
         return None
     if not data["lease"]:
         return "claim"
-    if time.time() - data["lease"]["at"] > 1800:
+    if data["lease"].get("drafted") or time.time() - data["lease"]["at"] > 1800:
         return "check-delivery"
     return None
 
@@ -108,7 +102,7 @@ def reminder(record, state):
     if file.exists():
         with locked(file) as data:
             check_route(data, state)
-            return due(data)
+            return due(data) or ("in-flight" if data["lease"] else None)
 
 
 def scan(record, state, done):
@@ -161,16 +155,21 @@ def action(record, command, token=None, kind=None, work=None, key=None):
             review = any(e["kind"] == "review" for e in batch)
             lease["snapshot"] = {k: v for k, v in pending.items() if review or v["kind"] != "visual"}
             return dict(events=batch, token=lease["token"])
-        elif command in ("ack", "retry"):
+        elif command in ("ack", "confirm", "retry"):
             if not lease or token != lease["token"]:
                 raise ValueError("Stale delivery token")
-            if command == "ack":
+            if command == "confirm" and not lease.get("drafted"):
+                raise ValueError("No final reply drafted")
+            if command != "retry":
                 if "snapshot" not in lease:
                     raise ValueError("Read the update first")
+                if command == "ack" and "complete" in lease["snapshot"]:
+                    lease["drafted"] = True
+                    return None
                 for k, event in lease["snapshot"].items():
                     if pending.get(k) == event:
                         del pending[k]
-                if events(data):
+                if command == "ack" and events(data):
                     data["lease"] = dict(token=uuid.uuid4().hex, at=time.time())
                     return "read"
             data["lease"] = None
@@ -182,7 +181,7 @@ def action(record, command, token=None, kind=None, work=None, key=None):
 if __name__ == "__main__":
     from record import Record
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=("bind", "flag", "claim", "read", "ack", "retry", "status"))
+    parser.add_argument("command", choices=("bind", "flag", "claim", "read", "ack", "confirm", "retry", "status"))
     parser.add_argument("--state", type=Path, required=True)
     for name in ("token", "kind", "work", "key"):
         parser.add_argument("--" + name)

@@ -1,4 +1,5 @@
 """Private inbox. HTTP clients can submit feedback, only SSH can exchange records."""
+from contextlib import closing
 from dataclasses import dataclass
 import hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -53,7 +54,24 @@ WEB_FILES = {
     "inbox.js": "text/javascript",
     "gallery.js": "text/javascript",
 }
-MEDIA = re.compile(r"[a-f0-9]{16,64}\.(png|jpg|jpeg|webp|avif|gif|mp4|webm|mov)")
+MEDIA_SUFFIX = re.compile(r"\.(png|jpg|jpeg|webp|avif|gif|mp4|webm|mov)")
+MEDIA = re.compile(r"[a-f0-9]{16,64}" + MEDIA_SUFFIX.pattern)
+
+
+def pictures(item):
+    yield from item.get("pictures", {}).get("images", [])
+    for field in ("options", "results"):
+        yield from (entry for entry in item.get(field, []) if entry.get("image"))
+
+
+def visual_files(folder, group, identity):
+    root = folder.parent / "visuals" / group
+    extra = root / identity
+    if extra.resolve().parent == folder.parent.resolve() / "visuals" / group and extra.is_dir() and not extra.is_symlink():
+        for path in sorted(extra.iterdir()):
+            if path.is_file() and not path.is_symlink() and (
+                    path.name == "reply.txt" or MEDIA_SUFFIX.fullmatch(path.suffix.lower())):
+                yield path
 
 
 def digest(value):
@@ -76,10 +94,19 @@ def schema(db):
 def exchange(db, name, data, delivered):
     schema(db)
     with db:
-        db.execute("INSERT OR REPLACE INTO programs VALUES(?,?,?)", (name, json.dumps(data), int(time.time())))
         db.executemany("UPDATE messages SET sent=1 WHERE name=? AND id=?", [(name, i) for i in delivered])
-        return [json.loads(row[0]) for row in db.execute(
-            "SELECT payload FROM messages WHERE name=? AND sent=0 ORDER BY rowid", (name,))]
+        if data is None:
+            return []
+        db.execute("INSERT OR REPLACE INTO programs VALUES(?,?,?)", (name, json.dumps(data), int(time.time())))
+        current = {key for _, _, key in items(data)}
+        pending = []
+        for identity, payload in db.execute("SELECT id,payload FROM messages WHERE name=? AND sent=0 ORDER BY rowid", (name,)).fetchall():
+            message = json.loads(payload)
+            if message["key"] in current:
+                pending.append(message)
+            else:
+                db.execute("UPDATE messages SET sent=-1 WHERE id=?", (identity,))
+        return pending
 
 
 def items(data):
@@ -99,7 +126,7 @@ def board(db):
                     title=data["title"], goal=data["goal"], next=data.get("next"))
         seen = {r[0] for r in db.execute("SELECT key FROM seen WHERE name=?", (name,))}
         replies = {}
-        for payload, sent in db.execute("SELECT payload,sent FROM messages WHERE name=? ORDER BY rowid", (name,)):
+        for payload, sent in db.execute("SELECT payload,sent FROM messages WHERE name=? AND sent>=0 ORDER BY rowid", (name,)):
             msg = json.loads(payload)
             replies.setdefault(msg["key"], []).append(dict(text=msg["text"], sent=bool(sent)))
         active, held = set(data.get("active", [])), set(data.get("held", []))
@@ -131,7 +158,7 @@ def submit(db, name, action, keys, text):
                 raise ValueError
             identity = digest([name, key, action, text])
             msg = dict(id=identity, key=key, item=item["id"], action=action, text=text)
-            db.execute("INSERT OR IGNORE INTO messages VALUES(?,?,?,0)", (identity, name, json.dumps(msg)))
+            db.execute("INSERT INTO messages VALUES(?,?,?,0) ON CONFLICT(id) DO UPDATE SET sent=0 WHERE sent=-1", (identity, name, json.dumps(msg)))
             return
         if action != "seen":
             raise ValueError
@@ -188,7 +215,12 @@ class Handler(BaseHTTPRequestHandler):
         if not self.authorized():
             return self.send_error(403)
         if self.path == "/board":
-            return self.respond(json.dumps(board(database())).encode())
+            try:
+                with closing(database()) as db:
+                    result = board(db)
+            except sqlite3.OperationalError:
+                return self.send_error(503)
+            return self.respond(json.dumps(result).encode())
         if self.path in ("/type/Allo-Regular.woff2", "/type/Allo-Bold.woff2", "/type/Allo-OFL.txt"):
             path = Path(__file__).parent / self.path[1:]
             return self.respond(path.read_bytes(), "font/woff2" if path.suffix == ".woff2" else "text/plain")
@@ -210,7 +242,10 @@ class Handler(BaseHTTPRequestHandler):
             if not 0 < size <= 65536:
                 raise ValueError
             req = json.loads(self.rfile.read(size))
-            submit(database(), req["name"], req["action"], req["keys"], req["text"])
+            with closing(database()) as db:
+                submit(db, req["name"], req["action"], req["keys"], req["text"])
+        except sqlite3.OperationalError:
+            return self.send_error(503)
         except (ValueError, KeyError, TypeError):
             return self.send_error(409)
         self.respond(b"{}")
@@ -226,10 +261,12 @@ if __name__ == "__main__":
         sys.exit(0)
     (HOME / "media").mkdir(parents=True, exist_ok=True)
     if sys.argv[1] == "exchange":
-        print(json.dumps(exchange(database(), **json.load(sys.stdin))))
+        with closing(database()) as db:
+            print(json.dumps(exchange(db, **json.load(sys.stdin))))
     elif sys.argv[1] == "serve" and os.environ.get("INBOX_LOGIN"):
         target = Destination(os.environ["INBOX_DNS"])
-        schema(database())
+        with closing(database()) as db:
+            schema(db)
         with ThreadingHTTPServer(("127.0.0.1", PORT), Handler) as server:
             server.destination = target
             server.serve_forever()

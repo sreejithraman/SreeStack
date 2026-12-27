@@ -1,6 +1,6 @@
 #!/bin/bash
 # Install from the Mac that owns the T3 records. Re-run to deploy a new version.
-set -eu
+set -euo pipefail
 umask 077
 cd "$(dirname "$0")"
 base=.local/state/sreestack-inbox
@@ -16,17 +16,9 @@ import json, sys
 if json.load(sys.stdin)["Self"]["DNSName"].rstrip(".") != sys.argv[1]:
     sys.exit("SSH destination does not match configured inbox")
 ' "$dns"
-ssh "${ssh_opts[@]}" "$peer" "umask 077; mkdir -p $base/media"
-read -r -a web_files <<< "$(python3 -c 'import inbox; print(*inbox.WEB_FILES)')"
-scp "${ssh_opts[@]}" -r inbox.py "${web_files[@]}" type "$peer:$base/"
-ssh "${ssh_opts[@]}" "$peer" bash -s -- "$login" "$dns" <<'REMOTE'
-set -eu
-umask 077
-cd ~/.local/state/sreestack-inbox
-python3 - "$2" <<'PY'
+ssh "${ssh_opts[@]}" "$peer" python3 - "$dns" <<'PY'
 import json, subprocess, sys
-import inbox
-host = inbox.Destination(sys.argv[1]).host
+host = sys.argv[1] + ":10443"
 config = json.loads(subprocess.check_output(["tailscale","serve","status","--json"])) or {}
 if "10443" in (config.get("TCP") or {}):
     handlers = (config.get("Web") or {}).get(host, {}).get("Handlers", {})
@@ -35,12 +27,24 @@ if "10443" in (config.get("TCP") or {}):
 if (config.get("AllowFunnel") or {}).get(host):
     raise SystemExit("Public route refused")
 PY
+stage=$(ssh "${ssh_opts[@]}" "$peer" "umask 077; mkdir -p $base/media && mktemp -d $base/release.XXXXXXXX")
+[[ $stage =~ ^\.local/state/sreestack-inbox/release\.[a-zA-Z0-9]+$ ]]
+read -r -a web_files <<< "$(python3 -c 'import inbox; print(*inbox.WEB_FILES)')"
+scp "${ssh_opts[@]}" -r inbox.py "${web_files[@]}" type "$peer:$stage/"
+ssh "${ssh_opts[@]}" "$peer" bash -s -- "$login" "$dns" "$stage" <<'REMOTE'
+set -eu
+umask 077
+python3 -m py_compile "$3/inbox.py"
+cd ~/.local/state/sreestack-inbox
+ln -s "${3##*/}" "${3##*/}-link"
+mv -Tf "${3##*/}-link" current
+ln -sfn current/inbox.py inbox.py
 mkdir -p ~/.config/systemd/user
 cat > ~/.config/systemd/user/sreestack-inbox.service <<UNIT
 [Unit]
 Description=SreeStack private coordinator inbox
 [Service]
-ExecStart=/usr/bin/python3 %h/.local/state/sreestack-inbox/inbox.py serve
+ExecStart=/usr/bin/python3 %h/.local/state/sreestack-inbox/current/inbox.py serve
 Environment=INBOX_LOGIN=$1
 Environment=INBOX_DNS=$2
 Restart=on-failure

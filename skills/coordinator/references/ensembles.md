@@ -24,7 +24,7 @@ a worker asking for help or a program with many outcomes never starts an ensembl
    ```
 
 3. Launch one unpinned Operations thread in the same T3 project and environment. Give it the user's request,
-   source, holds, group and absolute state path. Its first turn only runs
+   source, holds, group and default absolute state path under the programs root. Its first turn only runs
    `record.py init` under [hosting](hosting.md), with **its own link** as `chief`.
    Have it stop after the initial commit without messaging you or adding the grant
    or outcomes. Read that thread and verify the committed chief. Reuse it on setup retries.
@@ -73,8 +73,16 @@ the handoff. Unbound programs skip this step.
   `updates.py retry --token <token> --state <state>` and claim again. Keep
   uncertain deliveries pending. Never deliver to a changed destination.
   If T3 cannot run the task, keep the inbox current, record the blocker and
-  retain the Operations heartbeat for recovery while the program is active.
-  Do not claim delivery or settle with an unsent final update.
+  retain the Operations heartbeat for recovery.
+
+For the final handoff keep the Operations heartbeat enabled through delivery.
+Run the normal turn-end check and claim. Even after the conversation acknowledges
+a final draft, Operations must read the bound thread and verify that the final
+reply is visible. Use the token from `updates.py status --state <state>` for
+that attempt and run `python3 scripts/updates.py confirm --token <token> --state <state>`.
+If the run failed before posting, use the retry procedure above. If it is queued
+or uncertain, keep the heartbeat and check again on the next wake. Clear the
+heartbeat and settle only after confirmation and an empty delivery queue.
 
 ## Conversation
 
@@ -93,6 +101,6 @@ items and internal activity. Never quote the automation prompt or delivery data.
 Immediately before replying run
 `python3 scripts/updates.py ack --state <state> --token <token>`. If it returns
 `read`, read and fold the additional events into the same reply, then acknowledge
-that batch too. A null read means there is no pending delivery. Never manufacture
+that batch too. Acknowledge an empty event list as well, even if no reply is needed. A null read means there is no pending delivery. Never manufacture
 progress. Keep this conversation pinned after completion. The disabled automation
 can remain for a user-requested continuation. Remove it when retiring the ensemble.

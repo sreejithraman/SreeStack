@@ -11,6 +11,8 @@ and acceptable delay if an event is missed. Honor user cadence/limits; keep 10 m
 owners are running and timing is unknown, and record a timing reason in `next` whenever lengthening
 unchanged waits.
 
+- **Ensemble delivery pending:** keep Operations ticking until the pinned thread
+  receives the update, including when a decision is the only remaining wait.
 - **0 running owners, waiting purely on the user:** pause the heartbeat (`enabled: false`) so idle
   ticks do not burn turns — the user's reply resumes you immediately. `record.py status`
   prints a `hint:` whenever its verdict is `waiting`. On the first ordinary wake or Inbox answer
