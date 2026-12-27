@@ -10,7 +10,8 @@ evidence-backed findings and coverage. You are done when every assigned criterio
 was applied to every changed hunk, or your report names what was not.
 
 Work read-only. The caller owns reviewer selection, tools, fixes, repeat rounds,
-further delegation, and acceptance. To assign a review, prepare it with the
+further delegation, and acceptance. Callers assigning an independent review use
+[reviewer models](references/models.md) and prepare the assessment with the
 [review brief](references/review-brief.md) and
 [Review evidence](references/review-evidence.md).
 

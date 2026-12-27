@@ -29,7 +29,6 @@
     "issues-catch-up": "capability",
     "mac-work": "capability",
     "merge": "workflow",
-    "orchestration": "foundation",
     "pr": "workflow",
     "prototype": "workflow",
     "react-best-practices": "foundation",

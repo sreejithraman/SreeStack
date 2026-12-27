@@ -197,6 +197,20 @@ class RecordCase(unittest.TestCase):
 
 
 class EventTests(RecordCase):
+    def test_private_inbox_does_not_require_site_publication(self):
+        import inbox
+        with mock.patch.object(inbox, "destination", return_value=inbox.Destination("box.demo.ts.net")):
+            _, _, result = self.event("grant", "--hosting", "https://box.demo.ts.net:10443")
+            self.assertIn("page: blocked", result.stdout)
+            root = self.program.folder.parent
+            folder = root / "project/record"
+            shutil.copytree(self.program.folder, folder)
+            with mock.patch.object(record, "programs_root", return_value=root), \
+                    mock.patch("builtins.print"):
+                self.assertEqual(record.Record(folder / "program.json").render(), "current")
+        self.assertIn("private inbox", result.stdout)
+        self.assertNotIn("Publish ", result.stdout)
+
     def test_start_stamps_the_clock_and_changes_only_its_row(self):
         earlier = datetime.now(timezone.utc).replace(microsecond=0)
         changed, after, result = self.event("start", "--work", "W4", "--owner", "Progress owner",
@@ -1000,7 +1014,7 @@ class VerdictCommandTests(RecordCase):
         external = self.run_record("status", "--stale-hours", "1000000").stdout
         self.assertIn("hint: 0 owners running; adjust heartbeat cadence to the expected event", external)
 
-    def test_chief_thread_rotation_warning_in_status_and_once_per_heartbeat(self):
+    def test_chief_thread_size_warning_in_status_and_once_per_heartbeat(self):
         self.assertEqual(chief_thread_id("[Prog](t3-thread://v2/env/chief-1)"), "chief-1")
         self.assertEqual(chief_thread_id("<t3-thread://v2/env/chief-2>"), "chief-2")
         self.assertEqual(chief_thread_id("https://app.t3.codes/threads/env/mcp%3Achief-3"), "mcp:chief-3")
@@ -1022,10 +1036,10 @@ class VerdictCommandTests(RecordCase):
 
         # Real chief still sees the one-time wake (not consumed by old-chief) and status shows exact counts.
         status_out = self.run_record("status", "--stale-hours", "1000000").stdout
-        self.assertIn("note: chief: coordinator thread is large (410 runs, 2500 items; threshold 400 runs / 8000 items); rotate to a fresh thread via record.py move", status_out)
+        self.assertIn("note: chief: coordinator thread is large (410 runs, 2500 items; threshold 400 runs / 8000 items); keep this thread and read the committed record", status_out)
         tick, hb_out = self.heartbeat("--stale-hours", "1000000", "--chief-id", "chief-big")
         self.assertEqual(tick, "wake", "crossing the chief size threshold wakes once")
-        self.assertIn("note: chief (chief-big): coordinator thread is large; rotate to a fresh thread via record.py move", hb_out)
+        self.assertIn("note: chief (chief-big): coordinator thread is large; keep this thread and read the committed record", hb_out)
         self.serve(threads={"thread:A": {"status": "running"}, "chief-big": {"status": "running", "runCount": 411, "itemCount": 2510}})
         self.assertEqual(self.heartbeat("--stale-hours", "1000000", "--chief-id", "chief-big")[0], "quiet",
                          "incrementing counts do not wake every tick")
@@ -1061,8 +1075,8 @@ class VerdictCommandTests(RecordCase):
 
         self.assertIn("timed out", check_chief_thread(state, timed_out))
 
-        # Finished program with a large chief still emits heartbeat: done instead of wake-to-rotate;
-        # and an uncommitted final merge (ready + merged PR) wakes without a spurious rotation warning.
+        # Finished program with a large chief still emits heartbeat: done instead of a size warning;
+        # and an uncommitted final merge (ready + merged PR) wakes without a spurious size warning.
         final_merge_state = program([outcome("A", "ready")])
         final_merge_state["chief"] = "[Prog](t3-thread://v2/env/chief-big)"
         self.program.write(final_merge_state, "2026-11-15T13:00:00Z")
