@@ -11,7 +11,7 @@ import time
 import uuid
 
 import inbox
-from render_dashboard import at_stop, committed, revision
+from render_dashboard import at_stop, committed, digest, layout, revision
 
 
 def path(record):
@@ -129,6 +129,8 @@ def scan(record, state, done):
         for key, value in current.items():
             if value and value != previous.get(key):
                 pending[key] = value
+        if "complete" in pending:
+            data["completionRevision"] = digest(layout(state))
         pending.update(data["staged"])
         discard_stale_confirmations(pending, current)
         data["staged"].clear()
@@ -172,6 +174,10 @@ def action(record, command, token=None, kind=None, work=None, key=None):
         elif command == "read":
             if not lease or "snapshot" in lease:
                 return None
+            # Only a passing turn-end can certify a changed record as complete.
+            if "complete" in pending and data.get("completionRevision") != digest(layout(state)):
+                del pending["complete"]
+                data["previous"].pop("complete", None)
             current = facts(record, state, data["previous"], "complete" in data["previous"])
             for k in list(pending):
                 if k in data["previous"] and pending[k] != current.get(k):
