@@ -577,7 +577,8 @@ def validate(state):
         ("corrections", ENTRY, ()), ("requirements", ENTRY, ()),
         ("approvals", (*ENTRY, "id", "covers", "picks"), ("expires", "revoked")), ("directions", ENTRY, ("until",)),
         ("waits", ("date", "on", "event"), ("work",)),
-        ("discoveries", ("date", "origin", "text", "route"), ("id", "work", "impact", "evidence", "thread", "reply", "status")),
+        ("discoveries", ("date", "origin", "text", "route"),
+         ("id", "work", "impact", "evidence", "thread", "reply", "status", "awaitingDecision")),
     ):
         for index, row in enumerate(records(state.get(name, []), name)):
             known_keys(row, f"{name}[{index}]", (*required, *optional))
@@ -590,6 +591,9 @@ def validate(state):
             if "work" in row:
                 known(row["work"], f"{name}[{index}].work", by_id)
             if name == "discoveries":
+                if "awaitingDecision" in row:
+                    if row.get("status") != "open" or row["awaitingDecision"] not in decision_ids:
+                        raise ValueError(f"discoveries[{index}].awaitingDecision requires an open discovery and a known decision")
                 if "status" in row:
                     one_of(row["status"], DISCOVERY_STATUSES, f"discoveries[{index}].status")
                     if row["status"] == "open":
@@ -769,6 +773,11 @@ def at_stop(row):
             or (row["state"] == "planned" and row.get("required") is False))
 
 
+def awaiting_decision(state, discovery):
+    identity = discovery.get("awaitingDecision")
+    return identity and any(row["id"] == identity and row["status"] == "open" for row in state["decisions"])
+
+
 def assess(state, at, threads, stale_hours=STALE_HOURS):
     """The program verdict and the items behind it."""
     waits = {row.get("work") for row in state.get("waits", [])}
@@ -832,6 +841,8 @@ def assess(state, at, threads, stale_hours=STALE_HOURS):
         ))
     for discovery in state.get("discoveries", []):
         if discovery.get("status") == "open":
+            if awaiting_decision(state, discovery):
+                continue
             impact = f"[{discovery['impact']}] " if discovery.get("impact") else ""
             runnable.append(item("route discovery", discovery["id"], f"{impact}{discovery['text']}", discovery["date"]))
         elif discovery.get("status") == "routed" and discovery.get("reply") == "pending":

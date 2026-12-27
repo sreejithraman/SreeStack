@@ -145,6 +145,40 @@ class Updates(unittest.TestCase):
         with self.assertRaises(ValueError):
             updates.action(self.record, "read")
 
+    def test_filing_decision_reaches_inbox_before_routing_or_sending_a_held_reply(self):
+        from record import Refused, arguments, check_status, record_discovery, settle
+        from render_dashboard import assess, validate
+        self.bind()
+        at = "2026-12-08T01:30:00Z"
+        self.state["work"] = [outcome("A", "landed")]
+        self.state["decisions"] = [dict(id="A-D1", question="File externally?", date=at,
+                                        source="Closing report", status="open", blocks=[])]
+        self.state["discoveries"] = [
+            dict(id="A-F1", date=at, origin="review", text="Retry failure", work="A", status="open",
+                 route="pending", awaitingDecision="A-D1", thread="PRRT_1", reply="pending"),
+            dict(id="A-F2", date=at, origin="report", text="Missing docs", work="A", status="open",
+                 route="pending", awaitingDecision="A-D1"),
+        ]
+        self.commit()
+        args = arguments().parse_args(["status", "--state", str(self.record.file), "--turn-end"])
+        with patch("builtins.print"), patch.object(self.record, "render", return_value="current"):
+            self.assertEqual(check_status(args, self.record, None, None)["verdict"], "waiting")
+        self.assertEqual(updates.action(self.record, "claim")["events"][0]["id"], "A-D1")
+        with self.assertRaisesRegex(Refused, "A-D1"):
+            record_discovery(self.state, at, identity="A-F1", route="Premature")
+        settle(self.state, at, "A-D1", "File", "answered", source="User")
+
+        def routes():
+            return [(item["kind"], item["id"]) for item in assess(validate(self.state), at, {})["runnable"]
+                    if item["id"].startswith("A-F")]
+
+        self.assertEqual(routes(), [("route discovery", "A-F1"), ("route discovery", "A-F2")])
+        for identity in ("A-F1", "A-F2"):
+            record_discovery(self.state, at, identity=identity, route="Issue #42")
+        self.assertEqual(routes(), [("send deferred reply", "A-F1")])
+        record_discovery(self.state, at, identity="A-F1", reply_sent=True)
+        self.assertEqual(routes(), [])
+
     def test_completion_only_after_a_clean_passing_turn_end(self):
         from record import arguments, check_status
         self.bind()

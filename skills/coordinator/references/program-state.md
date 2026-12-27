@@ -78,7 +78,8 @@ compaction scratchpad:
 
 ## Rare hand edits
 
-For fields with no CLI flag yet (`corrections`, `requirements`, `directions`,
+For fields with no CLI flag yet (new coordinator-authored decisions,
+`discoveries[].awaitingDecision`, `corrections`, `requirements`, `directions`,
 `revisits`, `tickets`, `owner.resources`/`handled`/`tasks`), edit `program.json` in
 place — never regenerate the whole file — using `date -u +%Y-%m-%dT%H:%M:%SZ` for timestamps:
 
@@ -129,7 +130,8 @@ Omitted fields stay unchanged.
 ingests new `asks` with `status: "untriaged"` (keeping `status` `runnable` and blocking publishing
 until triaged with `resolve`, `bounce`, or `escalate`), and ingests new `followups` into
 `discoveries` with `status: "open"` (`route: "pending"`), which makes `status` return `runnable`
-until routed via `record.py discovery`.
+until routed via `record.py discovery`, except while waiting on an open Inbox decision
+named by `awaitingDecision`. Closing that decision makes routing runnable again.
 `report` cannot mark a layer merged — run `status` afterward to read merges from GitHub. Record
 prose-only report fields (`owner.resources`, `owner.handled`, `owner.tasks`, `provisional`) when
 present.
@@ -145,8 +147,8 @@ enforced by `record.py` and `render_dashboard.py`:
 - **Halting vs. non-halting phases:** `start`, `access`, and `proof` halt work; `acceptance` and
   `landing` let building/proof continue (and cover a shown Try or ready stop).
 - **Runnable triggers:** untriaged owner asks (`triage ask`), unstarted ready rows, idle owners with
-  no wait/blocker/halting decision, unapplied answers or bounces, unrouted open discoveries
-  (`followups`), routed discoveries with a pending held deferred PR reply (`reply: "pending"`), or a
+  no wait/blocker/halting decision, unapplied answers or bounces, unrouted discoveries without
+  an open filing decision, routed discoveries with a pending held PR reply (`reply: "pending"`), or a
   reversible recommended decision halting startable work (provisional start). `status` also flags
   `buried blocker` in `attention` whenever non-planned `work.blocked` is set without an open or
   untriaged decision covering it.

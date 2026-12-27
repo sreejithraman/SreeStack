@@ -466,7 +466,8 @@ reports, dashboard publish wakes, and quiet heartbeats that add nothing for the 
 decide, or unblock end with a single short acknowledgement line (never an empty turn, which some
 ACP harnesses reject as a provider error). Before accepting delegated results or settling
 owner threads, the coordinator checks for missed actionable findings and records their
-disposition, retaining ownership through an Inbox decision when filing is blocked.
+disposition. When filing is blocked, `discoveries[].awaitingDecision` holds routing
+and any PR reply until the coordinator's Inbox decision closes.
 Diverging PRs (scope expansion beyond
 declared scope / ~2× diff growth, or non-converging regressions across passes) stop and split or
 escalate, while converging review passes finish hands-off. User-solvable blocks and ready-to-land

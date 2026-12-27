@@ -427,12 +427,18 @@ class ReportTests(RecordCase):
                 if end == "scrapped":
                     self.event("work", "--id", "W1", "--scrap")
                 finished = self.head()["work"]
+                self.write_report({"outcome": "W1", "state": "building"})
+                self.refused("report", "--work", "W1", message=f"W1 is already {end}")
                 self.write_report({
                     "outcome": "W1", "state": "building" if end == "done" else "ready",
+                    "layers": [], "blocked": "Old blocker", "waits": [{"on": "CI", "event": "green"}],
+                    "asks": [{"id": "W1-D9", "question": "Retry?"}],
                     "followups": [{"id": "W1-F1", "text": "Retry flake", "thread": "PRRT_1"}],
                 })
                 _, reported, _ = self.event("report", "--work", "W1")
                 self.assertEqual(reported["work"], finished)
+                self.assertFalse(reported["decisions"])
+                self.assertFalse(reported.get("waits"))
                 _, routed, _ = self.event("discovery", "--id", "W1-F1", "--route", "Issue #42")
                 tasks = assess(routed, at, {})["runnable"]
                 self.assertEqual([(task["kind"], task["id"]) for task in tasks],

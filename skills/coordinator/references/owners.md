@@ -53,8 +53,13 @@ Reuse an existing issue or an accepted handoff first. File a new issue only
 for independently actionable work with evidence and permission under the grant.
 Confirm first on external repos.
 
-If filing is necessary but permission or a tracker is missing, keep responsibility.
-Open a program Inbox decision without blocking finished work. Record yourself
-and the decision ID as the discovery's route (`discovery --id <ID> --route
-"Coordinator owns <decision ID>"`). An unrouted discovery prevents turn-end
-delivery. Apply the answer and record the final disposition on that decision.
+If filing needs permission or a tracker, the coordinator keeps responsibility.
+In one [validated record edit](program-state.md#rare-hand-edits), add an open
+[Inbox decision](decisions.md#inbox-items) with the discovery ID as its source
+and set `awaitingDecision` on the open discovery to that decision's ID.
+Use `blocks: []` when no active work is blocked. Leave the route pending and
+hold any PR reply. The decision can now reach the user at turn-end.
+
+After the decision closes, check authority, act on the answer and record the
+actual issue, accepted owner or drop reason with `discovery --id <ID> --route
+"<disposition>"`. Only then send that route to the PR owner for any held reply.

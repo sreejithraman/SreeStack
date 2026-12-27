@@ -27,7 +27,7 @@ from urllib.parse import unquote, urlsplit
 from render_dashboard import (ACTIVE, APPROVAL_KEYS, BOUNCED_ENTRY, DECISION_KEYS, DISCOVERY_IMPACTS, FINISH_LINES, GRANT, HALTING, IMAGE_SUFFIXES, LAYER_KEYS,
                               LIVE_LAYERS, OWNER_KEYS, OPTION_KEYS, PENDING_LANDINGS, PHASES, PICTURE_SHAPES,
                               PROGRAM_KEYS, READY_LAYERS, RESERVED_CLASSES, STALE_HOURS, STATES, TERMINAL, WORK_KEYS,
-                              UntriagedAsks, assess, blocking_decisions, check_pictures, committed, content_name,
+                              UntriagedAsks, assess, awaiting_decision, blocking_decisions, check_pictures, committed, content_name,
                               dead_base, effective_finish, fields, git, git_env, known_keys, layout, now, observation,
                               page_files, parse_time, pending_landing, place, quoted, recorded_threads, records,
                               revision, stage_page, untriaged_decisions, unsatisfied, url, validate)
@@ -37,7 +37,7 @@ VERDICTS = ("pass", "fail", "blocked", "untested")
 REPORT_KEYS = ("outcome", "state", "finishLine", "layers", "proof", "shown", "asks", "followups", "waits", "blocked")
 ASK_KEYS = ("id", "question", "context", "pictures", "meanwhile", "recommendation", "options", "weight", "phase", "links", "supersedes")
 FOLLOWUP_KEYS = ("id", "text", "evidence", "impact", "thread")
-DISCOVERY_KEYS = ("id", "date", "origin", "work", "impact", "text", "evidence", "thread", "reply", "route", "status")
+DISCOVERY_KEYS = ("id", "date", "origin", "work", "impact", "text", "evidence", "thread", "reply", "route", "status", "awaitingDecision")
 ROUTES = {
     "top-level": "`t3_thread_send` to the coordinator",
     "adopted": "`t3_thread_send` to the coordinator",
@@ -1032,8 +1032,11 @@ def record_discovery(state, at, identity=None, add=False, origin=None, work=None
         raise Refused(f"no discovery {identity}")
     if target.get("status") == "routed":
         raise Refused(f"discovery {identity} is already routed ({target['route']})")
+    if awaiting_decision(state, target):
+        raise Refused(f"discovery {identity} awaits Inbox decision {target['awaitingDecision']}")
     if route.strip().lower() == "pending":
         raise Refused("routing a discovery needs a concrete destination, not 'pending'")
+    target.pop("awaitingDecision", None)
     target["route"] = route.strip()
     put(target, "status", "routed", DISCOVERY_KEYS)
     notes = []
