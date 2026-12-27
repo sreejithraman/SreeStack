@@ -48,7 +48,7 @@ PROGRAM_KEYS = ("title", "goal", "finishLine", "demo", "chief", "hosting", "next
 GRANT = ("date", "source", "start", "resolve", "user")
 APPROVAL_KEYS = ("id", "date", "source", "text", "covers", "picks", "expires", "revoked")
 DECISION_KEYS = ("id", "question", "date", "source", "status", "reopened", "supersedes", "escalation", "context", "pictures", "meanwhile", "recommendation",
-                 "options", "weight", "blocks", "links", "answer", "answerSource", "basis", "rationale", "applied", "hold")
+                 "options", "weight", "blocks", "holdsDiscoveries", "links", "answer", "answerSource", "basis", "rationale", "applied", "hold")
 OPTION_KEYS = ("label", "effect", "image", "recommended", "reversible")
 PICTURE_SHAPES = {"side-by-side": (2, 3), "before-after": (2, 2), "sequence": (2, 8)}  # shape: (fewest, most) images
 WORK_KEYS = ("id", "title", "repo", "kind", "state", "description", "scope", "sources", "tickets", "finishLine",
@@ -604,6 +604,11 @@ def validate(state):
     discovery_ids = [row["id"] for row in state.get("discoveries", []) if "id" in row]
     if len(discovery_ids) != len(set(discovery_ids)):
         raise ValueError("discoveries contain duplicate ids")
+    for row in decisions:
+        path = f"decisions[{row['id']}].holdsDiscoveries"
+        for identity in strings(row.get("holdsDiscoveries", []), path):
+            if identity not in discovery_ids:
+                raise ValueError(f"{path} names missing discovery {identity}")
     for row in state.get("landings", []):
         validate_landing(row, by_id)
     return state
@@ -769,6 +774,11 @@ def at_stop(row):
             or (row["state"] == "planned" and row.get("required") is False))
 
 
+def awaiting_decision(state, identity):
+    return next((row["id"] for row in state["decisions"]
+                 if row["status"] == "open" and identity in row.get("holdsDiscoveries", [])), None)
+
+
 def assess(state, at, threads, stale_hours=STALE_HOURS):
     """The program verdict and the items behind it."""
     waits = {row.get("work") for row in state.get("waits", [])}
@@ -831,6 +841,8 @@ def assess(state, at, threads, stale_hours=STALE_HOURS):
             f"{open_decision_count} open decisions exceed {MAX_OPEN_DECISIONS}; resolve routine asks, bounce incomplete ones, or batch non-blocking picks",
         ))
     for discovery in state.get("discoveries", []):
+        if awaiting_decision(state, discovery.get("id")):
+            continue
         if discovery.get("status") == "open":
             impact = f"[{discovery['impact']}] " if discovery.get("impact") else ""
             runnable.append(item("route discovery", discovery["id"], f"{impact}{discovery['text']}", discovery["date"]))
