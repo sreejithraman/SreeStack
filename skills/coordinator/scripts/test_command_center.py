@@ -932,10 +932,13 @@ class PrivateInboxTests(CommandCenterCase):
         page = self.open_page(PHONE, """
           window.fetch = async () => ({ok:true,json:async()=>[{
             title:'Photos',name:'photos',goal:'Sync',synced:1000,work:[],
-            decisions:[{question:'What changed?',key:'one',replies:[]}]}]})
+            undelivered:[{item:'D1',text:'Keep blue',action:'answer'}],
+            decisions:[{id:'D1',question:'What changed?',key:'one',replies:[]}]}]})
         """)
         page.click('.message')
-        self.assertTrue(page.run("!!document.querySelector('article textarea')"))
+        self.assertIn("Not delivered", page.text())
+        page.click('article .reply button')
+        self.assertEqual(page.run("document.querySelector('article textarea').value"), "Keep blue")
 
     def test_inbox_previews_open_into_full_decisions(self):
         page = self.open_page(PHONE, """

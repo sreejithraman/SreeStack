@@ -246,6 +246,7 @@ function createViews(submit) {
       const note = el(parent,'div',null,'reply')
       el(note,'small',r.sent?'Sent to T3':'Saved · awaiting delivery')
       el(note,'p',r.text)
+      if (r.action==='answer') el(note,'small','Confirm reserved actions in T3')
     }
     const id = p.name + '/' + item.key
     if (!decision) {
@@ -258,6 +259,18 @@ function createViews(submit) {
         if (feedback.open && feedback.matches(':focus-within')) field.focus()
       })
       parent = feedback
+    }
+    for (const reply of p.undelivered || []) {
+      if (reply.item!==item.id || (reply.action==='feedback')===decision) continue
+      const note = el(parent,'div',null,'reply')
+      el(note,'small','Not delivered · item changed')
+      el(note,'p',reply.text)
+      button(note,'Edit reply',()=>{
+        if (field.value && !confirm('Replace this draft?')) return
+        field.value = reply.text
+        drafts.set(id,reply.text)
+        field.focus()
+      })
     }
     const field = composer(parent,decision,drafts.get(id),text=>drafts.set(id,text),
       (action,text)=>submit(p,action,[item],text))

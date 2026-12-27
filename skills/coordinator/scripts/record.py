@@ -1631,7 +1631,7 @@ def heartbeat_resume_cue(state, prev_running, cur_running):
     )
 
 
-def show(assessment, state=None):
+def show(assessment, state=None, *, bound=False):
     print(f"verdict: {assessment['verdict']} (digest {assessment['digest']})")
     for group in ("runnable", "working", "waiting", "attention"):
         for entry in assessment[group]:
@@ -1641,7 +1641,10 @@ def show(assessment, state=None):
             print(f"{entry['kind']}: {entry['id']}: {entry['text']}{since}{pointer}")
     if assessment["verdict"] == "waiting":
         print(f"say: {waiting_line(assessment)}")
-        print(f"hint: {waiting_cadence_hint(assessment, state)}")
+        if bound:
+            print("hint: Keep Operations awake through confirmation. Pause only for a pure user wait after delivery.")
+        else:
+            print(f"hint: {waiting_cadence_hint(assessment, state)}")
 
 
 # Command line.
@@ -2231,7 +2234,7 @@ def check_status(args, record, read_pr, read_thread):
         check_chief_ownership(state, getattr(args, "chief_id", None))
         threads = read_owners(state, read_thread)
         result = assess(state, at, threads, args.stale_hours)
-        show(result, state)
+        show(result, state, bound=updates.path(record).exists())
         dirty = bool(record.dirty())
         if dirty:
             print(f"uncommitted: {record.file.name} has a change; settle it before the turn ends")
@@ -2240,20 +2243,21 @@ def check_status(args, record, read_pr, read_thread):
             print(f"unrecorded: the owner state of {', '.join(moved)} moved since status recorded it; run status and publish")
         hb_val = state.get("grant", {}).get("heartbeat")
         heartbeat_active = result["verdict"] == "done" and not automation_cleared(hb_val)
-        bound = updates.path(record).exists()
-        if heartbeat_active and not bound:
+        page_status = record.render()
+        result |= {"uncommitted": dirty, "unrecorded": moved, "heartbeatActive": heartbeat_active,
+                   "notes": [], "page": page_status}
+        ready = page_status == "current" and not dirty and not moved and result["verdict"] != "runnable"
+        notice = updates.scan(record, state, result["verdict"] == "done") if ready else None
+        must_clear = heartbeat_active and not updates.reminder(record, state)
+        if must_clear and (ready or not updates.path(record).exists()):
             print(
                 f"heartbeat: program is done but grant.heartbeat is not cleared ({hb_val or 'unset'}); "
                 f"delete the scheduled task and record `record.py grant --heartbeat \"None (program done)\"` "
                 f"(see {ref('lifecycle.md', 'heartbeat')})"
             )
-        page_status = record.render()
-        result |= {"uncommitted": dirty, "unrecorded": moved, "heartbeatActive": heartbeat_active,
-                   "notes": [], "page": page_status}
-        result["passes"] = (result["page"] == "current" and not dirty and not moved
-                            and (not heartbeat_active or bound) and result["verdict"] != "runnable")
+        result["passes"] = ready and not must_clear
         if result["passes"]:
-            if notice := updates.scan(record, state, result["verdict"] == "done"):
+            if notice:
                 result["update"] = notice
                 print(f"coordinator update: {notice}. Follow {ref('ensembles.md', 'delivery')} before ending.")
             record.remember(result["digest"], running=len(result["working"]))
@@ -2278,7 +2282,7 @@ def check_status(args, record, read_pr, read_thread):
         notes.append(chief_note)
     for line in notes:
         print(f"note: {line}")
-    show(result, state)
+    show(result, state, bound=updates.path(record).exists())
     page_status = record.render()
     return result | {"notes": notes, "page": page_status}
 
@@ -2333,7 +2337,7 @@ def heartbeat(args, record, read_pr, read_thread, at):
         print(f"heartbeat: wake. Check chief in HEAD:program.json. Re-read {skill}, run status, and act on what it lists.")
         for note in fresh:
             print(f"note: {note}")
-        show(result, state)
+        show(result, state, bound=updates.path(record).exists())
     else:
         tick = "quiet"
         print(f"heartbeat: quiet ({result['verdict']}, digest {result['digest']}). Skip SKILL.md and end the turn with a one-line acknowledgement (never empty text).")

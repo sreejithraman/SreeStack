@@ -92,14 +92,14 @@ class Updates(unittest.TestCase):
         os.environ["T3CODE_THREAD_ID"] = "pin"
         batch = updates.action(self.record, "read")
         self.assertEqual(batch["events"], [{"kind": "review", "work": ["A", "B"]}])
-        updates.action(self.record, "ack", token=batch["token"])
         os.environ["T3CODE_THREAD_ID"] = "ops"
+        updates.action(self.record, "confirm", token=batch["token"])
         self.assertIsNone(updates.scan(self.record, self.state, False))
         self.state["work"][1] = outcome("B", "building")
         self.commit()
         self.assertEqual(updates.scan(self.record, self.state, False), "claim")
 
-    def test_retry_reuses_pending_work_and_ack_never_drops_a_later_change(self):
+    def test_retry_reuses_pending_work_and_confirmation_never_drops_a_later_change(self):
         self.bind()
         self.state["work"] = [outcome("A", "building")]
         self.commit()
@@ -120,16 +120,14 @@ class Updates(unittest.TestCase):
         os.environ["T3CODE_THREAD_ID"] = "pin"
         batch = updates.action(self.record, "read")
         with self.assertRaises(ValueError):
-            updates.action(self.record, "ack", token=claim["token"])
+            updates.action(self.record, "confirm", token=batch["token"])
         os.environ["T3CODE_THREAD_ID"] = "ops"
         updates.action(self.record, "flag", kind="milestone", work="A", key="beta")
         updates.scan(self.record, self.state, False)
-        os.environ["T3CODE_THREAD_ID"] = "pin"
-        self.assertEqual(updates.action(self.record, "ack", token=batch["token"]), "read")
-        remaining = updates.action(self.record, "read")
+        self.assertEqual(updates.action(self.record, "status")["batch"], batch["events"])
+        self.assertEqual(updates.action(self.record, "confirm", token=batch["token"]), "claim")
+        remaining = updates.action(self.record, "claim")
         self.assertEqual([e["kind"] for e in remaining["events"]], ["milestone"])
-        updates.action(self.record, "ack", token=remaining["token"])
-        self.assertIsNone(updates.action(self.record, "read"))
 
     def test_stale_decision_is_filtered_and_chief_change_fails_closed(self):
         self.bind()
@@ -187,7 +185,6 @@ class Updates(unittest.TestCase):
             if interruption != "queued":
                 os.environ["T3CODE_THREAD_ID"] = "pin"
                 updates.action(self.record, "read")
-                updates.action(self.record, "ack", token=token)
                 os.environ["T3CODE_THREAD_ID"] = "ops"
                 self.assertEqual(updates.action(self.record, "status")["due"], "check-delivery")
             if interruption:
@@ -196,6 +193,64 @@ class Updates(unittest.TestCase):
         self.assertIsNone(updates.scan(self.record, self.state, True))
         self.assertFalse(updates.action(self.record, "status")["events"])
         self.assertEqual(tick()["heartbeat"], "done")
+        with patch("builtins.print"), patch.object(self.record, "render", return_value="current"):
+            self.assertFalse(check_status(args, self.record, None, lambda _: {"status": "idle"})["passes"])
+            self.state["grant"]["heartbeat"] = "None (program done)"
+            self.commit()
+            self.assertTrue(check_status(args, self.record, None, lambda _: {"status": "idle"})["passes"])
+
+    def test_continuation_invalidates_earlier_final_draft(self):
+        self.bind()
+        self.state["work"] = [outcome("A", "landed")]
+        self.commit()
+        updates.scan(self.record, self.state, True)
+        token = updates.action(self.record, "claim")["token"]
+        os.environ["T3CODE_THREAD_ID"] = "pin"
+        updates.action(self.record, "read")
+        os.environ["T3CODE_THREAD_ID"] = "ops"
+        self.state["work"].append(outcome("B", "building"))
+        self.commit()
+        updates.scan(self.record, self.state, False)
+        self.state["work"][1] = outcome("B", "landed")
+        self.commit()
+        self.assertEqual(updates.scan(self.record, self.state, True), "claim")
+        with self.assertRaises(ValueError):
+            updates.action(self.record, "confirm", token=token)
+
+    def test_decision_draft_survives_interruption_and_retries(self):
+        self.bind()
+        self.state["decisions"] = [{"id": "D1", "status": "open", "question": "Hold?"}]
+        self.commit()
+        updates.scan(self.record, self.state, False)
+        claim = updates.action(self.record, "claim")
+        os.environ["T3CODE_THREAD_ID"] = "pin"
+        updates.action(self.record, "read")
+        os.environ["T3CODE_THREAD_ID"] = "ops"
+        self.assertEqual(updates.reminder(self.record, self.state), "check-delivery")
+        updates.action(self.record, "retry", token=claim["token"])
+        self.assertEqual(updates.action(self.record, "claim")["events"], claim["events"])
+
+    def test_phone_answer_prompts_once_for_confirmation_on_current_decision(self):
+        import inbox_sync
+        self.bind()
+        self.state["decisions"] = [{"id": "D1", "status": "open", "question": "Ship?"}]
+        self.commit()
+        updates.scan(self.record, self.state, False)
+        first = updates.action(self.record, "claim")
+        os.environ["T3CODE_THREAD_ID"] = "pin"
+        updates.action(self.record, "read")
+        os.environ["T3CODE_THREAD_ID"] = "ops"
+        updates.action(self.record, "confirm", token=first["token"])
+        with patch.object(inbox_sync, "verify", return_value={"chief": self.state["chief"], "submission": {"action": "answer", "item": "D1"}}):
+            for _ in range(2):
+                updates.action(self.record, "request", key="a" * 64)
+        self.assertEqual(updates.scan(self.record, self.state, False), "claim")
+        claim = updates.action(self.record, "claim")
+        self.assertEqual([e["kind"] for e in claim["events"]], ["confirmation"])
+        self.state["decisions"][0]["status"] = "answered"
+        self.commit()
+        os.environ["T3CODE_THREAD_ID"] = "pin"
+        self.assertEqual(updates.action(self.record, "read")["events"], [])
 
     def test_operations_cannot_rotate_a_bound_program(self):
         import record

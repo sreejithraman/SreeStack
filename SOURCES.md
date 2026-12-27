@@ -444,7 +444,7 @@ is the sole writer and receives owner reports, PR watches, inbox replies and
 heartbeats. A local outbox in the record's Git directory batches decisions,
 visual reviews, regressions, explicit milestones and risks, and completion.
 Operations runs a disabled, conversation-bound automation on demand via T3 MCP.
-The conversation verifies and acknowledges each batch. See
+The conversation reads one batch and Operations confirms the visible reply. See
 `references/ensembles.md` and `scripts/updates.py`. Existing programs keep
 their routes.
 

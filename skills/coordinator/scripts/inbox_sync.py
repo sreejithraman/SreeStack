@@ -131,14 +131,13 @@ def verify(name, identity):
     if data and identity == inbox.digest([name, msg["key"], msg["action"], msg["text"]]):
         for _, item, key in inbox.items(data):
             if key == msg["key"] and item["id"] == msg["item"]:
-                print(json.dumps(dict(chief=data["chief"], submission=msg)))
-                return
+                return dict(chief=data["chief"], submission=msg)
     raise ValueError("Stale or mismatched submission")
 
 
 if __name__ == "__main__":
     if sys.argv[1:2] == ["verify"]:
-        verify(*sys.argv[2:])
+        print(json.dumps(verify(*sys.argv[2:])))
         sys.exit(0)
     target = inbox.destination()
     for file in sorted(ROOT.glob("*/record/program.json"), reverse=True):

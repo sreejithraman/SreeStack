@@ -92,7 +92,7 @@ def due(data):
         return None
     if not data["lease"]:
         return "claim"
-    if data["lease"].get("drafted") or time.time() - data["lease"]["at"] > 1800:
+    if data["lease"].get("snapshot") or time.time() - data["lease"]["at"] > 1800:
         return "check-delivery"
     return None
 
@@ -105,6 +105,14 @@ def reminder(record, state):
             return due(data) or ("in-flight" if data["lease"] else None)
 
 
+def discard_stale_confirmations(pending, current):
+    for key, event in list(pending.items()):
+        if event["kind"] == "confirmation":
+            decision = current.get("decision/" + event["id"])
+            if not decision or decision["revision"] != event["revision"]:
+                del pending[key]
+
+
 def scan(record, state, done):
     file = path(record)
     if not file.exists():
@@ -114,13 +122,18 @@ def scan(record, state, done):
         require(data["operations"])
         previous, pending = data["previous"], data["pending"]
         current = facts(record, state, previous, done)
+        if "complete" in previous and "complete" not in current:
+            data["lease"] = None
         for key in previous.keys() - current.keys():
             pending.pop(key, None)
         for key, value in current.items():
             if value and value != previous.get(key):
                 pending[key] = value
         pending.update(data["staged"])
+        discard_stale_confirmations(pending, current)
         data["staged"].clear()
+        if not events(data):
+            data["lease"] = None
         data["previous"] = current
         return due(data)
 
@@ -129,9 +142,21 @@ def action(record, command, token=None, kind=None, work=None, key=None):
     with locked(path(record)) as data:
         state = committed(record.file)
         check_route(data, state)
-        require(data["coordinator" if command in ("read", "ack") else "operations"])
+        require(data["coordinator" if command == "read" else "operations"])
         lease, pending = data["lease"], data["pending"]
-        if command == "flag":
+        if command == "request":
+            from inbox_sync import verify
+            receipt = verify(record.file.parent.parent.name, key)
+            msg = receipt["submission"]
+            decision = next((d for d in state["decisions"] if d["id"] == msg["item"] and d["status"] == "open"), None)
+            if msg["action"] != "answer" or not decision or receipt["chief"] != state["chief"]:
+                raise ValueError("Expected a current answer for this program")
+            identity = "confirmation/" + key
+            if identity not in data["flags"]:
+                data["flags"].append(identity)
+                data["staged"]["confirmation/" + msg["item"]] = dict(
+                    kind="confirmation", id=msg["item"], key=key, revision=revision(decision))
+        elif command == "flag":
             if kind not in ("milestone", "risk") or not re.fullmatch(r"[a-z0-9-]{1,64}", key or ""):
                 raise ValueError("Use a stable event key and milestone or risk")
             if work not in {row["id"] for row in state["work"]}:
@@ -145,43 +170,39 @@ def action(record, command, token=None, kind=None, work=None, key=None):
                 return None
             lease = data["lease"] = dict(token=uuid.uuid4().hex, at=time.time())
         elif command == "read":
-            if not lease:
+            if not lease or "snapshot" in lease:
                 return None
             current = facts(record, state, data["previous"], "complete" in data["previous"])
             for k in list(pending):
                 if k in data["previous"] and pending[k] != current.get(k):
                     del pending[k]
+            discard_stale_confirmations(pending, current)
             batch = events(data)
             review = any(e["kind"] == "review" for e in batch)
             lease["snapshot"] = {k: v for k, v in pending.items() if review or v["kind"] != "visual"}
+            if not batch:
+                data["lease"] = None
             return dict(events=batch, token=lease["token"])
-        elif command in ("ack", "confirm", "retry"):
+        elif command in ("confirm", "retry"):
             if not lease or token != lease["token"]:
                 raise ValueError("Stale delivery token")
-            if command == "confirm" and not lease.get("drafted"):
-                raise ValueError("No final reply drafted")
-            if command != "retry":
-                if "snapshot" not in lease:
-                    raise ValueError("Read the update first")
-                if command == "ack" and "complete" in lease["snapshot"]:
-                    lease["drafted"] = True
-                    return None
+            if command == "confirm":
+                if not lease.get("snapshot"):
+                    raise ValueError("The conversation has not read this batch")
                 for k, event in lease["snapshot"].items():
                     if pending.get(k) == event:
                         del pending[k]
-                if command == "ack" and events(data):
-                    data["lease"] = dict(token=uuid.uuid4().hex, at=time.time())
-                    return "read"
             data["lease"] = None
             return due(data)
         return dict(task=data["task"], coordinator=data["coordinator"], token=lease and lease["token"],
-                    due=due(data), events=events(data))
+                    due=due(data), events=events(data),
+                    batch=events({"pending": lease["snapshot"]}) if lease and "snapshot" in lease else None)
 
 
 if __name__ == "__main__":
     from record import Record
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=("bind", "flag", "claim", "read", "ack", "confirm", "retry", "status"))
+    parser.add_argument("command", choices=("bind", "flag", "request", "claim", "read", "confirm", "retry", "status"))
     parser.add_argument("--state", type=Path, required=True)
     for name in ("token", "kind", "work", "key"):
         parser.add_argument("--" + name)

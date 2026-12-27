@@ -190,6 +190,17 @@ function draw() {
     Inbox:lists.Inbox.length,
     Review:lists.Review.reduce((n,x)=>n+x.items.length,0)
   },label=>navigate('#'+label.toLowerCase()+suffix(project)))
+  if (view==='Inbox') {
+    const missed = (project?[project]:pages).flatMap(p=>(p.undelivered || []).map(r=>({p,r})))
+    if (missed.length) {
+      const panel = el(content,'details',null,'reply')
+      el(panel,'summary','Not delivered · '+missed.length)
+      for (const {p,r} of missed) {
+        el(panel,'small',p.title+' · '+r.item+' changed')
+        el(panel,'p',r.text)
+      }
+    }
+  }
   if (!list.length) {
     const empty = el(content,'article',null,'empty')
     icon(empty,pages.length?'check':'Progress')

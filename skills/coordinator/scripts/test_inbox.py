@@ -41,7 +41,9 @@ class InboxTest(unittest.TestCase):
         self.program["decisions"][0]["question"] = "New question?"
         self.assertEqual(self.sync(), [])
         inbox.exchange(self.db, "project", None, ["old delivery"])
-        self.assertEqual(inbox.board(self.db)[0]["decisions"][0]["question"], "New question?")
+        page = inbox.board(self.db)[0]
+        self.assertEqual(page["decisions"][0]["question"], "New question?")
+        self.assertEqual(page["undelivered"], [{"item": "d", "text": "Yes", "action": "answer"}])
 
     def test_unrelated_pending_input_and_stale_keys_stop_delivery(self):
         import inbox_sync
@@ -97,6 +99,12 @@ class InboxTest(unittest.TestCase):
                 conn.request("GET", "/media/0123456789abcdef.mp4", headers=dict(headers, Range="bytes=1-2"))
                 res = conn.getresponse()
                 self.assertEqual((res.status, res.read()), (206, b"ov"))
+                with patch.object(inbox, "database", side_effect=sqlite3.OperationalError("busy")):
+                    conn.request("GET", "/board", headers=headers)
+                    self.assertEqual(conn.getresponse().status, 503)
+                    conn.request("POST", "/reply", "{}", headers | {
+                        "Origin": server.destination.url, "Content-Type": "application/json"})
+                    self.assertEqual(conn.getresponse().status, 503)
                 conn.close()
             finally:
                 server.shutdown()
@@ -154,10 +162,9 @@ class InboxTest(unittest.TestCase):
                 notify.assert_called_once()
                 self.assertNotIn("Change the layout", notify.call_args.args[1])
                 self.assertIn("cannot grant", notify.call_args.args[1])
-                with patch.object(inbox_sync, "ROOT", container.parent), patch.object(inbox, "destination", return_value=target), \
-                        patch("builtins.print") as response:
-                    inbox_sync.verify("project", inbox.digest(["project", item["key"], "feedback", "Change the layout"]))
-                    self.assertIn("Change the layout", response.call_args.args[0])
+                with patch.object(inbox_sync, "ROOT", container.parent), patch.object(inbox, "destination", return_value=target):
+                    receipt = inbox_sync.verify("project", inbox.digest(["project", item["key"], "feedback", "Change the layout"]))
+                    self.assertEqual(receipt["submission"]["text"], "Change the layout")
                 self.assertEqual(notify.call_args.args[0], "current")
                 self.assertTrue(inbox.board(self.db)[0]["work"][0]["replies"][0]["sent"])
 

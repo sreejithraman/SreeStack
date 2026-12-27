@@ -122,13 +122,16 @@ def board(db):
     result = []
     for name, raw, synced in db.execute("SELECT * FROM programs ORDER BY name DESC"):
         data = json.loads(raw)
-        page = dict(name=name, synced=synced, work=[], decisions=[],
+        page = dict(name=name, synced=synced, work=[], decisions=[], undelivered=[],
                     title=data["title"], goal=data["goal"], next=data.get("next"))
         seen = {r[0] for r in db.execute("SELECT key FROM seen WHERE name=?", (name,))}
         replies = {}
-        for payload, sent in db.execute("SELECT payload,sent FROM messages WHERE name=? AND sent>=0 ORDER BY rowid", (name,)):
+        for payload, sent in db.execute("SELECT payload,sent FROM messages WHERE name=? ORDER BY rowid", (name,)):
             msg = json.loads(payload)
-            replies.setdefault(msg["key"], []).append(dict(text=msg["text"], sent=bool(sent)))
+            if sent == -1:
+                page["undelivered"].append({field: msg[field] for field in ("item", "action", "text")})
+            else:
+                replies.setdefault(msg["key"], []).append(dict(text=msg["text"], action=msg["action"], sent=bool(sent)))
         active, held = set(data.get("active", [])), set(data.get("held", []))
         for group, item, key in items(data):
             if group == "work" and "active" in data:

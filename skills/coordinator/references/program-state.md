@@ -8,7 +8,7 @@ program's single coordination record, kept in its own git repo at
 git log is its history.
 
 In a new [T3 ensemble](ensembles.md), `chief` is Operations. The pinned conversation
-reads HEAD and acknowledges updates in the local Git directory. Its delivery state
+reads HEAD and Operations confirms visible replies. Delivery state in the local Git directory
 stays outside `program.json` and the private inbox.
 
 **One writer:** owners write only `reports/<ID>.md`. Only the current coordinator writes
