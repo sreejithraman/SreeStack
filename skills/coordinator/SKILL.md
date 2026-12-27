@@ -142,10 +142,7 @@ record why for duplicate, obsolete, or declined items and link any existing disp
 When a followup carries a `thread` ID, send the recorded route to that PR's owner so it posts
 the reply and resolves the thread, then mark `--reply-sent`.
 
-For concrete work outside the program, first link an existing issue or arrange a handoff to
-a named active owner who accepts it. Only file a new issue for independently actionable work
-with evidence, within the grant. Confirm first on external repos. If filing is needed but
-permission or a tracker is missing, keep ownership and open an Inbox decision.
+For [work outside the program](references/owners.md#work-outside-the-program), check existing issues and owners first.
 
 Enforce [Implement's shrink-only scope rule](../implement/SKILL.md#keep-scope-and-decisions). Let
 converging review passes finish in scope, but stop approving repairs onto a PR when it **diverges**
@@ -158,13 +155,8 @@ Keep product changes with owners; route read-only investigation to [Research](..
 or [Diagnosing Bugs](../diagnosing-bugs/SKILL.md), parallel work to Swarm
 or [Arena](../arena/SKILL.md), and simulator work to [Simulator Lifecycle](../simulator-lifecycle/SKILL.md).
 
-Before settling an owner thread, compare its closing messages and report with the record.
-For each missing, actionable engineering finding still open, record an issue, a named active
-owner who accepted responsibility, or an explicit decision to drop it with a reason. Offering
-another session leaves the finding open. For a held PR reply, have the owner report the
-follow-up with `followups[].thread` and run `record.py report` before routing so the reply
-stays pending until acknowledged. Use `record.py discovery --add` only for other missed findings.
-
+Before accepting a delegated result or settling an owner thread,
+[reconcile missed findings](references/owners.md#reconcile-missed-findings).
 Settle finished (`landed`, `done`, `scrapped`) or parked owner threads (`t3_thread_organize`,
 `action: "settle"`) — settling preserves their worktree and repair ownership. Reconcile direct user
 steering in owner threads before dispatching dependents.

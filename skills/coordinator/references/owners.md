@@ -31,3 +31,30 @@ failed check never justifies replacement. Account for every pending run, confirm
 writers stopped, reconcile files and carry forward partial results, holds, proof,
 failed assumptions and open decisions. If a new attempt would add no evidence,
 record the blocker. This recovery applies only to workers.
+
+## Reconcile missed findings
+
+The program coordinator (Operations in an ensemble) compares the owner's closing
+messages or delegated result and report with the committed record. Check for
+actionable engineering findings still open, including ones mentioned only in prose.
+Reuse matching discoveries and their dispositions.
+
+For a missing held PR reply, have the owner include the GitHub thread ID in
+`followups[].thread`. Run `record.py report` before routing to keep the reply
+pending. For other missed findings use `record.py discovery --add` with
+`--origin`, `--work`, `--text` and `--evidence`.
+
+Route each finding to a tracked issue or a named active owner who accepted it,
+or record why it was dropped. Offering another session leaves it open.
+
+## Work outside the program
+
+Reuse an existing issue or an accepted handoff first. File a new issue only
+for independently actionable work with evidence and permission under the grant.
+Confirm first on external repos.
+
+If filing is necessary but permission or a tracker is missing, keep responsibility.
+Open a program Inbox decision without blocking finished work. Record yourself
+and the decision ID as the discovery's route (`discovery --id <ID> --route
+"Coordinator owns <decision ID>"`). An unrouted discovery prevents turn-end
+delivery. Apply the answer and record the final disposition on that decision.
