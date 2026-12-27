@@ -443,6 +443,7 @@ and unpinned Operations thread share a group and committed record. Operations
 is the sole writer and receives owner reports, PR watches, inbox replies and
 heartbeats. A local outbox in the record's Git directory batches decisions,
 visual reviews, regressions, explicit milestones and risks, and completion.
+The conversation receives completion only for the record checked at turn-end.
 Operations runs a disabled, conversation-bound automation on demand via T3 MCP.
 The conversation reads one batch and Operations confirms the visible reply. See
 `references/ensembles.md` and `scripts/updates.py`. Existing programs keep

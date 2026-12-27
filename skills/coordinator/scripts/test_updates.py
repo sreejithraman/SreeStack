@@ -212,6 +212,53 @@ class Updates(unittest.TestCase):
             self.assertEqual(check_status(args, self.record, None, lambda _: {"status": "idle"})["update"], "claim")
         self.assertEqual(updates.action(self.record, "claim")["events"], [{"kind": "complete"}])
 
+    def test_late_followup_withholds_completion_until_a_new_passing_turn(self):
+        from record import arguments, check_status, record_discovery
+        self.bind()
+        at = "2026-12-08T01:30:00Z"
+        self.state.update(work=[outcome("A", "landed")], grant={"date": at, "heartbeat": "task"})
+        self.commit()
+        args = arguments().parse_args(["status", "--state", str(self.record.file), "--turn-end"])
+
+        def turn_end():
+            with patch("builtins.print"), patch.object(self.record, "render", return_value="current"):
+                return check_status(args, self.record, None, None)
+
+        self.assertEqual(turn_end()["update"], "claim")
+        updates.action(self.record, "claim")
+        record_discovery(self.state, at, identity="A-F1", add=True, origin="review", work="A", text="Retry failure")
+        self.commit()
+        self.assertFalse(turn_end()["passes"])
+        with patch.dict(os.environ, T3CODE_THREAD_ID="pin"):
+            self.assertEqual(updates.action(self.record, "read")["events"], [])
+
+        record_discovery(self.state, at, identity="A-F1", route="Issue #42")
+        self.commit()
+        self.assertIsNone(updates.action(self.record, "claim"))
+        self.assertEqual(turn_end()["update"], "claim")
+        updates.action(self.record, "claim")
+        with patch.dict(os.environ, T3CODE_THREAD_ID="pin"):
+            batch = updates.action(self.record, "read")
+        self.assertEqual(batch["events"], [{"kind": "complete"}])
+        updates.action(self.record, "confirm", token=batch["token"])
+        self.assertFalse(updates.action(self.record, "status")["events"])
+
+    def test_changed_record_keeps_other_updates_while_completion_waits(self):
+        self.bind()
+        self.state["work"] = [outcome("A", "landed")]
+        self.commit()
+        updates.action(self.record, "flag", kind="milestone", work="A", key="beta")
+        updates.scan(self.record, self.state, True)
+        updates.action(self.record, "claim")
+        self.state["decisions"] = [{"id": "D1", "status": "open", "question": "Ship?"}]
+        self.commit()
+        with patch.dict(os.environ, T3CODE_THREAD_ID="pin"):
+            batch = updates.action(self.record, "read")
+        self.assertEqual([item["kind"] for item in batch["events"]], ["milestone"])
+        updates.action(self.record, "confirm", token=batch["token"])
+        self.assertEqual(updates.scan(self.record, self.state, False), "claim")
+        self.assertEqual([item["kind"] for item in updates.action(self.record, "claim")["events"]], ["decision"])
+
     def test_final_update_can_retry_until_operations_confirms_visible_reply(self):
         from record import arguments, check_status
         self.bind()
