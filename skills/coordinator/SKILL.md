@@ -131,18 +131,22 @@ On each report, user direction, or wake, read linked artifacts and live tracker/
 record its blocker under [owner recovery](references/owners.md#recover-an-owner).
 Judge stalls by commits, pushes, PR activity, or report updates across wakes — not status prose.
 
-Triage every untriaged ask (`resolve`, `bounce`, or `escalate`) under decisions and resume owners
-for unaffected work. Route every discovery or deferred owner `followups` item via
-`record.py discovery`: return defects or required fixes to that slice's owner with requirement and
-evidence; add related work as a follow-up outcome for that owner with its own finish line; add
-separate program work as a sequenced outcome; fold shared env/tooling/cross-repo blockers into one
-deduplicated support task (repo code changes get a work outcome); file out-of-program concrete repo
-work as a tracked issue (confirm first on an external repo, or report unfiled when no tracker is
-available); save speculative feature ideas worth exploring later via
-[Snip Snap](../snip-snap/SKILL.md) and keep its ID; triage decisions; record why for duplicate,
-obsolete, or declined items and link any existing disposition. When a followup carries a `thread`
-ID, send the recorded route to that PR's owner so it posts the reply and resolves the thread, then
-mark `--reply-sent`.
+Triage asks (`resolve`, `bounce`, or `escalate`) and resume unaffected work.
+Route every discovery via `record.py discovery`, including `followups` and actionable
+findings in closing messages or delegated results.
+
+- Return required fixes to the owner with requirements and evidence. Give that owner related
+  follow-up outcomes with their own finish lines. Sequence separate program work.
+- Combine shared environment, tooling or cross-repo blockers in one support task.
+  Repo code changes get a work outcome.
+- Outside the program, reuse issues or accepted handoffs first. File only with evidence
+  and permission. Confirm first on external repos.
+- Save speculative feature ideas worth exploring via [Snip Snap](../snip-snap/SKILL.md) and keep
+  the ID. Record why items are duplicate, obsolete or declined and link prior dispositions.
+
+For [missed or blocked follow-ups](references/program-state.md#missed-or-blocked-follow-ups)
+preserve any pending reply. Once authorized, have the PR owner post the recorded route
+and resolve the `thread`, then mark `--reply-sent`.
 
 Enforce [Implement's shrink-only scope rule](../implement/SKILL.md#keep-scope-and-decisions). Let
 converging review passes finish in scope, but stop approving repairs onto a PR when it **diverges**

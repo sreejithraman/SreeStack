@@ -27,7 +27,7 @@ from urllib.parse import unquote, urlsplit
 from render_dashboard import (ACTIVE, APPROVAL_KEYS, BOUNCED_ENTRY, DECISION_KEYS, DISCOVERY_IMPACTS, FINISH_LINES, GRANT, HALTING, IMAGE_SUFFIXES, LAYER_KEYS,
                               LIVE_LAYERS, OWNER_KEYS, OPTION_KEYS, PENDING_LANDINGS, PHASES, PICTURE_SHAPES,
                               PROGRAM_KEYS, READY_LAYERS, RESERVED_CLASSES, STALE_HOURS, STATES, TERMINAL, WORK_KEYS,
-                              UntriagedAsks, assess, blocking_decisions, check_pictures, committed, content_name,
+                              UntriagedAsks, assess, awaiting_decision, blocking_decisions, check_pictures, committed, content_name,
                               dead_base, effective_finish, fields, git, git_env, known_keys, layout, now, observation,
                               page_files, parse_time, pending_landing, place, quoted, recorded_threads, records,
                               revision, stage_page, untriaged_decisions, unsatisfied, url, validate)
@@ -690,7 +690,8 @@ def ingest_followups(state, at, work, block, source, notes):
                 if existing_entry.get("thread"):
                     put(existing_entry, "reply", "pending", DISCOVERY_KEYS)
                 notes.append(f"followup {entry['id']} impact changed ({existing_entry['impact']}); reopened from {prior!r} for re-routing")
-                to_route.append(entry["id"])
+            if decision := awaiting_decision(state, entry["id"]):
+                notes.append(f"followup {entry['id']} awaits Inbox decision {decision}")
             elif existing_entry.get("status") == "routed" and existing_entry.get("reply") == "pending":
                 notes.append(
                     f"followup {entry['id']} attached thread {existing_entry['thread']} to routed home "
@@ -736,12 +737,13 @@ def report(state, at, work, block, source, files):
     if block["state"] in TERMINAL:
         raise Refused(f"a report cannot record {block['state']}: run status, which reads merges at the forge, "
                       "or record a scrap by hand")
-    if row["state"] == "landed":
+    if row["state"] in TERMINAL:
+        finished = f"{work} is already {row['state']}"
         if not block.get("followups"):
-            raise Refused(f"{work} is already landed; create a follow-up outcome for post-merge work instead of overwriting landed state")
-        notes = [f"{work} is already landed; kept landed state and layers intact and ingested delayed followups only"]
+            raise Refused(f"{finished}; create a follow-up outcome instead of overwriting finished work")
+        notes = [f"{finished}; kept state and layers intact and ingested delayed followups only"]
         if block.get("asks"):
-            notes.append(f"ignored asks on already-landed {work}; create a follow-up outcome if post-merge work needs a decision")
+            notes.append(f"ignored asks on {work}; create a follow-up outcome if new work needs a decision")
         followed, to_route, _ = ingest_followups(state, at, work, block, source, notes)
         if to_route:
             notes.append(f"route {', '.join(to_route)} with `discovery --id <ID> --route ...`")
@@ -1011,6 +1013,8 @@ def record_discovery(state, at, identity=None, add=False, origin=None, work=None
         replace_list(state, "discoveries", discoveries, PROGRAM_KEYS)
         label = assigned_id or origin
         return f"discovery {label}: {entry['route']}", []
+    if decision := awaiting_decision(state, identity):
+        raise Refused(f"discovery {identity} awaits Inbox decision {decision}")
     if reply_sent and not route:
         if not identity:
             raise Refused("discovery --reply-sent needs --id")
