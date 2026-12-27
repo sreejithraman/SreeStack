@@ -146,19 +146,27 @@ class Updates(unittest.TestCase):
             updates.action(self.record, "read")
 
     def test_filing_decision_reaches_inbox_before_routing_or_sending_a_held_reply(self):
-        from record import Refused, arguments, check_status, record_discovery, settle
+        from record import Refused, arguments, check_status, record_discovery, reopen_decision, report, settle
         from render_dashboard import assess, validate
         self.bind()
         at = "2026-12-08T01:30:00Z"
         self.state["work"] = [outcome("A", "landed")]
         self.state["decisions"] = [dict(id="A-D1", question="File externally?", date=at,
-                                        source="Closing report", status="open", blocks=[])]
+                                        source="Closing report", status="open", blocks=[],
+                                        holdsDiscoveries=["A-F1", "A-F2"])]
         self.state["discoveries"] = [
             dict(id="A-F1", date=at, origin="review", text="Retry failure", work="A", status="open",
-                 route="pending", awaitingDecision="A-D1", thread="PRRT_1", reply="pending"),
+                 route="pending", thread="PRRT_1", reply="pending"),
             dict(id="A-F2", date=at, origin="report", text="Missing docs", work="A", status="open",
-                 route="pending", awaitingDecision="A-D1"),
+                 route="pending"),
         ]
+        decision = self.state["decisions"][0]
+        for invalid in ("A-F1", ["unknown"]):
+            with self.subTest(invalid=invalid), self.assertRaisesRegex(ValueError, "holdsDiscoveries"):
+                validate(dict(self.state, decisions=[dict(decision, holdsDiscoveries=invalid)]))
+        record_discovery(self.state, at, identity="A-F3", add=True, origin="report", text="Unrelated")
+        self.assertEqual([item["id"] for item in assess(validate(self.state), at, {})["runnable"]], ["A-F3"])
+        record_discovery(self.state, at, identity="A-F3", route="Other issue")
         self.commit()
         args = arguments().parse_args(["status", "--state", str(self.record.file), "--turn-end"])
         with patch("builtins.print"), patch.object(self.record, "render", return_value="current"):
@@ -175,6 +183,17 @@ class Updates(unittest.TestCase):
         self.assertEqual(routes(), [("route discovery", "A-F1"), ("route discovery", "A-F2")])
         for identity in ("A-F1", "A-F2"):
             record_discovery(self.state, at, identity=identity, route="Issue #42")
+        self.assertEqual(routes(), [("send deferred reply", "A-F1")])
+        reopen_decision(self.state, at, "A-D1", "Confirm reply permission")
+        block = dict(outcome="A", state="ready", followups=[
+            dict(id="A-F1", text="Retry failure", evidence="New log", thread="PRRT_1"),
+        ])
+        _, notes = report(self.state, at, "A", block, "review", {})
+        self.assertNotIn("--reply-sent", " ".join(notes))
+        self.assertEqual(routes(), [])
+        with self.assertRaisesRegex(Refused, "A-D1"):
+            record_discovery(self.state, at, identity="A-F1", reply_sent=True)
+        settle(self.state, at, "A-D1", "Reply", "answered", source="User")
         self.assertEqual(routes(), [("send deferred reply", "A-F1")])
         record_discovery(self.state, at, identity="A-F1", reply_sent=True)
         self.assertEqual(routes(), [])

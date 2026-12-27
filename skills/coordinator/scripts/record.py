@@ -37,7 +37,7 @@ VERDICTS = ("pass", "fail", "blocked", "untested")
 REPORT_KEYS = ("outcome", "state", "finishLine", "layers", "proof", "shown", "asks", "followups", "waits", "blocked")
 ASK_KEYS = ("id", "question", "context", "pictures", "meanwhile", "recommendation", "options", "weight", "phase", "links", "supersedes")
 FOLLOWUP_KEYS = ("id", "text", "evidence", "impact", "thread")
-DISCOVERY_KEYS = ("id", "date", "origin", "work", "impact", "text", "evidence", "thread", "reply", "route", "status", "awaitingDecision")
+DISCOVERY_KEYS = ("id", "date", "origin", "work", "impact", "text", "evidence", "thread", "reply", "route", "status")
 ROUTES = {
     "top-level": "`t3_thread_send` to the coordinator",
     "adopted": "`t3_thread_send` to the coordinator",
@@ -690,7 +690,8 @@ def ingest_followups(state, at, work, block, source, notes):
                 if existing_entry.get("thread"):
                     put(existing_entry, "reply", "pending", DISCOVERY_KEYS)
                 notes.append(f"followup {entry['id']} impact changed ({existing_entry['impact']}); reopened from {prior!r} for re-routing")
-                to_route.append(entry["id"])
+            if decision := awaiting_decision(state, entry["id"]):
+                notes.append(f"followup {entry['id']} awaits Inbox decision {decision}")
             elif existing_entry.get("status") == "routed" and existing_entry.get("reply") == "pending":
                 notes.append(
                     f"followup {entry['id']} attached thread {existing_entry['thread']} to routed home "
@@ -1012,6 +1013,8 @@ def record_discovery(state, at, identity=None, add=False, origin=None, work=None
         replace_list(state, "discoveries", discoveries, PROGRAM_KEYS)
         label = assigned_id or origin
         return f"discovery {label}: {entry['route']}", []
+    if decision := awaiting_decision(state, identity):
+        raise Refused(f"discovery {identity} awaits Inbox decision {decision}")
     if reply_sent and not route:
         if not identity:
             raise Refused("discovery --reply-sent needs --id")
@@ -1032,11 +1035,8 @@ def record_discovery(state, at, identity=None, add=False, origin=None, work=None
         raise Refused(f"no discovery {identity}")
     if target.get("status") == "routed":
         raise Refused(f"discovery {identity} is already routed ({target['route']})")
-    if awaiting_decision(state, target):
-        raise Refused(f"discovery {identity} awaits Inbox decision {target['awaitingDecision']}")
     if route.strip().lower() == "pending":
         raise Refused("routing a discovery needs a concrete destination, not 'pending'")
-    target.pop("awaitingDecision", None)
     target["route"] = route.strip()
     put(target, "status", "routed", DISCOVERY_KEYS)
     notes = []

@@ -76,10 +76,21 @@ compaction scratchpad:
   shows evidence, context, reasoning, links and what continues. Avoid repeating the
   same point across these fields.
 
+## Missed or blocked follow-ups
+
+For a missing deferred PR reply, have the owner add the GitHub thread ID to
+`followups[].thread`. Run `record.py report` to keep the reply pending. For other prose-only
+findings, use `discovery --add --origin … --work … --text … --evidence …`.
+
+If permission or a tracker is missing, add an open [Inbox decision](decisions.md#inbox-items)
+with `"holdsDiscoveries": ["W1-F1"]` (list all affected IDs) using the hand edit below.
+Use `"blocks": []` if no outcome is blocked. Routing and replies resume when the decision closes.
+Check authority before acting and record the actual issue, accepting owner or reason to drop.
+
 ## Rare hand edits
 
 For fields with no CLI flag yet (new coordinator-authored decisions,
-`discoveries[].awaitingDecision`, `corrections`, `requirements`, `directions`,
+`corrections`, `requirements`, `directions`,
 `revisits`, `tickets`, `owner.resources`/`handled`/`tasks`), edit `program.json` in
 place — never regenerate the whole file — using `date -u +%Y-%m-%dT%H:%M:%SZ` for timestamps:
 
@@ -130,8 +141,7 @@ Omitted fields stay unchanged.
 ingests new `asks` with `status: "untriaged"` (keeping `status` `runnable` and blocking publishing
 until triaged with `resolve`, `bounce`, or `escalate`), and ingests new `followups` into
 `discoveries` with `status: "open"` (`route: "pending"`), which makes `status` return `runnable`
-until routed via `record.py discovery`, except while waiting on an open Inbox decision
-named by `awaitingDecision`. Closing that decision makes routing runnable again.
+until routed via `record.py discovery` or held by an open Inbox decision.
 `report` cannot mark a layer merged — run `status` afterward to read merges from GitHub. Record
 prose-only report fields (`owner.resources`, `owner.handled`, `owner.tasks`, `provisional`) when
 present.
@@ -147,8 +157,8 @@ enforced by `record.py` and `render_dashboard.py`:
 - **Halting vs. non-halting phases:** `start`, `access`, and `proof` halt work; `acceptance` and
   `landing` let building/proof continue (and cover a shown Try or ready stop).
 - **Runnable triggers:** untriaged owner asks (`triage ask`), unstarted ready rows, idle owners with
-  no wait/blocker/halting decision, unapplied answers or bounces, unrouted discoveries without
-  an open filing decision, routed discoveries with a pending held PR reply (`reply: "pending"`), or a
+  no wait/blocker/halting decision, unapplied answers or bounces, discoveries needing routing or a reply
+  (`reply: "pending"`) unless held by an open decision, or a
   reversible recommended decision halting startable work (provisional start). `status` also flags
   `buried blocker` in `attention` whenever non-planned `work.blocked` is set without an open or
   untriaged decision covering it.
