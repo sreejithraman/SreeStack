@@ -867,5 +867,187 @@ class ScrollTests(CommandCenterCase):
         self.assertAlmostEqual(page.top_of("#" + watched), before, delta=1)
 
 
+class PrivateInboxTests(CommandCenterCase):
+    def setUp(self):
+        super().setUp()
+        scripts = Path(__file__).parent
+        shutil.copytree(scripts / "type", self.page_file.parent / "type")
+        for asset in ("inbox.js", "components.js", "inbox.css", "components.html", "gallery.js"):
+            shutil.copy(scripts / asset, self.page_file.parent)
+        html = (scripts / "inbox.html").read_text()
+        self.page_file.write_text(html)
+
+    def test_progress_groups_counts_and_exposes_exact_active_work(self):
+        page = self.open_page((320, 720), """
+          window.fetch = async () => ({ok:true,json:async()=>[{
+            title:'Library',name:'photos',goal:'Sync',synced:Date.now()/1000,
+            decisions:[{id:'D1',key:'d',question:'Publish?',options:[],replies:[]}],
+            work:[['done'],['landed'],['building'],['in-review'],['building','blocked'],['planned'],['scrapped']]
+              .map(([state,blocked],i)=>({id:String(i),title:'Task '+i,key:String(i),state,
+                active:i===2||i===3,seen:i===1,blocked,replies:[]}))
+          },{title:'Second',name:'second',decisions:[],work:[],synced:123}]})
+        """)
+        page.click('nav button:last-child')
+        self.assertEqual(page.run("[...document.querySelectorAll('.project:first-child .metric')].map(b=>b.innerText)"),
+                         ["1", "1", "2/6"])
+        self.assertFalse(page.run("!!document.querySelector('.project:last-child .metric')"))
+        page.click('.metric.finished')
+        self.assertIn('2 active', page.text())
+        self.assertIn('2 waiting', page.text())
+        self.assertTrue(page.run("document.body.scrollWidth<=innerWidth"))
+        page.click('.project .drill')
+        self.assertIn('2 active', page.text())
+        self.assertIn('Task 2', page.text())
+        self.assertNotIn('Task 6', page.text())
+        page.click('nav button')
+        self.assertIn('Publish?', page.text())
+        page.click('.message')
+        page.click('.back')
+        self.assertEqual(page.run("document.querySelector('#scope h2').innerText"), 'Library')
+        page.click('#scope h2 button')
+        page.run("let q=document.querySelector('#picker input');q.value='Sec';q.dispatchEvent(new Event('input'))")
+        page.click('#picker div:last-child button')
+        self.assertIn('Nothing needs your decision', page.text())
+        self.assertTrue(page.run("document.body.scrollWidth<=innerWidth"))
+
+    def test_component_gallery_exercises_real_controls_without_sending(self):
+        page = self.open_page((320, 740), """
+          window.requests = []
+          window.fetch = async path => {requests.push(path);return {ok:true,json:async()=>[]}}
+        """)
+        page.navigate(page.run("document.querySelector('footer a').href"))
+        self.assertIn("Components", page.text())
+        page.click('.metric.finished')
+        self.assertIn('1 active', page.text())
+        page.click('nav button')
+        page.click('.message')
+        page.click('.choice')
+        self.assertIn('Sample', page.text())
+        page.click('nav button:nth-child(2)')
+        page.click('[data-batch]')
+        self.assertEqual(page.run("requests"), [])
+        self.assertTrue(page.run("document.body.scrollWidth<=innerWidth"))
+
+    def test_inbox_previews_open_into_full_decisions(self):
+        page = self.open_page(PHONE, """
+          window.fetch = async () => ({ok:true,json:async()=>[{
+            title:'Photos',name:'photos',goal:'Save space',synced:1000,work:[],
+            decisions:[{question:'Delete originals?',key:'one',context:['Restore untested','All uploads finished'],
+              options:[{label:'Delete',effect:'Removes local copies',reversible:false}],
+              recommendation:'Verify the backup first',replies:[]}]}]})
+        """)
+        self.assertIn('Restore untested', page.text())
+        self.assertNotIn('Verify the backup first', page.text())
+        self.assertFalse(page.run("!!document.querySelector('article,select,details')"))
+        page.click('.message')
+        visible = page.run("document.querySelector('article').innerText").lower()
+        for text in ('restore untested', 'hard to undo', 'removes local copies',
+                     'save space', 'all uploads finished', 'verify the backup first'):
+            self.assertIn(text, visible)
+        self.assertFalse(page.run("!!document.querySelector('aside,select,details')"))
+        self.assertTrue(page.run("document.querySelector('textarea').offsetHeight>0"))
+        page.run("window.confirm=()=>{window.warned=true;return false}")
+        page.click('.choice')
+        self.assertTrue(page.run('window.warned && !busy'))
+
+    def test_allo_throughout_on_small_phones(self):
+        page = self.open_page((320, 720), """
+          window.fetch = async () => ({ok:true,json:async()=>[{
+            title:'Photos',name:'photos',goal:'Sync on Wi-Fi',synced:Date.now()/1000,work:[],
+            decisions:[{question:'Delete originals after upload?',key:'d',options:[
+              {label:'Keep originals',effect:'Available offline',recommended:true,reversible:true}
+            ],replies:[]}]}]})
+        """)
+        page.click('.message')
+        self.assertEqual(page.run("""document.fonts.ready.then(() => [...new Set(
+            [...document.querySelectorAll('h1,h2,p,button,textarea,small,span,b,a')]
+            .map(el=>getComputedStyle(el).fontFamily.split(',')[0]))])"""), ["Allo"])
+        self.assertTrue(page.run("document.fonts.check('16px Allo') && document.fonts.check('700 38px Allo')"))
+        self.assertTrue(page.run("document.body.scrollWidth<=innerWidth"))
+
+    def test_inbox_refresh_cannot_move_a_reply_to_another_question(self):
+        page = self.open_page(PHONE, """
+          window.items = ['First', 'Second'].map(id => ({id,key:id,question:id,options:[],replies:[]}))
+          window.fetch = async () => ({ok:true,json:async()=>[{
+            title:'Photos',name:'photos',goal:'Save space',synced:1000,work:[],
+            decisions:structuredClone(items)
+          }]})
+        """)
+        page.click('.message')
+        page.run("let t=document.querySelector('textarea');t.value='Yes';t.dispatchEvent(new Event('input'))")
+        page.run("items[0].key='new-version';load()")
+        self.assertEqual(page.run("document.querySelector('textarea').value"), "")
+        page.run("items.shift();load()")
+        self.assertFalse(page.run("!!document.querySelector('textarea')"))
+        self.assertEqual(page.run("location.hash"), "#inbox")
+        self.assertIn("Second", page.text())
+
+    def test_phone_questions_batch_and_progress(self):
+        page = self.open_page(PHONE, """
+          window.submissions = []
+          window.fetch = async (path, request) => {
+            if (request) submissions.push(JSON.parse(request.body))
+            return {ok:true,json:async()=>[{
+              title:'Photos',name:'photos',goal:'Sync on Wi-Fi',synced:1000,
+              decisions:[{question:'Publish?',key:'d',options:[],replies:[]}],
+              work:['Library','Gallery'].map(title=>({key:title,title,state:'done',replies:[]}))
+            }]}
+          }
+        """)
+        self.assertTrue(page.run("document.body.innerText.includes('Publish?')"))
+        self.assertTrue(page.run("""document.fonts.ready.then(() =>
+          document.fonts.check('16px Allo') && document.fonts.check('700 18px Allo'))"""))
+        self.assertFalse(page.run("!!document.querySelector('#plate, .grain, footer svg')"))
+        page.click('.message')
+        page.run("document.querySelector('textarea').value='Why?'; document.querySelector('.composer button').click()")
+        self.assertEqual(page.run("submissions[0].action"), "question")
+        page.click('.back')
+        page.run("document.querySelectorAll('nav button')[1].click()")
+        self.assertTrue(page.run("document.body.innerText.includes('Mark all reviewed')"))
+        self.assertTrue(page.run("document.body.scrollWidth<=innerWidth"))
+        self.assertFalse(page.run("document.querySelector('details.feedback').open"))
+        page.run("document.querySelector('details.feedback summary').click()")
+        page.run("document.querySelector('textarea').value='Try larger icons'; document.querySelector('.composer button').click()")
+        self.assertEqual(page.run("submissions[1].keys"), ["Library"])
+        self.assertEqual(page.run("submissions[1].action"), "feedback")
+        page.run("document.querySelector('[data-batch]').click()")
+        self.assertEqual(page.run("submissions[2].keys"), ["Library", "Gallery"])
+        page.run("document.querySelectorAll('nav button')[2].click()")
+        self.assertEqual(page.run("document.querySelector('progress').value"), 2)
+
+    def test_private_queue_keeps_drafts_and_opens_evidence(self):
+        page = self.open_page(DESKTOP, """
+          window.fetch = async () => ({ok:true,json:async()=>[{
+            title:'Photos',name:'photos',goal:'Save originals',synced:1000,work:[],
+            decisions:['First','Second'].map(question=>({question,key:question,options:[],replies:[],
+              media:[{file:'demo.png',caption:'After'},{file:'demo.mp4',caption:'Walkthrough'}]}))
+          }]})
+        """)
+        self.assertEqual(page.run("document.querySelectorAll('.message').length"), 2)
+        page.click('.message')
+        self.assertIn('After', page.text())
+        self.assertTrue(page.run("document.querySelector('video').controls"))
+        self.assertGreater(page.run("document.querySelector('figure').offsetWidth"), 850)
+        page.reload()
+        self.assertEqual(page.run("document.querySelector('h2').textContent"), "First")
+        page.run("let t=document.querySelector('textarea');t.value='Explain';t.dispatchEvent(new Event('input'))")
+        page.click('[aria-label="Next"]')
+        self.assertEqual(page.run("document.querySelector('h2').textContent"), "Second")
+        page.click('[aria-label="Previous"]')
+        self.assertEqual(page.run("document.querySelector('textarea').value"), "Explain")
+        page.run("document.querySelector('figure button').click()")
+        self.assertTrue(page.run("!!document.querySelector('dialog[open]')"))
+        page.click('dialog > button')
+        self.assertTrue(page.run("document.querySelector('dialog').classList.contains('actual')"))
+        page.run("document.querySelector('dialog button').click()")
+        self.assertFalse(page.run("!!document.querySelector('dialog[open]')"))
+        page.set_viewport((320, 720))
+        self.assertTrue(page.run("document.body.scrollWidth<=innerWidth"))
+        page.run("new Promise(resolve=>{addEventListener('popstate',()=>resolve(true),{once:true});history.back()})")
+        self.assertEqual(page.run("document.querySelectorAll('.message').length"), 2)
+        page.click('.message:last-child')
+        self.assertEqual(page.run("document.querySelector('h2').textContent"), "Second")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1,0 +1,198 @@
+import sqlite3
+import unittest
+
+import inbox
+
+
+class InboxTest(unittest.TestCase):
+    def setUp(self):
+        self.db = sqlite3.connect(":memory:")
+        self.program = dict(title="Library", goal="Browse photos", chief="thread",
+                            work=[dict(id="a", title="Gallery", state="landed"),
+                                  dict(id="b", title="Search", state="done")],
+                            decisions=[dict(id="d", status="open", question="Share?")])
+        self.sync()
+
+    def sync(self):
+        return inbox.exchange(self.db, "project", self.program, [])
+
+    def test_batch_only_marks_seen_versions(self):
+        items = inbox.board(self.db)[0]["work"]
+        self.program["work"][0]["title"] = "New gallery"
+        self.sync()
+        inbox.submit(self.db, "project", "seen", [x["key"] for x in items], "")
+        self.assertEqual([x["seen"] for x in inbox.board(self.db)[0]["work"]], [False, True])
+
+    def test_reply_survives_sync_but_stale_choices_cannot_send(self):
+        key = inbox.board(self.db)[0]["decisions"][0]["key"]
+        inbox.submit(self.db, "project", "question", [key], "Why?")
+        inbox.submit(self.db, "project", "question", [key], "Why?")
+        pending = self.sync()
+        self.assertEqual(len(pending), 1)
+        self.assertEqual(inbox.exchange(self.db, "project", self.program, [pending[0]["id"]]), [])
+        self.program["decisions"][0]["status"] = "answered"
+        self.sync()
+        with self.assertRaises(ValueError):
+            inbox.submit(self.db, "project", "answer", [key], "Yes")
+
+    def test_unrelated_pending_input_and_stale_keys_stop_delivery(self):
+        import inbox_sync
+        from unittest.mock import Mock
+        send = Mock()
+        key = inbox.board(self.db)[0]["decisions"][0]["key"]
+        msg = dict(key=key, action="answer", text="Yes", item="d", id="request")
+        self.assertFalse(inbox_sync.deliver(self.program, msg, {"pendingRequestCount": 1}, send))
+        self.program["decisions"][0]["status"] = "answered"
+        self.assertFalse(inbox_sync.deliver(self.program, msg, {"pendingRequestCount": 0}, send))
+        send.assert_not_called()
+
+    def test_private_http_access_video_and_origin(self):
+        import http.client
+        import os
+        from pathlib import Path
+        import tempfile
+        import threading
+        from unittest.mock import patch
+
+        with tempfile.TemporaryDirectory() as folder, patch.object(inbox, "HOME", Path(folder)), \
+                patch.dict(os.environ, INBOX_LOGIN="owner"), \
+                inbox.ThreadingHTTPServer(("127.0.0.1", 0), inbox.Handler) as server:
+            server.destination = inbox.Destination("box.demo.ts.net")
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            try:
+                media = inbox.HOME / "media"
+                media.mkdir()
+                (media / "0123456789abcdef.mp4").write_bytes(b"movie")
+                conn = http.client.HTTPConnection(*server.server_address)
+                headers = {"Host": "box.demo.ts.net:10443"}
+                conn.request("GET", "/board", headers=headers)
+                self.assertEqual(conn.getresponse().status, 403)
+                headers["Tailscale-User-Login"] = "owner"
+                conn.request("GET", "/board", headers=dict(headers, Host="other.demo.ts.net:10443"))
+                self.assertEqual(conn.getresponse().status, 403)
+                for path, mime in (("/", "text/html"), ("/inbox.css", "text/css"),
+                                   ("/components.html", "text/html"), ("/components.js", "text/javascript"),
+                                   ("/gallery.js", "text/javascript"), ("/inbox.js", "text/javascript")):
+                    conn.request("GET", path, headers=headers)
+                    asset = conn.getresponse()
+                    self.assertEqual(asset.status, 200, path)
+                    self.assertEqual(asset.getheader("Content-Type").split(";")[0], mime)
+                    self.assertTrue(asset.read())
+                    self.assertIn("'self'", asset.getheader("Content-Security-Policy").split("style-src")[1].split(";")[0])
+                for name in ("Allo-Regular", "Allo-Bold"):
+                    conn.request("GET", "/type/" + name + ".woff2", headers=headers)
+                    response = conn.getresponse()
+                    self.assertEqual(response.getheader("Content-Type"), "font/woff2")
+                    self.assertEqual(response.read()[:4], b"wOF2")
+                conn.request("POST", "/reply", "{}", headers)
+                self.assertEqual(conn.getresponse().status, 403)
+                conn.request("GET", "/media/0123456789abcdef.mp4", headers=dict(headers, Range="bytes=1-2"))
+                res = conn.getresponse()
+                self.assertEqual((res.status, res.read()), (206, b"ov"))
+                conn.close()
+            finally:
+                server.shutdown()
+
+    def test_sync_routes_committed_item_to_current_chief_and_retries_ack(self):
+        import inbox_sync
+        from pathlib import Path
+        import tempfile
+        from unittest.mock import patch
+        from test_render_dashboard import Program
+
+        with tempfile.TemporaryDirectory() as temp:
+            container = Path(temp) / "project"
+            folder = container / "record"
+            folder.mkdir(parents=True)
+            program = Program(folder)
+            target = inbox.Destination("box.demo.ts.net")
+            self.program.update(hosting="https://box.demo.ts.net:10443", chief="t3-thread://v2/env/current")
+            self.program["work"][0]["owner"] = {"session": "private"}
+            self.program["work"].extend([
+                dict(id="c", state="building"), dict(id="d", state="in-review"),
+                dict(id="e", state="building", blockedBy=["d"]), dict(id="f", state="planned"),
+                dict(id="g", state="building")])
+            self.program["decisions"][0]["blocks"] = [{"id": "c", "phase": "access"}]
+            self.program["decisions"].append(dict(id="triage", status="untriaged",
+                                                  blocks=[{"id": "g", "phase": "start"}]))
+            program.write(self.program, "2026-12-26T11:00:00Z")
+            program.write(dict(self.program, chief="t3-thread://v2/env/wrong"))
+            with patch.object(inbox_sync, "exchange") as send:
+                inbox_sync.sync(folder, inbox.Destination("other.demo.ts.net"))
+                send.assert_not_called()
+
+            def remote(destination, name, data, delivered):
+                self.assertEqual(destination.peer, "box")
+                return inbox.exchange(self.db, name, data, delivered)
+            with patch.object(inbox_sync, "exchange", side_effect=remote), \
+                    patch.object(inbox_sync, "t3_thread", return_value={"pendingRequestCount": 0}), \
+                    patch.object(inbox_sync, "notify") as notify:
+                inbox_sync.sync(folder, target)
+                item = inbox.board(self.db)[0]["work"][0]
+                self.assertNotIn("owner", item)
+                work = inbox.board(self.db)[0]["work"]
+                self.assertEqual([w["id"] for w in work if w["active"]], ["d"])
+                self.assertTrue(work[2]["held"])
+                self.assertFalse(work[-1]["held"])
+                inbox.submit(self.db, "project", "feedback", [item["key"]], "Change the layout")
+                inbox_sync.sync(folder, target)
+                self.db.execute("UPDATE messages SET sent=0")
+                self.db.commit()
+                inbox_sync.sync(folder, target)
+                notify.assert_called_once()
+                self.assertEqual(notify.call_args.args[0], "current")
+                self.assertTrue(inbox.board(self.db)[0]["work"][0]["replies"][0]["sent"])
+
+
+class DestinationTest(unittest.TestCase):
+    def test_url_command_requires_one_private_dns_name(self):
+        import os
+        from pathlib import Path
+        import subprocess
+        import sys
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as home:
+            config = Path(home) / ".config/sreestack/inbox-host"
+            config.parent.mkdir(parents=True)
+
+            def url():
+                return subprocess.run([sys.executable, inbox.__file__, "url"], text=True,
+                                      env={**os.environ, "HOME": home}, capture_output=True)
+
+            self.assertNotEqual(url().returncode, 0)
+            for invalid in ("", "public.example", "-oProxyCommand.test.ts.net",
+                            "box.demo.ts.net/path", "box.demo.ts.net\nother.demo.ts.net"):
+                config.write_text(invalid)
+                self.assertNotEqual(url().returncode, 0)
+            config.write_text("box.demo.ts.net\n")
+            result = url()
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.stdout.strip(), "https://box.demo.ts.net:10443")
+
+    def test_agent_deploys_only_to_the_configured_online_peer(self):
+        import inbox_agent
+        import json
+        from pathlib import Path
+        import tempfile
+        from unittest.mock import patch
+
+        with tempfile.TemporaryDirectory() as home:
+            base = Path(home)
+            pending = base / "deploy-pending"
+            pending.touch()
+            config = base / "inbox-host"
+            config.write_text("box.demo.ts.net")
+            with patch.object(inbox, "CONFIG", config), patch.object(inbox_agent, "BASE", base), \
+                    patch.object(inbox_agent.subprocess, "check_output") as status, \
+                    patch.object(inbox_agent.subprocess, "run") as run:
+                for dns, online in (("box.other.ts.net.", True), ("box.demo.ts.net.", False),
+                                    ("box.demo.ts.net.", True)):
+                    status.return_value = json.dumps({"Peer": {"node": {
+                        "HostName": "box", "DNSName": dns, "Online": online}}})
+                    inbox_agent.run()
+                    if not online or "other" in dns:
+                        run.assert_not_called()
+                        self.assertTrue(pending.exists())
+                self.assertFalse(pending.exists())
+                self.assertEqual(run.call_count, 2)

@@ -23,8 +23,8 @@ grounding, success evidence and 3–6 concrete gradeable criteria. Share the
 rubric with candidates and judge. Require a short rationale covering considered
 and rejected alternatives.
 
-Use [Orchestration](../orchestration/SKILL.md) defaults for candidates and
-Primary review for the judge unless the caller names models. Honor explicit
+Candidates inherit the current model. Use the [Primary review default](../review/references/models.md)
+for the independent judge unless the caller names models. Honor explicit
 counts with a minimum of two independent attempts, even on one model. Report
 requested and achieved counts and any unavailable diversity.
 
@@ -36,22 +36,19 @@ settle. Coverage partitions and races belong to
 
 ## Phase B: Fan out
 
-Through Orchestration, dispatch the same brief in parallel within capacity or
-in waves. Keep candidates isolated from each other: assign each runner a
-delegated worktree for code or a separate scratch directory for standalone
+Dispatch the same brief in parallel or in waves within [worker limits](../swarm/SKILL.md#assign).
+Give each runner its own delegated worktree for code or a separate scratch directory for standalone
 artifacts, with its own output path. Start all from the same confirmed revision
 with relevant uncommitted inputs supplied explicitly.
-On dropouts, apply Orchestration's bounded recovery; fewer than two usable
-candidates makes the comparison incomplete rather than declaring a winner.
+On dropouts, apply [bounded recovery](../swarm/SKILL.md#recover-a-worker).
+With fewer than two usable candidates, report an incomplete comparison.
 
 ## Phase C: Cross-judge
 
-After all candidates stop writing, dispatch one independent read-only cross-judge through
-Orchestration (running in parallel with your Phase D reading) with the rubric
-and path-labeled candidates. Keep the candidates fixed while judging them. The
-judge scores each criterion on evidence—not model reputation—and recommends a
-base. An unavailable required judge is a coverage gap to report while retaining
-candidates.
+After all candidates stop writing, give one independent read-only judge the rubric
+and path-labeled candidates. Read the same frozen candidates in parallel.
+The judge scores each criterion on evidence and recommends a base.
+If the judge is unavailable, keep the candidates and report the coverage gap.
 
 ## Phase D: Pick a base
 

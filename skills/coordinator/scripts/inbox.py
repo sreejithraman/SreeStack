@@ -1,0 +1,235 @@
+"""Private inbox. HTTP clients can submit feedback, only SSH can exchange records."""
+from dataclasses import dataclass
+import hashlib
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+import mimetypes
+import os
+from pathlib import Path
+import re
+import sqlite3
+import sys
+import time
+
+HOME = Path.home() / ".local/state/sreestack-inbox"
+CONFIG = Path.home() / ".config/sreestack/inbox-host"
+LABEL = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
+
+
+@dataclass(frozen=True)
+class Destination:
+    dns: str
+
+    def __post_init__(self):
+        if not re.fullmatch(rf"{LABEL}\.{LABEL}\.ts\.net", self.dns):
+            raise ValueError("Expected a Tailscale DNS name in inbox-host")
+
+    @property
+    def peer(self):
+        return self.dns.split(".", 1)[0]
+
+    @property
+    def host(self):
+        return self.dns + ":10443"
+
+    @property
+    def url(self):
+        return "https://" + self.host
+
+
+def destination():
+    try:
+        return Destination(CONFIG.read_text().strip())
+    except FileNotFoundError:
+        raise ValueError(f"Private inbox not configured. Set {CONFIG}") from None
+
+
+PORT = 18437
+WEB_FILES = {
+    "inbox.html": "text/html; charset=utf-8",
+    "components.html": "text/html; charset=utf-8",
+    "inbox.css": "text/css",
+    "components.js": "text/javascript",
+    "inbox.js": "text/javascript",
+    "gallery.js": "text/javascript",
+}
+MEDIA = re.compile(r"[a-f0-9]{16,64}\.(png|jpg|jpeg|webp|avif|gif|mp4|webm|mov)")
+
+
+def digest(value):
+    return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
+
+
+def database():
+    db = sqlite3.connect(HOME / "inbox.sqlite")
+    return db
+
+
+def schema(db):
+    db.executescript("""
+        CREATE TABLE IF NOT EXISTS programs(name TEXT PRIMARY KEY, data TEXT, synced INTEGER);
+        CREATE TABLE IF NOT EXISTS seen(name TEXT, key TEXT, PRIMARY KEY(name,key));
+        CREATE TABLE IF NOT EXISTS messages(id TEXT PRIMARY KEY, name TEXT, payload TEXT, sent INTEGER);
+    """)
+
+
+def exchange(db, name, data, delivered):
+    schema(db)
+    with db:
+        db.execute("INSERT OR REPLACE INTO programs VALUES(?,?,?)", (name, json.dumps(data), int(time.time())))
+        db.executemany("UPDATE messages SET sent=1 WHERE name=? AND id=?", [(name, i) for i in delivered])
+        return [json.loads(row[0]) for row in db.execute(
+            "SELECT payload FROM messages WHERE name=? AND sent=0 ORDER BY rowid", (name,))]
+
+
+def items(data):
+    for group in ("decisions", "work"):
+        for item in data[group]:
+            if group == "decisions" and item["status"] != "open":
+                continue
+            key = digest([group, {k: v for k, v in item.items() if k not in ("checkedAt", "explanation")}])
+            yield group, item, key
+
+
+def board(db):
+    result = []
+    for name, raw, synced in db.execute("SELECT * FROM programs ORDER BY name DESC"):
+        data = json.loads(raw)
+        page = dict(name=name, synced=synced, work=[], decisions=[],
+                    title=data["title"], goal=data["goal"], next=data.get("next"))
+        seen = {r[0] for r in db.execute("SELECT key FROM seen WHERE name=?", (name,))}
+        replies = {}
+        for payload, sent in db.execute("SELECT payload,sent FROM messages WHERE name=? ORDER BY rowid", (name,)):
+            msg = json.loads(payload)
+            replies.setdefault(msg["key"], []).append(dict(text=msg["text"], sent=bool(sent)))
+        active, held = set(data.get("active", [])), set(data.get("held", []))
+        for group, item, key in items(data):
+            if group == "work" and "active" in data:
+                item = dict(item, active=item["id"] in active, held=item["id"] in held)
+            page[group].append(dict(item, key=key, seen=key in seen, replies=replies.get(key, [])))
+        result.append(page)
+    return result
+
+
+def submit(db, name, action, keys, text):
+    if not isinstance(keys, list) or not keys or not all(isinstance(k, str) for k in keys):
+        raise ValueError
+    with db:
+        db.execute("BEGIN IMMEDIATE")
+        row = db.execute("SELECT data FROM programs WHERE name=?", (name,)).fetchone()
+        if not row:
+            raise ValueError
+        data = json.loads(row[0])
+        for group, item, key in items(data):
+            if key not in keys:
+                continue
+            if action == "seen" and item.get("state") in ("landed", "done"):
+                db.execute("INSERT OR IGNORE INTO seen VALUES(?,?)", (name, key))
+                continue
+            allowed = ("answer", "question") if group == "decisions" else ("feedback",)
+            if len(keys) != 1 or action not in allowed or not isinstance(text, str) or not text.strip():
+                raise ValueError
+            identity = digest([name, key, action, text])
+            msg = dict(id=identity, key=key, item=item["id"], action=action, text=text)
+            db.execute("INSERT OR IGNORE INTO messages VALUES(?,?,?,0)", (identity, name, json.dumps(msg)))
+            return
+        if action != "seen":
+            raise ValueError
+
+
+class Handler(BaseHTTPRequestHandler):
+    def authorized(self):
+        return (self.headers.get("Host") == self.server.destination.host and
+                self.headers.get("Tailscale-User-Login") == os.environ["INBOX_LOGIN"])
+
+    def send_media(self, path):
+        size = path.stat().st_size
+        first, last = 0, size - 1
+        partial = self.headers.get("Range")
+        if partial:
+            match = re.fullmatch(r"bytes=(\d*)-(\d*)", partial)
+            if not match or not any(match.groups()):
+                return self.send_error(416)
+            start, end = match.groups()
+            first = int(start) if start else max(0, size - int(end))
+            if start and end:
+                last = min(last, int(end))
+            if first > last:
+                return self.send_error(416)
+        self.send_response(206 if partial else 200)
+        self.send_header("Accept-Ranges", "bytes")
+        if partial:
+            self.send_header("Content-Range", f"bytes {first}-{last}/{size}")
+        remaining = last - first + 1
+        self.content_headers(mimetypes.guess_type(path.name)[0] or "application/octet-stream", remaining)
+        with path.open("rb") as stream:
+            stream.seek(first)
+            while remaining:
+                chunk = stream.read(min(remaining, 256 * 1024))
+                if not chunk:
+                    break
+                self.wfile.write(chunk)
+                remaining -= len(chunk)
+
+    def content_headers(self, mime, length):
+        self.send_header("Content-Type", mime)
+        self.send_header("Content-Length", str(length))
+        self.send_header("Cache-Control", "private, no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Content-Security-Policy", "default-src 'self'; style-src 'self'; frame-ancestors 'none'; base-uri 'none'")
+        self.end_headers()
+
+    def respond(self, body, mime="application/json"):
+        self.send_response(200)
+        self.content_headers(mime, len(body))
+        self.wfile.write(body)
+
+    def do_GET(self):
+        if not self.authorized():
+            return self.send_error(403)
+        if self.path == "/board":
+            return self.respond(json.dumps(board(database())).encode())
+        if self.path in ("/type/Allo-Regular.woff2", "/type/Allo-Bold.woff2", "/type/Allo-OFL.txt"):
+            path = Path(__file__).parent / self.path[1:]
+            return self.respond(path.read_bytes(), "font/woff2" if path.suffix == ".woff2" else "text/plain")
+        asset = "inbox.html" if self.path == "/" else self.path.removeprefix("/")
+        if asset in WEB_FILES:
+            return self.respond(Path(__file__).with_name(asset).read_bytes(), WEB_FILES[asset])
+        if self.path.startswith("/media/") and MEDIA.fullmatch(self.path[7:]):
+            path = HOME / self.path[1:]
+            if path.is_file():
+                return self.send_media(path)
+        self.send_error(404)
+
+    def do_POST(self):
+        if (not self.authorized() or self.path != "/reply" or self.headers.get("Origin") != self.server.destination.url
+                or self.headers.get("Content-Type") != "application/json"):
+            return self.send_error(403)
+        try:
+            size = int(self.headers.get("Content-Length", "0"))
+            if not 0 < size <= 65536:
+                raise ValueError
+            req = json.loads(self.rfile.read(size))
+            submit(database(), req["name"], req["action"], req["keys"], req["text"])
+        except (ValueError, KeyError, TypeError):
+            return self.send_error(409)
+        self.respond(b"{}")
+
+
+if __name__ == "__main__":
+    os.umask(0o077)
+    if sys.argv[1:] == ["url"]:
+        try:
+            print(destination().url)
+        except (ValueError, OSError) as error:
+            sys.exit(str(error))
+        sys.exit(0)
+    (HOME / "media").mkdir(parents=True, exist_ok=True)
+    if sys.argv[1] == "exchange":
+        print(json.dumps(exchange(database(), **json.load(sys.stdin))))
+    elif sys.argv[1] == "serve" and os.environ.get("INBOX_LOGIN"):
+        target = Destination(os.environ["INBOX_DNS"])
+        schema(database())
+        with ThreadingHTTPServer(("127.0.0.1", PORT), Handler) as server:
+            server.destination = target
+            server.serve_forever()

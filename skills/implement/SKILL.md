@@ -10,9 +10,9 @@ task, ticket, or clear request. Leave merged work for **Land**, something inspec
 or a PR at its requested state, plus a report for your caller. You are done when the finish line's
 gates pass, the user can open what you showed, and the report is delivered.
 
-Edit your workspace directly by default. Use [Orchestration](../orchestration/SKILL.md#who-does-the-work)
-only when delegating independent review or verification, parallel fan-out ([Swarm](../swarm/SKILL.md)),
-a specialized model, or background work the user requested. Each linked skill owns its own procedure.
+Edit your workspace directly. Limit delegation to independent review or verification,
+[parallel work](../swarm/SKILL.md), or a specialist or background task the user requested.
+Check returned work at the revision you integrate and rerun checks affected by integration.
 Scale checks to the change; Land's merge requirements always apply in full.
 
 ## 1. Resolve one outcome
@@ -46,8 +46,8 @@ pick in your first message so they can override it in one word:
 
 | Finish line | Pick when | Ends at |
 | --- | --- | --- |
-| **Land** | Settled (user knows what they want, or checks and review can judge it) and reversible (including normal revertible bug, sync, and chore PRs) | Merged via [Merge](../merge/SKILL.md) and shown |
-| **Try** | Idea is taking shape, user-visible taste is unsettled, hard to undo, or uncertain | Built, proved, and shown — stopped before review and PR |
+| **Land** | Settled (including routine UI refinements with an inexpensive forward fix) and reversible (including normal revertible bug, sync, and chore PRs) | Merged via [Merge](../merge/SKILL.md) and shown |
+| **Try** | Idea is taking shape, a material product direction is unsettled, hard to undo, or uncertain | Built, proved, and shown — stopped before review and PR |
 | **PR** | User or caller explicitly asks for a PR state (review-ready or draft) or places a merge hold | That state via [PR](../pr/SKILL.md) |
 
 Land picked under this policy is the merge request Merge needs; approving an outline or plan grants
@@ -133,9 +133,9 @@ to a real durable home before finishing — never leave a deferral as unbacked p
 
 Handle `Stops` returned by review or PR steps by caller: decide reversible implementation-design
 choices yourself and note them; escalate scope, irreversible, taste, and caller-reserved stops
-through [Orchestration's return rules](../orchestration/SKILL.md#return) for a session caller (or
-ask a user caller directly). When the user gives direction inside a caller-owned session, record it
-and report scope, dependency, or acceptance changes back to the caller.
+to the session caller through its report route. Ask the user directly only when they are the caller.
+Record any user direction inside a caller-owned session and report scope, dependency or
+acceptance changes back to the caller.
 
 ## Report
 

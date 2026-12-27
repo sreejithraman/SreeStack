@@ -5,7 +5,7 @@ migrating an older Chief-of-Staff program.
 
 ## Heartbeat
 
-Set up one heartbeat at program start as a liveness backup (owner messages and PR watches act
+In an ensemble only Operations runs this section. Set up one heartbeat at program start as a liveness backup (owner messages and PR watches act
 sooner). Choose a finite next-check interval from owner reports, next expected event, deadlines,
 and acceptable delay if an event is missed. Honor user cadence/limits; keep 10 minutes when active
 owners are running and timing is unknown, and record a timing reason in `next` whenever lengthening
@@ -19,10 +19,8 @@ unchanged waits.
   and verify `enabled` and `nextRunAt`.
 - **0 running owners, waiting only on slow external events** (upstream issue, teammate review):
   lengthen to 1–6 hours with the reason in `next`.
-- **Very large coordinator thread:** move to a fresh thread via `record.py move` under
-  `coordinator-move.md` because very large T3 threads time out on resume and read (compaction-proofing
-  lives in `record.py`). `record.py status` (and `status --heartbeat`, once) warns once `chief`
-  reaches 400 runs or 8,000 items, or times out.
+- **Large thread or read timeout:** keep the same thread. Recover context from the
+  committed record and targeted reads. A size warning never authorizes a move.
 
 In T3, call `schedule_task` with an interval trigger, `bindToCurrentThread: true`, and this exact
 prompt verbatim — never stuff holds, grants, or model notes into it (`program.json` holds those):
@@ -52,23 +50,19 @@ Bring the record current and pause the heartbeat (`schedule_task` with `enabled:
 
 ## Resume
 
-1. Check `chief` in `HEAD:program.json`. If this thread is not `chief`, the user's resume request
-   is the takeover approval: follow Take over in `coordinator-move.md` (reconcile any pending
-   landings with `land --landing <ID> --to cancelling --takeover` per `landing.md` and confirm
-   them `withdrawn` or `landed`, then `move --chief <this thread link> --takeover`) before running
-   `record.py status`.
+1. Check `chief` in `HEAD:program.json`. Send a resume request to that thread.
+   A resume does not transfer ownership. Follow `coordinator-move.md` only for
+   an explicitly authorized transfer.
 2. Re-read `SKILL.md`, start from `next`, and run `record.py status`.
-3. Reconcile the record with current files, threads, and forge state, and force-publish the page
+3. Reconcile the record with current files, threads, and forge state, and verify private sync
    under `hosting.md` before dispatching new work.
 4. Re-enable the paused heartbeat — or recreate it if deleted/missing, updating `grant.heartbeat` —
    and verify `enabled` and `nextRunAt` (upgrade any older heartbeat prompt to the template above).
 
 ## Chief-of-Staff migration
 
-For a program created under the older Chief of Staff skill: first take over if `chief` in
-`HEAD:program.json` is another thread link (as in Resume above, following Take over in
-`coordinator-move.md`; if `chief` is plain prose, `record.py` warns and proceeds, and you can
-record this thread's link with `move --chief <this thread link> --takeover`), then run
+For a program created under the older Chief of Staff skill: follow Resume above. For a missing or prose
+`chief`, get explicit authorization to repair ownership under `coordinator-move.md`. Then run
 `record.py status` from this skill's folder, record the grant (`record.py grant`) from what the
 user already authorized (citing those sources; the resuming message authorizes the heartbeat), set
-up the heartbeat, and republish the page so it shows the Inbox.
+up the heartbeat, and sync the program so it shows the Inbox.
