@@ -4,6 +4,7 @@ Real-browser tests use Playwright's Chromium, or a system browser on Linux. They
 never start an app installed on macOS, where a killed Chrome leaves a copy on disk.
 """
 
+from concurrent.futures import ThreadPoolExecutor
 import http.server
 import json
 import os
@@ -114,9 +115,17 @@ exec sleep 3"""
 
 @unittest.skipUnless(CHROMIUM, "needs Playwright's Chromium")
 class MeasurePageTest(BrowserTest):
-    def check(self, templates, lettering=""):
-        shutil.copytree(SKILLS / "extract-taste/canvas", self.tmp / "taste", dirs_exist_ok=True)
-        self.write("taste/index.html", f"""<!doctype html><title>Test</title><body>
+    def together(self, run, cases):
+        """Run each case in its own browser at once, because each one mostly waits on fixed pauses.
+
+        Returns finished futures, so each case can report its own error.
+        """
+        with ThreadPoolExecutor(len(cases)) as pool:
+            return [pool.submit(run, case) for case in cases]
+
+    def check(self, templates, lettering="", folder="taste"):
+        shutil.copytree(SKILLS / "extract-taste/canvas", self.tmp / folder, dirs_exist_ok=True)
+        self.write(f"{folder}/index.html", f"""<!doctype html><title>Test</title><body>
 <!-- Feels: plain
 {lettering}
 Rules:
@@ -125,8 +134,8 @@ Rules:
   - Three 3
 Swaps: none -->
 {templates}<script src="canvas.js"></script>""")
-        out = self.tmp / "shots"
-        result = self.node(MEASURE, "check", self.tmp / "taste/index.html", out, chrome=CHROMIUM)
+        out = self.tmp / ("shots" if folder == "taste" else f"{folder}-shots")
+        result = self.node(MEASURE, "check", self.tmp / folder / "index.html", out, chrome=CHROMIUM)
         self.assertIn("Each item alone", result.stdout, result.stderr)
         return result.stdout, out
 
@@ -154,13 +163,15 @@ Swaps: none -->
         self.assertEqual(list(self.tmp.parent.rglob("escape.png")), [])
 
     def test_check_accepts_an_image_without_lettering(self):
-        for lettering, missing in (("", {"Fonts", "Type scale"}), ("Lettering: one style", {"Fonts"}),
-                                   ("Lettering: none", set())):
+        cases = (("", {"Fonts", "Type scale"}), ("Lettering: one style", {"Fonts"}), ("Lettering: none", set()))
+        runs = self.together(lambda i: self.check(self.piece("a", "Palette · a", "x"), cases[i][0], f"taste-{i}"),
+                             range(len(cases)))
+        for (lettering, missing), run in zip(cases, runs):
             with self.subTest(lettering=lettering):
-                output, _ = self.check(self.piece("a", "Palette · a", "x"), lettering)
+                output, _ = run.result()
                 self.assertEqual({n for n in ("Fonts", "Type scale") if f"No “{n} ·" in output}, missing)
 
-    def clicked(self, body):
+    def clicked(self, name, body):
         """Serve one page to `site` and return the ids of the buttons it clicked."""
         clicks = []
         # The fixture exercises clicks only. Keep buttons below the hover screenshot threshold.
@@ -182,37 +193,38 @@ Swaps: none -->
         with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
             threading.Thread(target=server.serve_forever, daemon=True).start()
             try:
-                result = self.node(MEASURE, "site", f"http://127.0.0.1:{server.server_port}/", self.tmp / "site", chrome=CHROMIUM)
+                result = self.node(MEASURE, "site", f"http://127.0.0.1:{server.server_port}/", self.tmp / name, chrome=CHROMIUM)
             finally:
                 server.shutdown()
         self.assertEqual(result.returncode, 0, result.stderr)
         return clicks, result.stdout
 
     def test_only_a_consent_button_in_a_cookie_banner_is_clicked(self):
-        clicks, output = self.clicked("""
+        cases = {
+            "english": (["cookies"], """
           <div class="tracking"><button id="ok">OK</button></div>
           <button id="invite">Accept invitation</button>
           <div role="dialog"><p>We use cookies. Pay now?</p><button id="pay">OK</button><button>Accept and pay</button></div>
-          <div style="position:fixed;bottom:0"><p>We use cookies.</p><button id="cookies">Accept all cookies</button></div>""")
-        self.assertEqual(clicks, ["cookies"])
-        self.assertIn('Clicked "Accept all cookies"', output)
-
-    def test_other_languages_still_count(self):
-        clicks, _ = self.clicked("""<div role="dialog">Pay now? <button id="pay">OK</button></div>
+          <div style="position:fixed;bottom:0"><p>We use cookies.</p><button id="cookies">Accept all cookies</button></div>"""),
+            "other language": (["de"], """<div role="dialog">Pay now? <button id="pay">OK</button></div>
           <div id="cookie-banner" style="position:fixed;inset:0">
             <button id="invite">Accept invitation</button>
             <form><button type="button" id="other">OK</button></form>
             <div role="dialog"><p>Wir verwenden Cookies.</p>
               <button id="de">Alle akzeptieren und schließen</button></div>
-          </div>""")
-        self.assertEqual(clicks, ["de"])
-
-    def test_no_button_is_clicked_without_a_cookie_banner(self):
-        clicks, _ = self.clicked("""<button id="a">Accept</button><div role="dialog">We use cookies. Pay now?<button id="b">OK</button></div>
+          </div>"""),
+            "no cookie banner": ([], """<button id="a">Accept</button><div role="dialog">We use cookies. Pay now?<button id="b">OK</button></div>
           <form class="gdpr-newsletter"><button id="agree" type="button">Agree</button></form>
           <div class="cookie-consent-ready"><button id="invite">Accept</button></div>
-          <div class="cookie-consent-ready"><main><button id="c">Allow</button></main></div>""")
-        self.assertEqual(clicks, [])
+          <div class="cookie-consent-ready"><main><button id="c">Allow</button></main></div>"""),
+        }
+        runs = self.together(lambda name: self.clicked(name, cases[name][1]), cases)
+        for (name, (expected, _)), run in zip(cases.items(), runs):
+            with self.subTest(name):
+                clicks, output = run.result()
+                self.assertEqual(clicks, expected)
+                if name == "english":
+                    self.assertIn('Clicked "Accept all cookies"', output)
 
     @unittest.skipUnless(FULL_BROWSER, "needs a full browser that handles SIGTERM")
     def test_the_browser_quits_cleanly(self):
