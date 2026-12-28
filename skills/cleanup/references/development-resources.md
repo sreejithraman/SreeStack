@@ -49,10 +49,18 @@ continue independent cleanup.
   shutdown and deletion. Use platform tooling scoped to the exact Simulator ID
   or Android AVD; a running Android serial alone does not identify the saved AVD
   to delete. Preserve physical devices, shared runtimes, and SDKs.
-- **Xcode DerivedData (macOS/Xcode):** when removing a worktree on macOS, also remove its Xcode
-  DerivedData folders in `~/Library/Developer/Xcode/DerivedData` (or the configured
-  DerivedData location) whose `info.plist` has a `WorkspacePath` starting with the
-  removed worktree's absolute path plus `/`. During macOS/Xcode housekeeping, also remove each
-  DerivedData folder whose `WorkspacePath` no longer exists on disk (it is a
-  regenerable cache regardless of who removed the worktree). Leave every other
-  DerivedData folder untouched, including folders without that key.
+- **Xcode DerivedData (macOS/Xcode):** any `xcodebuild` run without `-derivedDataPath`, even
+  `-showBuildSettings`, can leave a folder in `~/Library/Developer/Xcode/DerivedData` (or the
+  configured DerivedData location), often without an `info.plist`. Find each folder's owner before
+  removing a worktree, because coroner matches folder names to project files still on disk. If
+  `coroner` is installed, scan the DerivedData location together with the worktree and read
+  `owner.path`. Otherwise read `WorkspacePath` from the folder's `info.plist`.
+  - **Removing a worktree:** also remove the folders whose owner is inside it.
+  - **Housekeeping, owner missing:** remove a folder whose owner path no longer exists on disk. It is a
+    regenerable cache regardless of who removed the worktree.
+  - **Housekeeping, owner `unknown`:** scan the DerivedData location in one coroner run with every
+    folder that holds checkouts on this machine, so an unmatched name means no checkout there made it.
+    Remove only `SourcePackages`, `Build`, `Index.noindex` and `ModuleCache.noindex` inside the
+    folder, and only when its `lends_to` and `in_use_by` are both empty lists and nothing in it
+    changed in the last 24 hours. Keep `Logs`, which can hold test results.
+  - Leave every other folder untouched, including one whose owner you could not check.
