@@ -7,6 +7,10 @@ program's single coordination record, kept in its own git repo at
 `record.py init` enforces this and populates `.git/info/exclude`). `HEAD` is authoritative; the
 git log is its history.
 
+In a new [T3 ensemble](ensembles.md), `chief` is Operations. The pinned conversation
+reads HEAD and Operations confirms visible replies. Delivery state in the local Git directory
+stays outside `program.json` and the private inbox.
+
 **One writer:** owners write only `reports/<ID>.md`. Only the current coordinator writes
 `program.json`; `record.py` enforces `chief` on `init`, writes, `status`, `--turn-end`, and
 `--heartbeat` whenever caller identity is known (`T3CODE_THREAD_ID` wins and refuses a conflicting
@@ -66,13 +70,27 @@ compaction scratchpad:
 - **`goal` and `finishLine`:** 1–2 plain sentences of user outcome and landing policy.
 - **`work[].description`:** 1–2 plain sentences of what the outcome delivers for the user — not its
   title, current status, or implementation internals.
-- **Inbox (`question`, `context`, `options`):** short, scannable choices the user can answer on a
-  phone — concrete effects and brief reversal costs; omit raw file paths or commit SHAs unless the
-  decision is specifically about them.
+- **Inbox** asks one short question. Put the deciding fact in the first `context` item,
+  ideally one sentence. Give each option a verb and a short `effect`. Keep costs, risks
+  and reversal limits visible there. The list previews the first fact. The full page
+  shows evidence, context, reasoning, links and what continues. Avoid repeating the
+  same point across these fields.
+
+## Missed or blocked follow-ups
+
+For a missing deferred PR reply, have the owner add the GitHub thread ID to
+`followups[].thread`. Run `record.py report` to keep the reply pending. For other prose-only
+findings, use `discovery --add --origin … --work … --text … --evidence …`.
+
+If permission or a tracker is missing, add an open [Inbox decision](decisions.md#inbox-items)
+with `"holdsDiscoveries": ["W1-F1"]` (list all affected IDs) using the hand edit below.
+Use `"blocks": []` if no outcome is blocked. Routing and replies resume when the decision closes.
+Check authority before acting and record the actual issue, accepting owner or reason to drop.
 
 ## Rare hand edits
 
-For fields with no CLI flag yet (`corrections`, `requirements`, `directions`,
+For fields with no CLI flag yet (new coordinator-authored decisions,
+`corrections`, `requirements`, `directions`,
 `revisits`, `tickets`, `owner.resources`/`handled`/`tasks`), edit `program.json` in
 place — never regenerate the whole file — using `date -u +%Y-%m-%dT%H:%M:%SZ` for timestamps:
 
@@ -115,12 +133,15 @@ type ReportBlock = {
 };
 ```
 
-Each present field replaces that part of the row; an empty list clears it; absent leaves it alone.
+For landed, done, or scrapped work, `report` accepts only delayed `followups`. It refuses reports
+without them and ignores all other updates so the work stays closed.
+For active work, each present field replaces that part of the row. An empty list clears it.
+Omitted fields stay unchanged.
 `report` copies referenced absolute picture paths into `files/` by content hash and commits them,
 ingests new `asks` with `status: "untriaged"` (keeping `status` `runnable` and blocking publishing
 until triaged with `resolve`, `bounce`, or `escalate`), and ingests new `followups` into
 `discoveries` with `status: "open"` (`route: "pending"`), which makes `status` return `runnable`
-until routed via `record.py discovery`.
+until routed via `record.py discovery` or held by an open Inbox decision.
 `report` cannot mark a layer merged — run `status` afterward to read merges from GitHub. Record
 prose-only report fields (`owner.resources`, `owner.handled`, `owner.tasks`, `provisional`) when
 present.
@@ -136,8 +157,8 @@ enforced by `record.py` and `render_dashboard.py`:
 - **Halting vs. non-halting phases:** `start`, `access`, and `proof` halt work; `acceptance` and
   `landing` let building/proof continue (and cover a shown Try or ready stop).
 - **Runnable triggers:** untriaged owner asks (`triage ask`), unstarted ready rows, idle owners with
-  no wait/blocker/halting decision, unapplied answers or bounces, unrouted open discoveries
-  (`followups`), routed discoveries with a pending held deferred PR reply (`reply: "pending"`), or a
+  no wait/blocker/halting decision, unapplied answers or bounces, discoveries needing routing or a reply
+  (`reply: "pending"`) unless held by an open decision, or a
   reversible recommended decision halting startable work (provisional start). `status` also flags
   `buried blocker` in `attention` whenever non-planned `work.blocked` is set without an open or
   untriaged decision covering it.

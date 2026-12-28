@@ -9,6 +9,10 @@ a deferred finding with `shared-contract` or `requested-scope` impact. Name what
 meanwhile and the event that resumes the rest. Partial means partial — never claim completion while
 a PR or blocker is pending.
 
+Separate decision requests from progress. Give each an ID, the question, its source,
+affected work, options, a recommendation and any risk or rollback. Respect the caller’s
+Inbox route. Continue unaffected work. A recommendation or silence never releases a hold.
+
 ## Owner report fields
 
 Write the full report to the path and structured format your caller supplied, or put it in your

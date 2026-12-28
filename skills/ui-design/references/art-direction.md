@@ -97,9 +97,9 @@ rendered screenshot critique as pending with concrete acceptance checks.
 
 When screens or direction frames are rendered, inspect the rendered screenshots—not just
 source code—against the brief, token plan, and generic-design tells. For a new identity
-or substantial visual redirection, have an independent read-only reviewer (via
-[Orchestration](../../orchestration/SKILL.md), separate from who drew the screens)
-critique the rendered screenshots with the brief and token plan for transferable
+or substantial visual redirection, have an [independent reviewer](../../review/references/models.md)
+who neither drew nor directed the screens give a read-only
+critique of the rendered screenshots with the brief and token plan for transferable
 defaults, off-plan values, and elements whose job cannot be named; return proposed fixes
 in advisory work (keeping any permitted renders in scratch), or fix until clean or
 explicitly justified when editing. If independent delegation is unavailable, run the

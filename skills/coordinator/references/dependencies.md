@@ -15,7 +15,7 @@ from branch order (`stackedOn`).
    contracts before starting affected work.
 2. Compute the ready frontier using [To Tasks' ready rule](../../to-tasks/SKILL.md#ready). Track
    accepted artifacts yourself — trackers may hold tickets open until final merge.
-3. Start ready owners within Orchestration's concurrency limit (using a canary unit first for 3+
+3. Start ready owners within [worker limits](../../swarm/SKILL.md#assign) (using a canary unit first for 3+
    homogeneous outcomes). Independent outcomes branch from the intended shared base; dependents
    stack only once all required inputs are committed on the chosen parent branch.
 4. Recompute the frontier after every accepted result, landing, answer, or dependency change.

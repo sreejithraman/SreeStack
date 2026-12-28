@@ -34,20 +34,23 @@ route's finish line holds and every rule below holds.
 
 ## Get a key
 
-Pick the first source that applies:
+Honor the machine's account and key restrictions first. A bridge-only machine
+must stop if the bridge is unavailable or the command needs the key itself.
 
-1. **The project's own documented delivery** for that key, such as a 1Password
-   Environment (`op run --environment <id>` with the project's token) or an env file of
-   `op://` references, runs as the project documents it.
-2. **A broker the machine's instructions name** covers every other key: list what agents
-   may use, get the key by its exact title with a short reason, and follow the reply. An
-   approval reply means: show the user its link, wait with the tool it names, then get
-   the key again with the same input. A denial, a request still pending after the wait,
-   or missing broker tools ends the task as a missing scope; don't ask in chat or fall
-   back to personal access. If the broker itself is down, the machine's instructions say
-   what to do; without such a line, stop and say so.
-3. **No project delivery and no broker:** read [access without a broker](references/access.md)
-   before any authenticated lookup.
+1. Use the project's documented delivery for that key, such as a 1Password
+   Environment or an env file of `op://` references.
+2. Otherwise use the broker named by the machine. List available keys and request
+   the exact title with a reason. For approval, show the link, wait with the named
+   tool and repeat the same request. Stop on denial or pending approval. Never
+   substitute personal access or request the value to bypass a restriction.
+3. Only when the machine names no broker and the project has no delivery route,
+   read [access without a broker](references/access.md) before authenticated lookup.
+
+If the named broker is down or its tools are missing from this session, report
+that gap. Stop unless this machine explicitly authorizes a fallback. For a
+one-command exception, use the private secret prompt above for that command
+only. Never save, register or reuse that value. An unavailable broker is still
+a configured broker.
 
 The broker returns references, never values. A lent key's references stop working when
 its approval ends, so resolve them when the command runs instead of keeping values.

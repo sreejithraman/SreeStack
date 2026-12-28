@@ -7,6 +7,11 @@ description: Use when asked to save for later, manage snips or lists, or work on
 
 Use `snipsnap --help` to discover commands. The CLI starts the app when needed.
 
+Where `snipsnap` isn't installed, run the same commands through a connected tool
+that runs it on another machine. Search your MCP tools for `snipsnap`, including
+apps behind a gateway such as Executor. Without one, report that Snip Snap is
+unavailable here and include any text you couldn't save.
+
 ## Save for later
 
 Save text whenever the user asks (quick captures, rough or half-formed ideas,

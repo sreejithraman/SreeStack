@@ -46,8 +46,8 @@ point, use it; otherwise inspect recent commit history (`git log --oneline`) to
 prioritize actively changing hot spots before widening the net. Read `GLOSSARY.md`
 and relevant ADRs first.
 
-Explore read-only, delegating only as [Orchestration](../orchestration/SKILL.md)
-allows. Use [architecture signals](../codebase-design/references/architecture-signals.md)
+Keep exploration read-only, including any delegated investigation.
+Use [architecture signals](../codebase-design/references/architecture-signals.md)
 as the investigation checklist. Give delegates that checklist, scope, domain
 vocabulary and ADRs. Require evidence for every finding.
 Check ownership and enforcement with

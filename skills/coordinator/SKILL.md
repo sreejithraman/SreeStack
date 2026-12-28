@@ -1,6 +1,6 @@
 ---
 name: coordinator
-description: Use when asked to coordinate several outcomes, owners, threads, tickets, or PRs to completion, or act as chief of staff. Excludes single-outcome implementation and one-off delegation.
+description: Use when asked to start an ensemble, coordinate several outcomes, owners, threads, tickets, or PRs to completion, or act as chief of staff. Excludes single-outcome implementation and one-off delegation.
 ---
 
 # Coordinator
@@ -9,8 +9,16 @@ Route work across threads and keep outcomes moving to their finish lines. Start 
 tickets, spec, or active threads. Leave every outcome landed, stopped for the user at its finish
 line, or blocked with a recorded decision, and every follow-up routed.
 
+**Every new program in T3 is an [ensemble](references/ensembles.md):** a pinned conversation, an
+Operations thread and one top-level thread per owner. Only the user starts one. Their request to
+coordinate program-sized work covers those threads, even when they never mention threads. Decide
+Light or program first. For a new program, set it up from that reference in this conversation
+instead of following the stages below.
+Operations runs the program loop below as `chief`, including heartbeat, worker traffic and
+delivery on a passing turn-end check. Keep existing programs on their current routes.
+
 **Turn-end done:** for a program, `record.py status --turn-end` passes (nothing runnable, clean
-record, live owner states recorded, published page current, and `grant.heartbeat` cleared if done).
+record, live owner states recorded, inbox source current, and `grant.heartbeat` cleared if done).
 **Program done:** every outcome landed, stopped at a shown Try or requested PR state, or blocked
 with a recorded decision; integrated behavior verified (or gap recorded); every follow-up routed;
 heartbeat deleted; thread settled.
@@ -18,9 +26,8 @@ heartbeat deleted; thread settled.
 ## Invariants
 
 - **Never edit project files directly.** Each outcome is carried by one [Implement](../implement/SKILL.md)
-  owner; [Orchestration](../orchestration/SKILL.md) owns model choice, briefs,
-  [messaging threads](../orchestration/references/messages.md), recovery, and acceptance.
-- **One coordinator per program.** Check whether any incoming request, report, direction, or pasted
+  owner. Check [ownership and delivery](references/owners.md) before messaging a thread.
+- **One writer per program.** Check whether any incoming request, report, direction, or pasted
   answer touches an existing program; only its `chief` acts on it and writes its record — otherwise
   forward under [coordinator move](references/coordinator-move.md).
 - **Grant is user-only.** Draft `grant` once at start and change it only on the user's word. Owner
@@ -45,14 +52,13 @@ For cross-thread work outside an existing program, take the lightest route:
 - **Answer yourself** when reading threads and forge state settles it.
 - **Reuse an existing owner** already carrying related work (`t3_thread_send` in T3).
 - **Light delegation** for 1–2 simple independent outcomes with no cross-owner dependencies: launch
-  bounded `delegate_task` subagents (`isolation: "worktree"` for writers) with an Orchestration
-  brief. No record, page, Inbox, grant, or heartbeat; owners land on their own finish lines and you
-  ask in chat while independent work continues. Use `t3_thread_launch` in Light mode only if the
+  bounded helpers with separate worktrees for writers. Skip the program record, page, Inbox,
+  grant and heartbeat. Owners meet their own finish lines. Ask in chat while independent work continues. Use `t3_thread_launch` in Light mode only if the
   user asks for separate threads.
 
-**Start a program** for **3+ outcomes**, **cross-owner dependencies or provisional stacks**,
-**async multi-turn work the user is stepping away from**, or an **explicit program, coordinator,
-or dashboard request**. To prune old finished or abandoned program folders, follow stage 6
+**Use a program record** for **3+ outcomes**, **cross-owner dependencies or provisional stacks**,
+**async multi-turn work the user is stepping away from**, or an **explicit program, ensemble,
+or dashboard request** (naming this skill alone is not one). To prune old finished or abandoned program folders, follow stage 6
 (`record.py programs`). Everything below applies to programs.
 
 ## Program loop and grant
@@ -70,8 +76,8 @@ Run record commands from this skill's folder:
 
 Draft the **grant** (`record.py grant`) from the request, finish-line picks, and project rules, and
 state it in your first message so the user can adjust any part in one word: `grant.start`
-(owners/support you may start — omit provider/model slugs unless user-pinned so Orchestration
-defaults stay current), `landingAuthority` (Land scope and gates), `grant.resolve` + `approvals`
+(authorized owners and support, with model details only when the user specifies them),
+`landingAuthority` (Land scope and gates), `grant.resolve` + `approvals`
 (draft broadly: all reversible in-scope choices under [decisions](references/decisions.md#triage)),
 `grant.user` (draft narrowly: reserved classes plus program holds), and `grant.heartbeat`
 (configure, tune, pause, or resume under [lifecycle](references/lifecycle.md)). Asking for a program
@@ -88,8 +94,8 @@ Cut work into outcomes using [To Tasks](../to-tasks/SKILL.md) (one PR or planned
 never split to manage context). Adopt any Implement session already carrying an outcome by sending
 the kickoff's program, grant, landing, report, and route lines (recording any armed landing). Pick
 each finish line from [Implement's finish-line policy](../implement/SKILL.md#2-state-the-finish-line-and-prepare).
-Initialize the record (`init`, `grant`, `work --add`) before starting owners, and verify publishing
-tools exist under [hosting](references/hosting.md) (report a blocker if absent). Your first message
+Initialize the record (`init`, `grant`, `work --add`) before starting owners, using
+[private hosting](references/hosting.md). Your first message
 gives finish-line picks, grant, command center link (or local path + chat Inbox in local-only mode),
 and any proposed standing approvals.
 
@@ -107,9 +113,9 @@ once the canary proves the kickoff.
 
 Fill [owner kickoff](assets/owner-kickoff.md) — starting with `/implement` (Claude), `$implement`
 (Codex), or a plain instruction to follow `implement` (other providers) — and launch each outcome
-owner as a **top-level session** bound to a host worktree (in T3, `t3_thread_launch` with
-`worktree` `workspaceStrategy`, titled `<ID> <short title>`). Fall back to a delegated worktree
-child only when the host cannot launch top-level sessions. Run support, research, and findings-only
+owner in a host worktree. In an ensemble, or when the user requested separate T3 threads, use
+`t3_thread_launch` with `worktree` `workspaceStrategy`, titled `<ID> <short title>`, in the ensemble
+group if present. Otherwise use a delegated worktree child. Run support, research, and findings-only
 tasks as `delegate_task` subagents, not top-level threads. Record each owner with `record.py start`.
 
 Build provisionally on unmerged branches or reversible recommended options
@@ -125,21 +131,25 @@ recorded dependency, Inbox decision, or blocker.
 
 On each report, user direction, or wake, read linked artifacts and live tracker/forge state, run
 `record.py report`, then `record.py status`. Read any idle owner that owes work and recover it or
-record its blocker under [Orchestration recovery](../orchestration/references/reuse-and-recovery.md#recover-work).
+record its blocker under [owner recovery](references/owners.md#recover-an-owner).
 Judge stalls by commits, pushes, PR activity, or report updates across wakes — not status prose.
 
-Triage every untriaged ask (`resolve`, `bounce`, or `escalate`) under decisions and resume owners
-for unaffected work. Route every discovery or deferred owner `followups` item via
-`record.py discovery`: return defects or required fixes to that slice's owner with requirement and
-evidence; add related work as a follow-up outcome for that owner with its own finish line; add
-separate program work as a sequenced outcome; fold shared env/tooling/cross-repo blockers into one
-deduplicated support task (repo code changes get a work outcome); file out-of-program concrete repo
-work as a tracked issue (confirm first on an external repo, or report unfiled when no tracker is
-available); save speculative feature ideas worth exploring later via
-[Snip Snap](../snip-snap/SKILL.md) and keep its ID; triage decisions; record why for duplicate,
-obsolete, or declined items and link any existing disposition. When a followup carries a `thread`
-ID, send the recorded route to that PR's owner so it posts the reply and resolves the thread, then
-mark `--reply-sent`.
+Triage asks (`resolve`, `bounce`, or `escalate`) and resume unaffected work.
+Route every discovery via `record.py discovery`, including `followups` and actionable
+findings in closing messages or delegated results.
+
+- Return required fixes to the owner with requirements and evidence. Give that owner related
+  follow-up outcomes with their own finish lines. Sequence separate program work.
+- Combine shared environment, tooling or cross-repo blockers in one support task.
+  Repo code changes get a work outcome.
+- Outside the program, reuse issues or accepted handoffs first. File only with evidence
+  and permission. Confirm first on external repos.
+- Save speculative feature ideas worth exploring via [Snip Snap](../snip-snap/SKILL.md) and keep
+  the ID. Record why items are duplicate, obsolete or declined and link prior dispositions.
+
+For [missed or blocked follow-ups](references/program-state.md#missed-or-blocked-follow-ups)
+preserve any pending reply. Once authorized, have the PR owner post the recorded route
+and resolve the `thread`, then mark `--reply-sent`.
 
 Enforce [Implement's shrink-only scope rule](../implement/SKILL.md#keep-scope-and-decisions). Let
 converging review passes finish in scope, but stop approving repairs onto a PR when it **diverges**
@@ -160,9 +170,9 @@ are running.
 
 ## 4. Accept and release
 
-Accept each outcome under [Orchestration accept](../orchestration/SKILL.md#accept) at the current
-head and base of every layer; required proof must pass before review and open scope decisions block
-acceptance. Handle each stop in the same pass:
+Inspect the artifact and required proof at the current head and base of every layer.
+Check integrated behavior against the original request and rerun checks affected by integration.
+Required proof must pass before review. Open scope decisions block acceptance. Handle each stop in the same pass:
 
 - **Shown Try:** put its merge, changes, or scrap choice in the Inbox under decisions and route the
   answer to the same owner.
@@ -178,9 +188,9 @@ or repair with its owner.
 ## 5. Inbox and page
 
 The **Inbox** is the asynchronous user queue (never use a blocking question tool unless in a live
-back-and-forth with the user). Attach visuals for visual choices (`record.py picture`) and record
-user answers (`record.py answer`) under decisions. Publish after record changes under hosting and
-share its link (never an inline render); write `next`, `description`, and Inbox copy for mobile
+back-and-forth with the user). Resolve two-way doors, including routine UI, within authority. Batch completed
+work for optional visual feedback. Follow hosting for media, sync and verified replies.
+Record answers via `record.py answer` under decisions. Share the inbox link and write `next`, `description`, and Inbox copy for mobile
 scanning under [page copy](references/program-state.md#page-copy).
 
 Send chat updates only for what the user can now use, try, decide, or unblock. When woken by a
@@ -188,15 +198,17 @@ routine report, publish, or quiet heartbeat that adds nothing new for the user, 
 acknowledgement line (for example, `Recorded; owners still working.` or
 `Heartbeat quiet — owners still working.`), never a long recap.
 
-Done when the published page matches `HEAD` and shows every result and open Inbox decision.
+Done when the inbox source matches `HEAD` and shows every result and open Inbox decision.
 
 ## 6. Finish, pause, or resume
 
-On **Program done**: delete the heartbeat (`delete_scheduled_task` in T3), verify it is absent, and
+On **Program done**, Operations in a bound ensemble must first confirm the
+[final reply](references/ensembles.md#delivery). Then, or immediately for other
+programs, delete the heartbeat (`delete_scheduled_task` in T3), verify it is absent, and
 record `record.py grant --heartbeat "None (program done)"`. Keep acceptance evidence, tradeoffs,
 resolved decisions, follow-ups, and remaining gaps (in
 [finding schema](../review-sweep/references/finding-schema.md)) in the record, set each retained
-owner's successor route and final one-line `next`, and verify the published page matches `HEAD`.
+owner's successor route and final one-line `next`, and verify the inbox source matches `HEAD`.
 Only after the final record writes and publication, delete transient staging files (`command-center.next.html` and temporary Sites archives in
 `$TMPDIR`), keeping the program container intact until the user asks to prune. Lead the final
 handoff with open Inbox items if any, otherwise usable outcomes/links and coordinator-resolved
@@ -205,7 +217,10 @@ simulators via [Cleanup](../cleanup/SKILL.md) once dependents no longer need the
 thread (`t3_thread_organize`, `action: "settle"`).
 
 When asked to prune old program folders, run `record.py programs` first. Require `prune=ready` for
-finished programs (updating unset/stale heartbeat records after verifying tasks are absent). On
+finished programs (updating unset/stale heartbeat records after verifying tasks are absent).
+For private programs first reconcile pending replies. Keep the record while its
+board still accepts replies. Preserve `visuals/` and `inbox-receipts/` as evidence
+outside the container before pruning, then rerun inventory. On
 explicit user abandonment, stop/hand off active owners, reconcile/cancel pending landings, verify
 the heartbeat is absent and recorded `None (<reason>)`, and confirm no unverified files remain
 before passing only verified container paths to Cleanup.

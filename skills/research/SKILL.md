@@ -6,8 +6,7 @@ description: Use when the user shares an X or YouTube link, or asks to research 
 # Research
 
 Own a question and the evidence needed to answer it. Resolve the decision and
-scope. Use [General research](../orchestration/references/models.md#model-defaults)
-for investigation and synthesis.
+scope. Investigate and synthesize on the current model.
 
 ## Note storage
 
@@ -21,10 +20,9 @@ Record the note's absolute path in task handoffs and compaction summaries.
 Reuse and update the same note as findings change; reread it after compaction
 or resume. Keep it available while the session or dependent workers need it.
 
-When independent reading helps another owner continue useful work, use
-[orchestration](../orchestration/SKILL.md) to delegate a bounded question with
-that path. When dispatched as the researcher, own the investigation and synthesis;
-assign additional children only when the brief permits it.
+If delegation is authorized and another owner can keep working during independent
+reading, pass a bounded question and that path. As the assigned researcher, own
+the investigation and synthesis. Start helpers only when the brief permits it.
 
 ## X and YouTube links
 

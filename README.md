@@ -1,7 +1,7 @@
 # SreeStack
 
 A collection of agent skills for planning, coding, review, research, and UI work,
-with T3 Code orchestration and host setup for Codex and Claude Code.
+with T3 Code integration and host setup for Codex and Claude Code.
 It includes original workflows and adapted skills from the projects credited below.
 Browse [skills/](skills/) and see [SOURCES.md](SOURCES.md) for upstream origins
 and local differences to preserve during updates.
@@ -156,7 +156,7 @@ git config --remove-section sreestack
 If you chained the block into your own hook, remove that block instead of
 deleting `reference-transaction`.
 
-Read each skill before use. Delegation and review target T3 Code's orchestration
+Read each skill before use. Delegation and review target T3 Code's
 MCP tools and its configured provider runtimes. Other workflows may need goal
 state tools, GitHub CLI, Claude artifact tools or the Sites plugin for command
 center publication, optional Tailscale sharing, or
@@ -195,7 +195,7 @@ stale; lasting knowledge belongs in the repo as code, checks, or a short
 `AGENTS.md` line, which every machine and host reads. See
 [auto memory](https://code.claude.com/docs/en/memory#auto-memory).
 
-In a fresh T3 Claude session, check that `orchestration` is discoverable and
+In a fresh T3 Claude session, check that `coordinator` is discoverable and
 invoke `/grilling` to check direct invocation. Inspect `/skills` in Claude Code to
 confirm which files load; personal skills can replace same-named bundled skills.
 T3 must also have the provider enabled and authenticated. Test a small delegated
@@ -206,7 +206,7 @@ Cowork and cloud sessions have separate skill loading rules.
 
 T3 supplies the live model catalog, child-task lifecycle, thread history, PR
 notifications, and collaborative browser and device controls. SreeStack supplies
-model defaults, bounded assignments, review criteria, acceptance checks, and
+reviewer defaults, bounded assignments, review criteria, acceptance checks, and
 handoff artifacts. Skills use those app capabilities through the host's current
 instructions rather than maintaining another API manual.
 
@@ -229,7 +229,7 @@ Discovery grants no permission to edit, publish, or delegate.
 | Coordinate threads, or carry several outcomes to their finish lines | [coordinator](skills/coordinator/SKILL.md), with one Implement owner per outcome |
 | Diagnose or improve website search discoverability | [seo](skills/seo/SKILL.md), including deployed crawl verification |
 | Run bounded parallel work | [swarm](skills/swarm/SKILL.md), returning results to its caller |
-| Delegate and accept results | `orchestration` supplies shared mechanics; `research` owns cited investigations |
+| Investigate a question and cite primary sources | [research](skills/research/SKILL.md) |
 | Prove behavior | `verify` |
 | Configure project workflows, migrate glossaries, or maintain a verification map | `setup-sreestack` |
 | Turn settled decisions into a spec | `to-spec` |
@@ -294,13 +294,17 @@ including review findings labeled security or correctness, becomes a follow-up
 with its own finish line or a tracked issue; speculative feature ideas worth
 exploring later go to Snip Snap.
 
-[Coordinator](skills/coordinator/SKILL.md) routes work across threads and keeps
-it moving. For a single request it stays light: it answers itself, reuses a
-running owner, or starts one. When it carries two or more outcomes, it runs a
-program: one Implement owner per outcome, a program record in its own git
-repository, and a private command center whose **Inbox** holds what only you
-can decide. Its input is any set of work: a spec, a list in chat, saved snips,
-follow-ups, or existing PRs.
+[Coordinator](skills/coordinator/SKILL.md) answers simple requests directly,
+reuses running owners, and can hand off small independent tasks. Larger or
+dependent efforts get a shared program record and a private **Inbox**.
+
+In T3, each new program you start is an
+[ensemble](skills/coordinator/references/ensembles.md). Your conversation stays
+pinned, and each owner gets its own top-level thread. Operations runs the workers, PR watches and
+heartbeat in a separate thread in the same group. When a decision, risk,
+milestone, visual review batch or final result is ready, Operations triggers
+one queued update in the pinned conversation. Existing programs keep their
+current routes.
 
 At the start it states a **grant**: what it may start, land, and settle itself,
 and what stays with you. You set it once and change it with a word. Owners run
@@ -311,34 +315,27 @@ their owners), keeps standing approvals in the record, and lets you reopen any
 settled call. It builds on a reversible recommended option instead of
 stopping. Each Inbox item asks one question, with two or more options, one
 recommendation, what it blocks, and what continues meanwhile. When the choice
-is visual, it shows pictures you can tap to see larger. Copy any answer from
-the page into chat to record it; nothing blocks while you decide.
+is visual, it shows pictures you can tap to see larger. Choose an option or
+type a reply in the private inbox. Operations verifies it against the current
+decision before acting.
 
-It never ends a turn while work could run. In T3 a heartbeat checks the program
-every 10 minutes. It stays quiet while nothing changed, wakes the coordinator
-when an owner goes idle or work becomes runnable, and removes itself when the
-program is done. A waiting coordinator says in one line what it waits on and
-how long, in your time zone, and then stays quiet.
+The program heartbeat defaults to ten minutes while owners are active. It
+slows down for external waits, pauses when only your answer can move work
+forward, and is removed at completion.
 
 Each outcome has its own **Land**, **Try**, or PR finish line: an owner lands
 its accepted outcome once the coordinator releases it, the coordinator lands
 only sets that span owners, and each **Try** waits for your merge, changes, or
-scrap choice. The command center shows the Inbox first and Work second,
-rendered from the record's last commit. Existing trackers stay authoritative.
-Claude coordinators publish a private Claude artifact; Codex coordinators
-publish a private ChatGPT Site when the Sites plugin is available. Open Sites
-check for updates every 20 seconds while visible and when you return. On
-reload, the page restores your tab, open sections, selected decision, and
-scroll position. The iPhone app is unchecked.
+scrap choice. The [private T3 inbox](skills/coordinator/references/hosting.md)
+groups open decisions, completed changes for optional feedback, and progress
+by program. Screenshots and recordings travel with the work. The inbox serves
+its fonts and evidence privately through Tailscale. Legacy programs can keep
+their previous static pages.
 
 [Swarm](skills/swarm/SKILL.md) is a bounded tool any session can use. For example,
 “Swarm these three possible causes and return evidence” partitions the question
 and returns one consolidated result with coverage gaps. It supports coverage,
 races, and mixed assignments without taking over its caller's PR or program.
-
-Implement and Swarm work on their own; Coordinator uses them as tools.
-[Orchestration](skills/orchestration/SKILL.md) supplies the shared mechanics they
-all use: model selection, briefs, decision requests, holds, and acceptance.
 
 [Engineering Principles](skills/engineering-principles/SKILL.md) is automatically
 discoverable. Its task-based index links to 19 principle files plus a shared
@@ -358,24 +355,16 @@ relevant event sequences at the public seam; Verify exercises the affected
 product entry points and checks that stale completion cannot replace the
 current operation's result. Simple state can stay simple.
 
-### T3 Code orchestration and model defaults
+### Delegation and review models
 
-[Orchestration](skills/orchestration/SKILL.md) assigns work and resolves models
-from T3's live catalog. Edit
-[model defaults](skills/orchestration/references/models.md#model-defaults)
-to change working/research/review models and effort.
-The local concurrency ceiling is in Orchestration. That list is the one source
-for skill model defaults; explicit user/project requirements are resolved by
-[models](skills/orchestration/references/models.md).
-[Who does the work](skills/orchestration/SKILL.md#who-does-the-work) says when a thread delegates.
+Ordinary tasks stay on the current model. The [shared instructions](instructions/AGENTS.md)
+cover ownership, authority, evidence and handoffs across both hosts. Coordinator
+handles [owner recovery](skills/coordinator/references/owners.md). Swarm handles
+[parallel work](skills/swarm/SKILL.md), including writer isolation and concurrency.
+Verify decides when to hand off UI driving and retains the verdict.
 
-[Models](skills/orchestration/references/models.md) defines UI operation, UI and implementation
-tiers, document work, and raising difficulty.
-[Reuse and recovery](skills/orchestration/references/reuse-and-recovery.md) covers agent reuse,
-owner replacement, and failure recovery. The existing agent operates UI itself unless
-[Operate a UI](skills/orchestration/references/models.md#operate-a-ui) calls for a dedicated
-operator.
-
+Callers use the [reviewer defaults](skills/review/references/models.md) for
+independent assessments. Each lens has its own model and ordered backups.
 Enable and authenticate the providers listed there in T3 Code. Routing
 resolves their exact instance/model IDs and effort options from the live catalog;
 an ambiguous match needs an explicit selection. Catalog availability does
@@ -385,11 +374,9 @@ their review references from this stack; provider plugins are not needed.
 
 [Review](skills/review/SKILL.md) assesses a snapshot without fixes.
 [Review Sweep](skills/review-sweep/SKILL.md) settles local findings, PR comments, and
-failing checks the same way, by outcome, and sends accepted fixes through
-[Orchestration](skills/orchestration/SKILL.md#who-does-the-work).
+failing checks the same way, by outcome, and sends accepted fixes to their owners.
 [Review Fix Loop](skills/review-fix-loop/SKILL.md) owns review coverage, reviewer
-selection, harness review, and fix rounds. It uses Orchestration's
-model defaults and delegation rules.
+selection, harness review, and fix rounds.
 Substantial changes also receive a required adversarial assessment that tests
 assumptions and failure paths. The loop records its coverage decision from the
 change's behavior and consequences.
@@ -402,12 +389,12 @@ on a stable clone rather than a temporary worktree.
 
 Sample requests and expected results:
 
-- “Research these official docs”: the General research selection handles reading,
-  comparison, and synthesis.
+- “Research these official docs”: the current model reads, compares and
+  synthesizes the sources.
 - “What’s worth taking from this X post or YouTube video?”: `research` reads the post in
   the signed-in browser or the video's captions itself, without another model.
-- “Implement this change”: the model defaults supply the subagent's model and options;
-  parallel children have disjoint ownership in the same checkout.
+- “Implement this change”: the owner edits its workspace directly.
+  Parallel writers get separate outputs.
 - “Review and fix this shared-contract change”: Primary, Ponytail, and Thermo
   assess the initial snapshot. The parent settles design and splits out-of-scope
   findings into follow-ups, then Adversarial assesses the settled snapshot.
@@ -416,8 +403,8 @@ Sample requests and expected results:
   contained risky work adds a fitting lens. An ordinary prose or wording-only
   edit with no procedure change uses parent review.
 - Missing required coverage cannot produce a clean result.
-- A substantive fix gets a new pass: fresh tasks under Orchestration's review-pass
-  rule for the angles it touches, with the prior evidence. Each pass checks the current
+- A substantive fix gets fresh reviewer tasks for the affected angles,
+  with the prior evidence. Each pass checks the current
   snapshot, bounded to affected behavior, prior findings, and relevant proof.
   From the second repair pass, or sooner for a small repair, one reviewer checks
   each pass. Primary's integrated check covers cumulative repairs. Retain
@@ -549,9 +536,8 @@ examples, or accessible files. It can combine demonstrations with hands-on
 access and reuse current verification evidence. Website handoffs include a
 checked Tailscale Serve HTTPS link to the changed page.
 
-Show Me is automatically discoverable. The shared completion instructions and
-Orchestration call it for results you can inspect or try; project setup includes
-the corresponding handoff pointer. The repository edits do not update installed
+Show Me is automatically discoverable. Project setup links to it for results
+you can inspect or try. The repository edits do not update installed
 skills or live host instructions. Apply them through your stable clone and the
 host setup below to activate those routes.
 
@@ -623,18 +609,18 @@ extension; setup instructions live in the skill.
 
 The [credentials skill](skills/credentials/SKILL.md) owns getting credentials to the
 commands and sessions that use them, saving new keys, and application sign-in. It
-stays automatically discoverable; `verify` owns the product checks that follow. Keys
-come from a credential broker the machine's instructions name, a project's documented
-delivery, or scoped 1Password access, always as `op://` references resolved inside the
-consumer. Application sign-in reuses a session or hands off to the user.
+stays automatically discoverable; `verify` owns the product checks that follow. The
+machine's restrictions apply to every route. Use project delivery first,
+then the machine's designated broker. A broker outage or missing tools allow
+only an explicit machine fallback. Denied and pending requests stay blocked.
+Application sign-in reuses a session or hands off to the user.
 
 [Machine setup](skills/credentials/references/machine-setup.md) covers the agent vault,
 service account, private environment files, and host-specific access checks.
 
 ## Host defaults
 
-The host settings templates below supply parent-session defaults, separate
-from orchestration's delegated model policy. Sync and its Git hook merge them
+The host settings templates below supply parent-session defaults. Sync and its Git hook merge them
 into these private config files:
 
 | Template | Destination | Keys |
@@ -679,7 +665,7 @@ selection; active tasks may retain earlier settings.
 
 Each template applies to its own host. T3 can override model and effort per
 assignment. T3 thread selections and
-Orchestration's delegated model defaults are separate from either host's
+reviewer model defaults are separate from either host's
 defaults. Sharing instructions does not change those selections. See Claude's
 [user instruction location](https://code.claude.com/docs/en/memory#choose-where-to-put-claudemd-files).
 
@@ -707,6 +693,7 @@ uses and adapts:
 
 - [Savi Singh / Morse](https://github.com/minor-inventions/morse) — `concept-loop` storyboard divergence, comparison matrix, and visual-critique patterns adapted into `prototype` and `ui-design`. [MIT notice](licenses/minor-inventions-morse.txt).
 - [DeepSeek Harness Team](https://github.com/deepseek-ai/dsh-superagent-prototype) — coordination, attention, handoff, and visual-comparison ideas; instructions are independently written.
+- [Josh Puckett’s Allo](https://allo.joshpuckett.me/) — private coordinator inbox typeface.
 - [Lucide Icons and Contributors](https://github.com/lucide-icons/lucide), with Feather-derived work by Cole Bemis — coordinator command center icons.
 - [Suraj Sharma](https://x.com/suraj_sharma14/status/2116062550416871512) and [Rakesh Patel](https://x.com/rakeshpatelco/status/2116065801279291422) — website SEO coverage and deployed crawl verification ideas; instructions are independently written.
 - [Julien Thibeaut / ibelick skills](https://github.com/ibelick/skills) — the `extract-taste` and `create-canvas` skills.
@@ -726,7 +713,7 @@ uses and adapts:
 - [Cursor](https://github.com/cursor/plugins) — the Thermo Nuclear Code Quality Review.
 - [OpenAI’s Codex plugin](https://github.com/openai/codex-plugin-cc) — adversarial review criteria.
 - [Gemini CLI’s code-review extension](https://github.com/gemini-cli-extensions/code-review) — review criteria used by Gemini reviewers.
-- [Lauren Tan’s pstack](https://github.com/cursor/plugins/tree/main/pstack) — `arena`, `architect`, `correct`, `engineering-principles`, and ideas for `explain`, `verify`, `blast-radius`, `why`, `codebase-design`, `diagnosing-bugs`, `pr`, `handoff`, `coordinator`, `swarm`, and `orchestration`.
+- [Lauren Tan’s pstack](https://github.com/cursor/plugins/tree/main/pstack) — `arena`, `architect`, `correct`, `engineering-principles`, and ideas for `explain`, `verify`, `blast-radius`, `why`, `codebase-design`, `diagnosing-bugs`, `pr`, `handoff`, `coordinator`, and `swarm`.
 - [Anomaly / OpenCode Browse](https://github.com/anomalyco/browse) — external browser CLI and Chromium extension used by `browse`.
 - [Uzair Ansar’s p3-stack](https://github.com/uzairansaruzi/p3-stack) — T3 workflow comparison informing app/runtime boundaries, PR monitoring, and continuity; no upstream prose or code copied.
 - [t3dotgg’s tstack](https://github.com/t3dotgg/tstack) — ideas for `catch-up` and PR watcher ownership and handoff; no upstream prose or code copied.
