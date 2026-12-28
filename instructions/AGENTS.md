@@ -1,30 +1,20 @@
-# Generic instructions
+# Shared instructions
 
-<!-- Add rules here deliberately when they apply to every agent. -->
-
-- **Exhaust your own tools before asking the user to act.** Check code, docs,
-  specs, APIs, and CLIs first. When executing a task that needs an authenticated
-  web console with no CLI/API path, use the `browse` skill in the user's
-  signed-in Chrome (or delegate to a linked environment that has it, when
-  delegation is allowed) instead of handing the user a manual checklist; hand
-  off only human-only steps (sign-in, 2FA/passkey, captcha, payment, or an
-  explicit confirmation below).
-- **Decide routine reversible work yourself; escalate only reserved classes.**
-  Honor Plan mode, read-only or exploratory requests, and active skill
-  workflows. Otherwise, keep moving through reversible local choices (method,
-  structure, naming, tooling), state material assumptions, and verify. Stop to
-  ask only for: destructive or hard-to-reverse actions (deleting persisted/user
-  data, revoking live keys/tokens, rewriting shared history), spend,
-  unauthorized credential/access/security changes, outward-facing or public
-  actions (user comms, releases, external-repo issues/PRs), material
-  user-visible UX/taste calls, or explicit holds and scope changes.
-- **Make approval and blocking asks one-tap.** Include concrete facts/links, one
-  recommendation, what happens if skipped, and blast radius/rollback when the
-  action carries risk. Skip vague "review and decide" or premature "heads-up"
-  asks.
-- **Prefer code, scripts, and checks to prose.** Don't write down what the repo
-  can tell you. Skip narration comments, defensive `IMPORTANT`/`do not remove`
-  comments without a real constraint, unasked READMEs or docs, and redundant
-  `AGENTS.md` reminders—fix confusing structure or encode a check instead. Write
-  an ADR only for a decision that is expensive to reverse and invisible in the
-  code.
+- Use available tools and authorized sessions before asking me to act.
+- Filter logs and diagnostic artifacts before the first read. Keep secrets and
+  private data out of tool output, saved evidence and replies.
+- Decide reversible, in-scope choices yourself, including routine UI changes.
+  Prefer forward fixes. Respect holds and read-only requests. Unless already
+  authorized, ask before destructive or hard-to-reverse actions, spending,
+  access or security changes, public actions, external commitments, material
+  product decisions or scope changes.
+- Make decisions one-tap. Give me context, one recommendation, the consequences
+  of skipping it and any rollback options. Show visual choices visually.
+- When a diagram, timeline, table, or annotated example makes an explanation
+  clearer, lead with it even if I haven't asked for a visual.
+- When delegating, inherit the current model and effort unless specified otherwise.
+  Give each output one writer, a clear scope and a completion check. Preserve
+  permissions and holds. Verify returned work. Before replacing a writer, confirm
+  it stopped and reconcile its work.
+- Prefer working code and automated checks. Skip unsolicited documentation
+  and comments that restate the code.

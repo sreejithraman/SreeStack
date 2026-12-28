@@ -1,7 +1,7 @@
 # SreeStack
 
 A collection of agent skills for planning, coding, review, research, and UI work,
-with T3 Code orchestration and host setup for Codex and Claude Code.
+with T3 Code integration and host setup for Codex and Claude Code.
 It includes original workflows and adapted skills from the projects credited below.
 Browse [skills/](skills/) and see [SOURCES.md](SOURCES.md) for upstream origins
 and local differences to preserve during updates.
@@ -156,7 +156,7 @@ git config --remove-section sreestack
 If you chained the block into your own hook, remove that block instead of
 deleting `reference-transaction`.
 
-Read each skill before use. Delegation and review target T3 Code's orchestration
+Read each skill before use. Delegation and review target T3 Code's
 MCP tools and its configured provider runtimes. Other workflows may need goal
 state tools, GitHub CLI, Claude artifact tools or the Sites plugin for command
 center publication, optional Tailscale sharing, or
@@ -195,7 +195,7 @@ stale; lasting knowledge belongs in the repo as code, checks, or a short
 `AGENTS.md` line, which every machine and host reads. See
 [auto memory](https://code.claude.com/docs/en/memory#auto-memory).
 
-In a fresh T3 Claude session, check that `orchestration` is discoverable and
+In a fresh T3 Claude session, check that `coordinator` is discoverable and
 invoke `/grilling` to check direct invocation. Inspect `/skills` in Claude Code to
 confirm which files load; personal skills can replace same-named bundled skills.
 T3 must also have the provider enabled and authenticated. Test a small delegated
@@ -204,11 +204,10 @@ Cowork and cloud sessions have separate skill loading rules.
 
 ### How the skills fit together
 
-T3 supplies the live model catalog, child-task lifecycle, thread history, PR
-notifications, and collaborative browser and device controls. SreeStack supplies
-model defaults, bounded assignments, review criteria, acceptance checks, and
-handoff artifacts. Skills use those app capabilities through the host's current
-instructions rather than maintaining another API manual.
+T3 supplies the live model catalog, child-task lifecycle, thread history and
+transfers, PR notifications, and collaborative browser and device controls.
+SreeStack supplies reviewer defaults, bounded assignments, review criteria
+and acceptance checks.
 
 Every skill supports automatic discovery in both hosts. You can name any skill.
 Discovery grants no permission to edit, publish, or delegate.
@@ -216,36 +215,34 @@ Discovery grants no permission to edit, publish, or delegate.
 | Task | Owner |
 | --- | --- |
 | Clarify requirements or architecture | `grilling`, `domain-modeling`, `codebase-design` |
-| Shape a rough idea into ready work | [shape](skills/shape/SKILL.md); chains `reframe`, `grilling`, `prototype`, `show-me`, and `to-spec` |
-| Stretch or improve a task brief or prompt | [reframe](skills/reframe/SKILL.md) |
+| Plan a project, refine a prompt, turn decisions into a spec or draft tickets | [shape](skills/shape/SKILL.md) |
 | Write or maintain skills and agent instructions | [writing-for-agents](skills/writing-for-agents/SKILL.md) |
 | Choose engineering approaches | `engineering-principles`; workflows retain their procedures and checks |
 | Compare independent candidates and synthesize a result | `arena` |
 | Understand historical decisions or change risks | `why` and `blast-radius`, respectively |
-| Explain simply and visually, including for a PM or junior engineer | [explain](skills/explain/SKILL.md) |
+| Explain how something works | [Shared instructions](instructions/AGENTS.md) favor a visual whenever it makes the explanation clearer. |
 | Design a consequential change and guide its implementation | `architect`, using `codebase-design`, `arena`, and experiments |
 | Prevent recurring code mistakes | `correct`, using shared design principles and historical proof |
 | Carry one outcome to its finish line | [implement](skills/implement/SKILL.md), using the relevant platform/domain methods |
 | Coordinate threads, or carry several outcomes to their finish lines | [coordinator](skills/coordinator/SKILL.md), with one Implement owner per outcome |
 | Diagnose or improve website search discoverability | [seo](skills/seo/SKILL.md), including deployed crawl verification |
 | Run bounded parallel work | [swarm](skills/swarm/SKILL.md), returning results to its caller |
-| Delegate and accept results | `orchestration` supplies shared mechanics; `research` owns cited investigations |
-| Prove behavior | `verify` |
+| Read X or YouTube sources or prepare a research brief | [research](skills/research/SKILL.md) |
+| Prove behavior, reproduce a defect or confirm a fix | [verify](skills/verify/SKILL.md) |
 | Configure project workflows, migrate glossaries, or maintain a verification map | `setup-sreestack` |
-| Turn settled decisions into a spec | `to-spec` |
 | Integrate Apple system actions, tune haptics, migrate tests, or audit Xcode settings | `app-intents`, `ios-haptics`, `swift-testing-modernization`, `xcode-security-audit` |
 | Share disposable simulators across agents and projects | [simulator-lifecycle](skills/simulator-lifecycle/SKILL.md), using SimLock |
-| Show results and make them available to try | `show-me` shows results in the thread and makes them easy to try |
+| Show results and make them available to try | [show-me](skills/show-me/SKILL.md) ends visible work with a preview you can open from your phone |
 | Get, save, or sign in with credentials | `credentials`; provider mechanics live in its references |
-| Control your real Chrome browser | [browse](skills/browse/SKILL.md), automatically discoverable; CLI-driven via `anomalyco/browse` for logged-in sessions, extensions, lent tabs, and human handoffs |
+| Interact with a browser | [browse](skills/browse/SKILL.md) prefers the `browse` CLI when the host allows a choice |
 | Generate or edit images in any coding agent | [create-image](skills/create-image/SKILL.md), automatically discoverable; API first, then the host's subscription tool |
 | Review and repair | `review-fix-loop` coordinates, `review` assesses, `review-sweep` settles and fixes |
 | Publish and watch | `pr`; `gh-stack` manages dependent layers |
 | Land and clean up | `merge`, then `cleanup` |
-| Return to an old thread | [catch-up](skills/catch-up/SKILL.md) checks whether the work still matters and recommends continuing or dropping it. Read-only unless you also ask for action. |
+| Return to an old thread | [catch-up](skills/catch-up/SKILL.md) checks what changed and gives a 15-second verdict (READY, CONTINUE, RETHINK or DROP) with one next step if needed. Read-only unless you also ask for action. |
 | Catch up on saved Snip Snap snips | [snipsnap-catch-up](skills/snipsnap-catch-up/SKILL.md) audits project snips against live repo and issue state, sorts what belongs in Issues vs. Snip Snap, and applies requested cleanup or moves. |
 | Catch up on a repo's open issues page | [issues-catch-up](skills/issues-catch-up/SKILL.md) gives a bounded, read-only briefing on open issues (with contributor framing on external repos) and applies requested tracker updates. |
-| Transfer context or improve the environment | `handoff` for a portable note, `retro` for session lessons |
+| Identify lessons from a session | [retro](skills/retro/SKILL.md) |
 | Improve the stack's skills and checks from evidence | [tune-stack](skills/tune-stack/SKILL.md); chains `retro` and `correct`, and proves each change against the old version |
 
 [SEO](skills/seo/SKILL.md) covers website search work. For example, “Find why our public product pages
@@ -266,20 +263,16 @@ For example, “Correct this skill's command example” uses a focused check, an
 “Rewrite this skill” starts fresh from its job and real requests. Context-savings
 claims need measured trials with validated isolation.
 
-[Reframe](skills/reframe/SKILL.md) sharpens prompts and briefs, including during shaping. For example, “Be more
-ambitious about helping users recover from upload errors, preserving existing
-upload behavior” returns a brief with a stronger outcome, methods, needed
-setup, and suitable evaluation, or a copyable prompt when prompt rewriting is
-asked. Reframing alone ends with the brief.
+[Shape](skills/shape/SKILL.md) keeps a project's decisions, approved designs,
+constraints, open questions and proof in one brief. Start with `/shape` in
+Claude Code or `$shape` in Codex. Ask for a prompt, spec or ticket breakdown
+when that is the result you need. Planning stops there. Publishing to a
+tracker requires a separate instruction.
 
-[Shape](skills/shape/SKILL.md) turns a rough idea into ready work through
-conversation. You can also start it with `/shape` in Claude Code or `$shape` in Codex. It keeps
-one record, a draft outside the repo unless an existing spec or task record
-fits, and uses Grilling for your decisions, Prototype and Show Me when seeing an
-option would decide it, and To Spec when the idea holds several outcomes. It
-ends with a settled brief or spec, or a dropped idea and the reason. If you
-already asked to build, it hands the record to Implement or Coordinator;
-otherwise it offers that step. It publishes to a tracker only when you ask.
+“Give it to coordinator” passes the brief straight to
+[Coordinator](skills/coordinator/SKILL.md), which assigns owners, checks
+dependencies and verifies the combined result. An existing brief or backlog
+can go straight to Coordinator. For a single outcome, ask Implement to build it.
 
 [Implement](skills/implement/SKILL.md) carries one outcome, as one PR or a
 planned stack, to its finish line and returns an owner report to whoever
@@ -294,13 +287,17 @@ including review findings labeled security or correctness, becomes a follow-up
 with its own finish line or a tracked issue; speculative feature ideas worth
 exploring later go to Snip Snap.
 
-[Coordinator](skills/coordinator/SKILL.md) routes work across threads and keeps
-it moving. For a single request it stays light: it answers itself, reuses a
-running owner, or starts one. When it carries two or more outcomes, it runs a
-program: one Implement owner per outcome, a program record in its own git
-repository, and a private command center whose **Inbox** holds what only you
-can decide. Its input is any set of work: a spec, a list in chat, saved snips,
-follow-ups, or existing PRs.
+[Coordinator](skills/coordinator/SKILL.md) answers simple requests directly,
+reuses running owners, and can hand off small independent tasks. Larger or
+dependent efforts get a shared program record and a private **Inbox**.
+
+In T3, each new program you start is an
+[ensemble](skills/coordinator/references/ensembles.md). Your conversation stays
+pinned, and each owner gets its own top-level thread. Operations runs the workers, PR watches and
+heartbeat in a separate thread in the same group. When a decision, risk,
+milestone, visual review batch or final result is ready, Operations triggers
+one queued update in the pinned conversation. Existing programs keep their
+current routes.
 
 At the start it states a **grant**: what it may start, land, and settle itself,
 and what stays with you. You set it once and change it with a word. Owners run
@@ -311,34 +308,27 @@ their owners), keeps standing approvals in the record, and lets you reopen any
 settled call. It builds on a reversible recommended option instead of
 stopping. Each Inbox item asks one question, with two or more options, one
 recommendation, what it blocks, and what continues meanwhile. When the choice
-is visual, it shows pictures you can tap to see larger. Copy any answer from
-the page into chat to record it; nothing blocks while you decide.
+is visual, it shows pictures you can tap to see larger. Choose an option or
+type a reply in the private inbox. Operations verifies it against the current
+decision before acting.
 
-It never ends a turn while work could run. In T3 a heartbeat checks the program
-every 10 minutes. It stays quiet while nothing changed, wakes the coordinator
-when an owner goes idle or work becomes runnable, and removes itself when the
-program is done. A waiting coordinator says in one line what it waits on and
-how long, in your time zone, and then stays quiet.
+The program heartbeat defaults to ten minutes while owners are active. It
+slows down for external waits, pauses when only your answer can move work
+forward, and is removed at completion.
 
 Each outcome has its own **Land**, **Try**, or PR finish line: an owner lands
 its accepted outcome once the coordinator releases it, the coordinator lands
 only sets that span owners, and each **Try** waits for your merge, changes, or
-scrap choice. The command center shows the Inbox first and Work second,
-rendered from the record's last commit. Existing trackers stay authoritative.
-Claude coordinators publish a private Claude artifact; Codex coordinators
-publish a private ChatGPT Site when the Sites plugin is available. Open Sites
-check for updates every 20 seconds while visible and when you return. On
-reload, the page restores your tab, open sections, selected decision, and
-scroll position. The iPhone app is unchecked.
+scrap choice. The [private T3 inbox](skills/coordinator/references/hosting.md)
+groups open decisions, completed changes for optional feedback, and progress
+by program. Screenshots and recordings travel with the work. The inbox serves
+its fonts and evidence privately through Tailscale. Legacy programs can keep
+their previous static pages.
 
 [Swarm](skills/swarm/SKILL.md) is a bounded tool any session can use. For example,
 “Swarm these three possible causes and return evidence” partitions the question
 and returns one consolidated result with coverage gaps. It supports coverage,
 races, and mixed assignments without taking over its caller's PR or program.
-
-Implement and Swarm work on their own; Coordinator uses them as tools.
-[Orchestration](skills/orchestration/SKILL.md) supplies the shared mechanics they
-all use: model selection, briefs, decision requests, holds, and acceptance.
 
 [Engineering Principles](skills/engineering-principles/SKILL.md) is automatically
 discoverable. Its task-based index links to 19 principle files plus a shared
@@ -358,24 +348,16 @@ relevant event sequences at the public seam; Verify exercises the affected
 product entry points and checks that stale completion cannot replace the
 current operation's result. Simple state can stay simple.
 
-### T3 Code orchestration and model defaults
+### Delegation and review models
 
-[Orchestration](skills/orchestration/SKILL.md) assigns work and resolves models
-from T3's live catalog. Edit
-[model defaults](skills/orchestration/references/models.md#model-defaults)
-to change working/research/review models and effort.
-The local concurrency ceiling is in Orchestration. That list is the one source
-for skill model defaults; explicit user/project requirements are resolved by
-[models](skills/orchestration/references/models.md).
-[Who does the work](skills/orchestration/SKILL.md#who-does-the-work) says when a thread delegates.
+Ordinary tasks stay on the current model. The [shared instructions](instructions/AGENTS.md)
+cover ownership, authority, evidence and handoffs across both hosts. Coordinator
+handles [owner recovery](skills/coordinator/references/owners.md). Swarm handles
+[parallel work](skills/swarm/SKILL.md), including writer isolation and concurrency.
+Verify retains the verdict when another agent drives the UI.
 
-[Models](skills/orchestration/references/models.md) defines UI operation, UI and implementation
-tiers, document work, and raising difficulty.
-[Reuse and recovery](skills/orchestration/references/reuse-and-recovery.md) covers agent reuse,
-owner replacement, and failure recovery. The existing agent operates UI itself unless
-[Operate a UI](skills/orchestration/references/models.md#operate-a-ui) calls for a dedicated
-operator.
-
+Callers use the [reviewer defaults](skills/review/references/models.md) for
+independent assessments. Each lens has its own model and ordered backups.
 Enable and authenticate the providers listed there in T3 Code. Routing
 resolves their exact instance/model IDs and effort options from the live catalog;
 an ambiguous match needs an explicit selection. Catalog availability does
@@ -385,11 +367,9 @@ their review references from this stack; provider plugins are not needed.
 
 [Review](skills/review/SKILL.md) assesses a snapshot without fixes.
 [Review Sweep](skills/review-sweep/SKILL.md) settles local findings, PR comments, and
-failing checks the same way, by outcome, and sends accepted fixes through
-[Orchestration](skills/orchestration/SKILL.md#who-does-the-work).
+failing checks the same way, by outcome, and sends accepted fixes to their owners.
 [Review Fix Loop](skills/review-fix-loop/SKILL.md) owns review coverage, reviewer
-selection, harness review, and fix rounds. It uses Orchestration's
-model defaults and delegation rules.
+selection, harness review, and fix rounds.
 Substantial changes also receive a required adversarial assessment that tests
 assumptions and failure paths. The loop records its coverage decision from the
 change's behavior and consequences.
@@ -402,12 +382,12 @@ on a stable clone rather than a temporary worktree.
 
 Sample requests and expected results:
 
-- “Research these official docs”: the General research selection handles reading,
-  comparison, and synthesis.
+- “Research these official docs”: the current model reads, compares and
+  synthesizes the sources.
 - “What’s worth taking from this X post or YouTube video?”: `research` reads the post in
   the signed-in browser or the video's captions itself, without another model.
-- “Implement this change”: the model defaults supply the subagent's model and options;
-  parallel children have disjoint ownership in the same checkout.
+- “Implement this change”: the owner edits its workspace directly.
+  Parallel writers get separate outputs.
 - “Review and fix this shared-contract change”: Primary, Ponytail, and Thermo
   assess the initial snapshot. The parent settles design and splits out-of-scope
   findings into follow-ups, then Adversarial assesses the settled snapshot.
@@ -416,8 +396,8 @@ Sample requests and expected results:
   contained risky work adds a fitting lens. An ordinary prose or wording-only
   edit with no procedure change uses parent review.
 - Missing required coverage cannot produce a clean result.
-- A substantive fix gets a new pass: fresh tasks under Orchestration's review-pass
-  rule for the angles it touches, with the prior evidence. Each pass checks the current
+- A substantive fix gets fresh reviewer tasks for the affected angles,
+  with the prior evidence. Each pass checks the current
   snapshot, bounded to affected behavior, prior findings, and relevant proof.
   From the second repair pass, or sooner for a small repair, one reviewer checks
   each pass. Primary's integrated check covers cumulative repairs. Retain
@@ -433,8 +413,6 @@ shows the result, and finishes resolved GitHub issues through GitHub CLI. `merge
 `gh-stack` for stacks and `cleanup` for completed task resources, including Mac development
 apps, simulator/emulator test installs, and task-created temporary devices when
 platform tooling is available.
-Ask `handoff` to write a portable note or resume from one by path. For ordinary
-thread orientation, use `catch-up`.
 
 `snip-snap` requires the `snipsnap` command on `PATH`; check `snipsnap --help`
 for the commands you need.
@@ -509,13 +487,12 @@ other setup.
 
 ### Product verification
 
-[verify](skills/verify/SKILL.md) proves a change through its real entry points.
-It runs a read-only doctor before driving, reproduces the old result when a claim
-needs one, and gives every assertion a verdict with evidence. It writes no docs in
-any repo, except the records of formal checks when asked or when the task changes
-code a check covers. With no verification map it uses a temporary plan. With a map it reads the
-map and reports drift. Project repositories supply the harnesses, so linking this
-skill doesn't install a browser, device, or terminal tool.
+[Verify](skills/verify/SKILL.md) checks the path the user takes. It uses the
+project's setup and affected recipes when available and reports drift. For
+a fix, it checks that the same scenario fails before the repair and passes
+afterward. Routine checks can be reported inline. [Saved evidence](skills/verify/references/proof.md)
+supports visual claims, investigations and work another session will pick up.
+Project repositories supply the harnesses.
 
 [Verification maps](skills/setup-sreestack/references/verification-map.md) are for
 your own repos. `setup-sreestack` creates and maintains them when you ask.
@@ -542,18 +519,10 @@ the project's verifier or an installable suitable tool; unavailable proof stays
 blocked. The guidance adds no bundled model checker or statechart renderer.
 Product acceptance still exercises the real workflow.
 
-[show-me](skills/show-me/SKILL.md) helps you experience and judge results,
-including during iteration. It chooses formats based on the work and available
-tools: screenshots, collages, video, preview links, device installs, runnable
-examples, or accessible files. It can combine demonstrations with hands-on
-access and reuse current verification evidence. Website handoffs include a
-checked Tailscale Serve HTTPS link to the changed page.
-
-Show Me is automatically discoverable. The shared completion instructions and
-Orchestration call it for results you can inspect or try; project setup includes
-the corresponding handoff pointer. The repository edits do not update installed
-skills or live host instructions. Apply them through your stable clone and the
-host setup below to activate those routes.
+[Show Me](skills/show-me/SKILL.md) ends visible work with a preview you can
+open from your phone. Local website previews include a checked private
+Tailscale Serve HTTPS link straight to the changed page. For visual decisions,
+you see the options together before choosing.
 
 ### Shared Mac commands
 
@@ -612,10 +581,10 @@ project; keep the [ibelick skills MIT notice](licenses/ibelick-skills.txt) with 
 
 ### Real Chrome browser
 
-The [browse skill](skills/browse/SKILL.md) lets any provider with shell access
-drive your real Chrome-family browser through the
-[OpenCode Browse](https://github.com/anomalyco/browse) CLI (`browse`), keeping
-unauthenticated local dev previews on T3 Code's built-in `preview_*` browser.
+The [browse skill](skills/browse/SKILL.md) prefers the
+[OpenCode Browse](https://github.com/anomalyco/browse) CLI for interactive
+browser work whenever the host allows a choice. It covers shared Chrome
+sessions, lent tabs and steps only you can complete.
 Linking the skill does not install the `browse` binary or pair its Chromium
 extension; setup instructions live in the skill.
 
@@ -623,18 +592,18 @@ extension; setup instructions live in the skill.
 
 The [credentials skill](skills/credentials/SKILL.md) owns getting credentials to the
 commands and sessions that use them, saving new keys, and application sign-in. It
-stays automatically discoverable; `verify` owns the product checks that follow. Keys
-come from a credential broker the machine's instructions name, a project's documented
-delivery, or scoped 1Password access, always as `op://` references resolved inside the
-consumer. Application sign-in reuses a session or hands off to the user.
+stays automatically discoverable; `verify` owns the product checks that follow. The
+machine's restrictions apply to every route. Use project delivery first,
+then the machine's designated broker. A broker outage or missing tools allow
+only an explicit machine fallback. Denied and pending requests stay blocked.
+Application sign-in reuses a session or hands off to the user.
 
 [Machine setup](skills/credentials/references/machine-setup.md) covers the agent vault,
 service account, private environment files, and host-specific access checks.
 
 ## Host defaults
 
-The host settings templates below supply parent-session defaults, separate
-from orchestration's delegated model policy. Sync and its Git hook merge them
+The host settings templates below supply parent-session defaults. Sync and its Git hook merge them
 into these private config files:
 
 | Template | Destination | Keys |
@@ -679,12 +648,13 @@ selection; active tasks may retain earlier settings.
 
 Each template applies to its own host. T3 can override model and effort per
 assignment. T3 thread selections and
-Orchestration's delegated model defaults are separate from either host's
+reviewer model defaults are separate from either host's
 defaults. Sharing instructions does not change those selections. See Claude's
 [user instruction location](https://code.claude.com/docs/en/memory#choose-where-to-put-claudemd-files).
 
-Use [research](skills/research/SKILL.md) for cited investigations and session
-notes. Keep maintained technical citations beside their guidance. Host setup
+Answer routine documentation questions inline. Use [research](skills/research/SKILL.md)
+for X and YouTube sources or when findings need a separate record. Keep
+maintained technical citations beside their guidance. Host setup
 follows OpenAI's
 [config precedence](https://learn.chatgpt.com/docs/config-file/config-basic) and
 [global instruction discovery](https://learn.chatgpt.com/docs/agent-configuration/agents-md).
@@ -707,6 +677,7 @@ uses and adapts:
 
 - [Savi Singh / Morse](https://github.com/minor-inventions/morse) — `concept-loop` storyboard divergence, comparison matrix, and visual-critique patterns adapted into `prototype` and `ui-design`. [MIT notice](licenses/minor-inventions-morse.txt).
 - [DeepSeek Harness Team](https://github.com/deepseek-ai/dsh-superagent-prototype) — coordination, attention, handoff, and visual-comparison ideas; instructions are independently written.
+- [Josh Puckett’s Allo](https://allo.joshpuckett.me/) — private coordinator inbox typeface.
 - [Lucide Icons and Contributors](https://github.com/lucide-icons/lucide), with Feather-derived work by Cole Bemis — coordinator command center icons.
 - [Suraj Sharma](https://x.com/suraj_sharma14/status/2116062550416871512) and [Rakesh Patel](https://x.com/rakeshpatelco/status/2116065801279291422) — website SEO coverage and deployed crawl verification ideas; instructions are independently written.
 - [Julien Thibeaut / ibelick skills](https://github.com/ibelick/skills) — the `extract-taste` and `create-canvas` skills.
@@ -715,8 +686,8 @@ uses and adapts:
 - [Nico Bailon / skill-diet](https://github.com/nicobailon/skill-diet) — skill revision, tool-guidance auditing, call-format, and evaluation methods, including comparison rules, adapted into `writing-for-agents`.
 - John Ousterhout — deep-module and design-it-twice concepts used in Codebase Design.
 - David Khourshid — state-machine modeling and UI-independent logic informing Engineering Principles; no upstream prose or code copied.
-- [Felix Rieseberg](https://felixrieseberg.com/how-to-be-more-ambitious-a-tutorial-for-humans-with-models/) and [Ray Amjad](https://www.youtube.com/watch?v=RbfQayMNtJc) — outcome, depth, range, and verification ideas informing Reframe and goal execution; instructions are independently written.
-- [Jay E / RoboNuggets](https://github.com/robonuggets/be-ambitious) — `be-ambitious`, which informed independently written Reframe guidance. Source records are in [SOURCES.md](SOURCES.md).
+- [Felix Rieseberg](https://felixrieseberg.com/how-to-be-more-ambitious-a-tutorial-for-humans-with-models/) and [Ray Amjad](https://www.youtube.com/watch?v=RbfQayMNtJc) — outcome, depth, range, and verification ideas informing Shape and goal execution; instructions are independently written.
+- [Jay E / RoboNuggets](https://github.com/robonuggets/be-ambitious) — `be-ambitious`, which informed independently written Shape guidance. Source records are in [SOURCES.md](SOURCES.md).
 - [HumanLayer / Dex Horthy](https://github.com/humanlayer/skills) — visual explanation guidance credited by Matt Pocock's PR skill.
 - [Emil Kowalski](https://github.com/emilkowalski/skills) — animation, motion and gesture behavior, typography and materials, interface access/input, and interface-review guidance.
 - [Jakub Antalík’s transitions.dev](https://github.com/Jakubantalik/transitions.dev) — motion pattern references and tuning guidance used by `animate`.
@@ -726,7 +697,7 @@ uses and adapts:
 - [Cursor](https://github.com/cursor/plugins) — the Thermo Nuclear Code Quality Review.
 - [OpenAI’s Codex plugin](https://github.com/openai/codex-plugin-cc) — adversarial review criteria.
 - [Gemini CLI’s code-review extension](https://github.com/gemini-cli-extensions/code-review) — review criteria used by Gemini reviewers.
-- [Lauren Tan’s pstack](https://github.com/cursor/plugins/tree/main/pstack) — `arena`, `architect`, `correct`, `engineering-principles`, and ideas for `explain`, `verify`, `blast-radius`, `why`, `codebase-design`, `diagnosing-bugs`, `pr`, `handoff`, `coordinator`, `swarm`, and `orchestration`.
+- [Lauren Tan’s pstack](https://github.com/cursor/plugins/tree/main/pstack) — `arena`, `architect`, `correct`, `engineering-principles`, and ideas for visual explanations, `verify`, `blast-radius`, `why`, `codebase-design`, `pr`, `coordinator`, and `swarm`.
 - [Anomaly / OpenCode Browse](https://github.com/anomalyco/browse) — external browser CLI and Chromium extension used by `browse`.
 - [Uzair Ansar’s p3-stack](https://github.com/uzairansaruzi/p3-stack) — T3 workflow comparison informing app/runtime boundaries, PR monitoring, and continuity; no upstream prose or code copied.
 - [t3dotgg’s tstack](https://github.com/t3dotgg/tstack) — ideas for `catch-up` and PR watcher ownership and handoff; no upstream prose or code copied.

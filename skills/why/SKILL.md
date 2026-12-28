@@ -1,13 +1,11 @@
 ---
 name: why
-description: Investigate code history to explain a design decision's rationale, when and why a regression was introduced, or whether an old constraint still applies. Use diagnosing-bugs for an active defect.
+description: Investigate code history to explain a design decision's rationale, when and why a regression was introduced, or whether an old constraint still applies. Excludes diagnosis of active defects.
 ---
 
 # Why
 
 Answer historical intent from records, not from a plausible reading of today's code. Keep observed behavior and motivation separate.
-
-If the requested outcome is to diagnose or repair a current failure, use `diagnosing-bugs` for that work. Use this skill for a separate question about the failure's history.
 
 1. **Anchor the question.** Identify the exact code, symbol, behavior, or decision in question. Read enough current code to understand what it does, then inspect its blame and history, following renames where relevant.
 2. **Follow the decision trail.** Read the introducing or changing commits and substantive PR discussion. Follow linked issues, design documents, incidents, or other available records when they could explain the decision. Search proportionally to the question; do not fan out across every connector by default. Record which promising sources were searched, empty, or unavailable.

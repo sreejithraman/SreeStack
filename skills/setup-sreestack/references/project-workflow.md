@@ -35,13 +35,10 @@ Avoid a second source of truth for commands, standards, or shared procedures.
   stacks through `gh-stack` and each layer's PR workflow. `merge` handles landing
   when requested. Document deviations or missing host support without promising
   automatic publication or merging from a setup request.
-- **Delegation:** link `orchestration` for shared delegation mechanics and
-  `swarm` for bounded parallel assignments. `implement` carries one outcome,
-  as one PR or a stack; `coordinator` coordinates several outcomes and their
-  dependencies.
-  Link orchestration's shared model policy for agent defaults;
-  preserve explicit project/user overrides. Do not infer new model or effort
-  preferences from this setup run or duplicate the shared policy in project docs.
+- **Delegation.** Link `implement` for a single outcome, `swarm` for bounded parallel
+  work and `coordinator` for multiple outcomes and dependencies. Keep explicit
+  project and user overrides. Leave inherited settings and review model defaults
+  out of project docs. Never infer preferences from the setup session.
 
 Include only conventions relevant to the requested project and skills available
 in its target host. When a needed tool is absent, name the prerequisite and
@@ -63,8 +60,7 @@ Before naming domain concepts or changing their model, read
 For ticket work, read `docs/agents/issue-tracker.md`.
 For acceptance checks, read `docs/agents/verification/index.md` and use Verify.
 To change this map, use `setup-sreestack`.
-When work produces something the user can see or try, use `show-me` before
-changing it, when it first works or changes, and at every stop.
+For work the user can see or try, finish with a preview via `show-me`.
 ```
 
 Use actual resolved paths and include only docs that exist and belong to the

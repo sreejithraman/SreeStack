@@ -25,7 +25,7 @@ Keep UI automation and performance tests in XCTest. Swift Testing is intended fo
 - For XCTest unit or integration tests, read [XCTest migration](references/xctest-migration.md) before editing. Account for every setup, teardown, assertion, skip, expected failure, asynchronous wait, attachment, and execution-order dependency in the selected slice.
 - For tests already using Swift Testing, read [suite modernization](references/suite-modernization.md). Apply only changes that improve diagnostics, isolation, selection, or maintenance for the current suite.
 - If the user asks for test-first or red-green work, use the `tdd` skill. For ordinary coverage additions, use the project's test workflow. This skill handles the structure and semantics of an existing suite.
-- If the request is only to diagnose a failing test, use the `diagnosing-bugs` skill. Return here only when diagnosis identifies a bounded migration or suite-structure change.
+- A failing test alone doesn't call for migration.
 
 ## Make a behavior-preserving slice
 

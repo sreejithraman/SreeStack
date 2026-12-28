@@ -1,4 +1,4 @@
 interface:
   display_name: "Shape"
-  short_description: "Shape a rough idea into a brief or spec"
-  default_prompt: "Use $shape to turn this rough idea into a settled brief before we build it."
+  short_description: "Plan a project and preserve decisions in one brief"
+  default_prompt: "Use $shape to work through this project and leave a brief ready for the next owner."

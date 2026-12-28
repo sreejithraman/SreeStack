@@ -56,7 +56,7 @@ conflicting content:
 - **Model specs:** one-line summary (where the user looks, what they do, what lasts)
   and exact state for each of the 3 frames.
 
-When fanning out in parallel through [Orchestration](../../orchestration/SKILL.md),
+When drawing in parallel,
 give each drawer the baseline frame, the shared brief, and only its own model spec,
 copying the baseline whole, writing only its own files, and returning any missing brief
 value as a question rather than inventing it.
@@ -76,8 +76,8 @@ across all of them—a variation that only works in its best state loses in anot
 
 Render the board and capture legible screenshots (overview plus per-row or frame-level
 captures if a multi-row board shrinks text below readable size; inspect every capture
-before sending). Have an independent read-only critic (a separate session via
-Orchestration that did not draw the frames) score the models from those rendered board
+before sending). Choose an [independent critic](../../review/references/models.md) who
+neither drew nor directed the frames. Have that read-only session score the models from the board
 images **plus** the Jobs, pinned scenario, Grounding hard facts, and relevant read-only
 codebase/implementation evidence—with no author preference or recommendation—against the
 jobs and fixed engineering/UX rows:

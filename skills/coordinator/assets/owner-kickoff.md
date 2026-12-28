@@ -6,6 +6,7 @@ Original request, accepted corrections, and preserved requirements: its `request
 Outcome <ID>: <title>. Sources: <tickets, snips, PRs, or messages, or none>. Prefix decision IDs with <ID>.
 Scope: <result this outcome delivers, covered code, and what it leaves to other outcomes>.
 Proof: <observations that establish the result>. Show: <what to capture and show, or why nothing>.
+For UI changes return paths to actual before/after screenshots or a short interaction recording for the coordinator's Review batch. Routine reversible refinements within scope can be corrected after delivery.
 Delivery: <one PR | a planned stack | your call by reviewability>.
 
 Repository and base: <repo> at <base>. Owned branches: <branches>. Owned paths: <paths>.
@@ -26,12 +27,13 @@ Owner report: write to `<program directory>/reports/<ID>.md`. Start with a fence
  "layers": [{"id": "<ID>-L1", "branch": "<branch>", "status": "local | draft | open | ready | merged | closed", "url": "<PR>", "head": "<sha>", "base": "<branch>", "stackedOn": "<layer below>"}],
  "proof": [{"assertion": "<what was checked>", "verdict": "pass | fail | blocked | untested", "url": "<evidence>"}],
  "shown": [{"label": "<result>", "url": "<link>", "access": "<what opening it needs>", "image": "<absolute path to a screenshot>"}],
- "asks": [{"id": "<ID>-D1", "question": "<one question>", "recommendation": "<why the recommended option wins>", "pictures": {"shape": "side-by-side | before-after | sequence", "images": [{"image": "<absolute path>", "caption": "<caption>"}]}, "options": [{"label": "<option>", "effect": "<effect and how to reverse it>", "image": "<absolute path>", "recommended": true, "reversible": true}], "phase": "start | access | proof | acceptance | landing", "meanwhile": "<what continues>"}],
+ "asks": [{"id": "<ID>-D1", "question": "<one short question>", "context": ["<deciding fact in one sentence>", "<optional extra detail>"], "recommendation": "<why the recommended option wins>", "pictures": {"shape": "side-by-side | before-after | sequence", "images": [{"image": "<absolute path>", "caption": "<caption>"}]}, "options": [{"label": "<option>", "effect": "<brief effect, cost and reversal limits>", "image": "<absolute path>", "recommended": true, "reversible": true}], "phase": "start | access | proof | acceptance | landing", "meanwhile": "<what continues>"}],
  "followups": [{"id": "<ID>-F1", "text": "<deferred review finding or discovery>", "evidence": "<location and evidence>", "impact": "unrelated | shared-contract | requested-scope", "thread": "<GitHub thread ID if a held deferred PR reply awaits routing>"}],
  "waits": [{"on": "<what>", "event": "<what ends it>"}],
  "blocked": "<missing prerequisite and who can supply it>"}
 ```
 
 Send a partial report as soon as you hit a missing prerequisite, human decision, pending PR, or a deferred finding with `shared-contract` or `requested-scope` impact, naming what continues and the event that resumes the rest.
+In an ensemble the coordinator for this brief is Operations. Never send reports to the pinned conversation.
 Route: <top-level: send to current coordinator with `t3_thread_send`; initial thread <link>; you watch your PR | delegated: end turn with it; coordinator watches your PR>. Include this exact command in every report message so the coordinator runs it first: `python3 <coordinator skill folder>/scripts/record.py report --work <ID> --state <program directory>/program.json` (filled with absolute paths). Before a top-level send, follow `<coordinator skill folder>/references/coordinator-move.md` ("Check the coordinator") using the committed record above.
 Decision requests and shared blockers use the same route as they arise. Make each ask Inbox-ready (30-second stranger test) or expect a bounce: one question, 2+ options with concrete effects and explicit `reversible` (`true` only when undoing costs only rework), one `recommended` option with `recommendation` rationale, `meanwhile`, required evidence (command + verify/deny check for access, renders for visual choices, cost + blast radius for spend), and a new ID with `supersedes: "<prior ID>"` when revising an untriaged, open, or bounced ask (never reuse a bounced ID).

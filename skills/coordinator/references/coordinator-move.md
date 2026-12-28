@@ -12,13 +12,13 @@ explicitly passed on `move` or `land --landing --to cancelling|withdrawn|landed`
 Before acting on any request, direction, report, event, or pasted answer, and before every record
 write, read `chief` from `git -C /absolute/path show HEAD:program.json`. Before messaging that
 thread, read it with `t3_thread_read`, reconcile recent direction with `next`, live owners, waits,
-and `owner.route`, and apply [Orchestration's communication rule](../../orchestration/references/messages.md).
+and `owner.route`, and apply [owner messaging rules](owners.md).
 
 If this thread is not `chief`, forward actionable items to `chief` via `t3_thread_send` (linking
 the user's source message for requests, directions, or answers), then stop. Unwatch PRs when the
-coordinator asks. If `chief` is unavailable, follow Take over below; when the user asks to resume
-or take over a program in this thread, that request is the takeover approval — follow Take over
-below before running `record.py status` (then continue Resume in `lifecycle.md`).
+coordinator asks. If `chief` is unavailable, recover in place or report the blocker.
+Only an explicit user request to transfer ownership permits the recovery steps below.
+Keep ensemble conversations pinned. These transfer steps apply to legacy programs only.
 
 ## Move
 
@@ -35,8 +35,7 @@ Only the current coordinator moves a program:
 
 ## Take over
 
-If `chief`'s thread cannot act, ask the user to approve a takeover (the one exception to forwarding;
-if the user asked to resume or take over in this thread, that request is already the approval).
+If `chief`'s thread cannot act, ask the user to approve a takeover unless already explicitly requested.
 With approval:
 
 1. Interrupt the old thread (`t3_thread_interrupt`) if still active and delete its heartbeat (`grant.heartbeat`).
@@ -58,12 +57,12 @@ When this thread's model or provider changes in place (such as Claude ↔ Codex 
 via `t3_thread_configure` or the model picker), `chief` and the bound heartbeat stay the same, so
 do not run `record.py move`. Instead:
 
-1. Force-publish the page on the new backend under `hosting.md`.
+1. Check the existing private inbox route under `hosting.md`.
 2. Verify the existing heartbeat's `enabled` and `nextRunAt`.
 
 ## After either
 
-The new coordinator keeps the same program folder and git history, force-publishes the page under
+The new coordinator keeps the same program folder and git history, verifies private sync under
 `hosting.md`, and sets up its own heartbeat bound to its thread (`grant.heartbeat`). The rest of
 the grant stays unchanged. Reconcile state as on resume, send owners their updated route, watch any
 delegated owner's pending PRs, and ask any remaining old thread to unwatch.

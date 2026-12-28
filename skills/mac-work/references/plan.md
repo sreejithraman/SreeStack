@@ -192,7 +192,7 @@ scheduler or adds kernel quotas.
 
 ## Parent integration evidence
 
-Parent inspected clean `/Users/sree/Documents/Dev/t3code`. Public device_open
+Parent inspected a clean T3 Code checkout. Public device_open
 accepts hostId/deviceId/platform; `apps/server/src/mcp/toolkits/device/handlers.ts:244`
 calls DeviceService.open directly. `t3 --help` has no device CLI; thread supports
 list/start/send/show. No supported external queue hook is established. Automatic T3 boot admission requires a supported native seam before claiming
@@ -216,7 +216,7 @@ crash recovery with lease/data/animation 0.5 preserved. Guest MemTotal was
 1501552 KiB slim and 4009600 KiB full; the old 2G config was not measured guest RAM.
 This is native foundation proof, not queue admission or a performance claim.
 
-Proof: `/Users/sree/.local/share/simlock-builds/android-slim-392e0ac5/hardware-proof-20261117/verdict.md`
+Proof: `android-slim-392e0ac5/hardware-proof-20261117/verdict.md`, kept locally,
 and `hardware.log` alongside it. Parent reports the live worker restored,
 connected and undrained, with zero leases/queue. The later supported local Try
 integration below adds T3 handoff proof; broader task 4 app-build qualification
@@ -264,8 +264,7 @@ Median two-build manual serial3.796s vs queued5.035s: +1.239s / 32.6% overhead
 for this short workload, not compiler speedup. Pressure normal, swap flat1084.44MiB.
 Keep heavy1 and device caps4/4/1. This qualifies that exact invocation, not native
 pnpm/Turbo, Swift, app artifacts, interactive T3 or device cancellation.
-Proof: parent worktree `/Users/sree/.t3/worktrees/SreeStack/t3-6ff706bc-093e7ae59d9a288e`,
-private Git verify-proof/20261117T143101Z-workload-yvjlbl3l/verdict.md,
+Proof, kept locally: private Git verify-proof/20261117T143101Z-workload-yvjlbl3l/verdict.md,
 comparison-summary.json, six raw batches, real-build-cancel.json and final-build.json.
 Tasks4/6/7 still need broader app-build qualification, global adoption and
 representative workload/capacity decisions.
@@ -273,8 +272,8 @@ representative workload/capacity decisions.
 ## Parent-supported local Try integration (combined pilot accepted)
 
 Parent accepted handoffs/diagnostics `8d4e9ec` after inspecting public seams and
-independently using the combined install. Proof root:
-`/Users/sree/Documents/Dev/SreeStack/.git/worktrees/t3-6ff706bc-093e7ae59d9a288e/verify-proof/20261117T150817Z-handoff-itpv54tw`.
+independently using the combined install. Proof root,
+kept locally: private Git `verify-proof/20261117T150817Z-handoff-itpv54tw`.
 The parent's `verdict.md` is being finalized there; the evidence below is reported
 by parent, not independently rerun by this slice.
 
@@ -285,7 +284,7 @@ by parent, not independently rerun by this slice.
   binds daemon output and **prebuilt** APK/.app. `consumer.json`: task64's
   handoff-gated metadata/ZIP validation succeeded and released capacity.
   Both commands finished before device acquisition.
-- Exact T3 device_open on `simlock-sree-mac` granted slim Pixel9:
+- Exact T3 device_open on the SimLock host granted slim Pixel9:
   lease `395146f14a8b79b01010d00a9b95f52a`,
   device `dev_2f777801-c103-4f59-bc6b-c382febd6a0b`; and slim iPhone18Pro:
   lease `d01ce575b824825e91e93e438a78b8ba`,

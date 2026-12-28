@@ -1,5 +1,8 @@
 """Exercise host sync and its Git hook against fixture repositories and homes."""
 
+import contextlib
+import functools
+import io
 import json
 import os
 from pathlib import Path
@@ -7,7 +10,9 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import types
 import unittest
+from unittest import mock
 
 from test_check import cached_template
 
@@ -70,6 +75,21 @@ def _sync_repo_template(env):
     return cached_template("sync-hosts-repo", lambda dest: _build_sync_repo(dest, env))
 
 
+compiled = functools.cache(compile)
+
+
+def load_sync(root):
+    """Load a checkout's own sync script, whose paths and constants follow its location."""
+    modules = {}
+    with mock.patch.dict(sys.modules):
+        for name in ("host_settings", "sync_hosts"):
+            path = Path(root) / f"scripts/{name}.py"
+            module = modules[name] = sys.modules[name] = types.ModuleType(name)
+            module.__file__ = str(path)
+            exec(compiled(path.read_text(), str(path.name), "exec"), module.__dict__)
+    return modules["sync_hosts"]
+
+
 class Fixture(unittest.TestCase):
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
@@ -78,8 +98,8 @@ class Fixture(unittest.TestCase):
         self.repo = self.base / "SreeStack"
         self.home = self.base / "home"
         self.home.mkdir()
-        empty_config = self.base / "gitconfig"
-        empty_config.write_text("")
+        git_config = self.base / "gitconfig"
+        git_config.write_text("[maintenance]\n\tauto = false\n")
         # Hooks find git and python3 on PATH; pin both so a test can remove python3.
         self.bin = self.base / "bin"
         self.bin.mkdir()
@@ -88,7 +108,7 @@ class Fixture(unittest.TestCase):
         self.env = {
             **os.environ,
             "PATH": f"{self.bin}{os.pathsep}/usr/bin{os.pathsep}/bin",
-            "GIT_CONFIG_GLOBAL": str(empty_config),
+            "GIT_CONFIG_GLOBAL": str(git_config),
             "GIT_CONFIG_NOSYSTEM": "1",
             "GIT_AUTHOR_NAME": "Test",
             "GIT_AUTHOR_EMAIL": "test@example.com",
@@ -122,12 +142,23 @@ class Fixture(unittest.TestCase):
         self.git("add", "-A", cwd=cwd)
         return self.git("commit", "--quiet", "-m", message, cwd=cwd, env=env)
 
-    def run_sync(self, *args, root=None, code=0):
-        result = subprocess.run(
-            [sys.executable, str((root or self.repo) / "scripts/sync_hosts.py"),
-             "--home", str(self.home), *args],
-            env=self.env, text=True, capture_output=True,
-        )
+    def run_sync(self, *args, root=None, code=0, process=False):
+        """Run the script's main() here, since an interpreter start costs more than the sync.
+
+        A linked worktree hands its checks to a child that writes to the real output, so it
+        needs a process of its own.
+        """
+        root = root or self.repo
+        args = ["--home", str(self.home), *args]
+        if process or root != self.repo:
+            result = subprocess.run([sys.executable, str(root / "scripts/sync_hosts.py"), *args],
+                                    env=self.env, text=True, capture_output=True)
+        else:
+            out, err = io.StringIO(), io.StringIO()
+            with mock.patch.dict(os.environ, self.env, clear=True), \
+                    contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                returncode = load_sync(root).main(args)
+            result = subprocess.CompletedProcess(args, returncode, out.getvalue(), err.getvalue())
         self.assertEqual(result.returncode, code, result.stdout + result.stderr)
         return result
 
@@ -151,7 +182,7 @@ class Fixture(unittest.TestCase):
 
 class SyncTests(Fixture):
     def test_links_each_skill_and_host_instructions(self):
-        self.run_sync()
+        self.run_sync(process=True)
 
         for skills in SKILL_DIRS:
             self.assertFalse((self.home / skills).is_symlink())
@@ -164,7 +195,7 @@ class SyncTests(Fixture):
         self.assertEqual(self.tree(), before)
 
     def test_check_reports_changes_without_writing(self):
-        result = self.run_sync("--check", code=1)
+        result = self.run_sync("--check", code=1, process=True)
 
         self.assertIn(".claude/skills/alpha", result.stdout)
         self.assertEqual(list(self.home.iterdir()), [])

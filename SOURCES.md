@@ -16,12 +16,7 @@ Local-only skills need just an origin note.
 
 ## browse
 
-- Local: `skills/browse` (SreeStack), automatically discoverable real-browser
-  control through the [anomalyco/browse](https://github.com/anomalyco/browse)
-  CLI (`v0.1.5`). Written from the installed CLI help and upstream repository
-  behavior; keeps `browse` scoped to real Chrome sessions, extensions, lent
-  tabs, linked-environment delegation when the local host lacks Chrome, and
-  human handoffs alongside T3 Code's built-in `preview_*` browser.
+- Local: `skills/browse` (SreeStack). Prefers the [browse CLI](https://github.com/anomalyco/browse) for interactive browser work where host rules allow. Based on CLI help and upstream behavior.
 
 ## seo
 
@@ -44,11 +39,11 @@ Local-only skills need just an origin note.
 
 One automatically discoverable skill owns credential use, saving keys, and
 application sign-in. `SKILL.md` is the router: the rules every route shares and the
-four routes with their finish lines. Getting a key prefers a credential broker the
-machine's instructions name (list, get by title, follow approval replies, save), then a
-project's documented delivery such as a 1Password Environment, then
-`references/access.md` for scoped service-account or approved personal access without a
-broker (upstream's auth-mode detection, `op whoami` check, desktop-integration guidance,
+four routes with their finish lines. Machine restrictions apply before project delivery or the designated
+broker. An outage or missing tools allow only a machine-authorized fallback.
+Pending and denied approvals stop the request. Unbrokered machines without
+project delivery use `references/access.md` for scoped service-account or
+approved personal access (upstream's auth-mode detection, `op whoami` check, desktop-integration guidance,
 and item management). Saving a key pipes a JSON template into `op item create` from a
 private file, then records it with the broker. Machine setup lives in
 `references/machine-setup.md`, with the bundled loader and SessionStart hook for Claude
@@ -66,7 +61,8 @@ and the Claude in Chrome credential-tool section. README.md provides discovery l
 `references/writes.md` matches upstream. Automatically discoverable in both
 hosts. Local `SKILL.md` narrows unprompted agent saves to speculative feature
 ideas worth exploring later and keeps concrete repo bugs, tech debt, and
-deferred review findings in the repo's issue tracker. Project snip catch-up and
+deferred review findings in the repo's issue tracker. It also sends agents without
+the CLI to a connected tool that runs it. Project snip catch-up and
 triage live in `snipsnap-catch-up`, which uses this skill's boundary and
 saved-work lifecycle.
 
@@ -199,7 +195,7 @@ arena, prose-cleanup, or Cursor-specific routing.
 - [cursor/plugins / pstack/skills/why](https://github.com/cursor/plugins/tree/ecc249f1e306fc64ddf83c7bed16cacf7c2239db/pstack/skills/why) — `SKILL.md` and `references/epistemics.md`; commit `ecc249f1e306fc64ddf83c7bed16cacf7c2239db`. MIT notice in `licenses/lauren-tan-pstack.txt`.
 
 Automatically discoverable in both hosts. Locally written around code-anchored
-historical evidence and calibrated claims. Searches sources proportionally
+historical evidence and calibrated claims. Excludes active diagnosis. Searches sources proportionally
 without mandatory parallel investigators, model settings, or Cursor MCP
 discovery.
 
@@ -253,59 +249,6 @@ guard proof reports unmet and offers `tune-stack`, and bounded
 parallel work uses `swarm`.
 Automatic correction triggers, mandatory rule tables, per-class commit requirements, and
 blanket exception policies are omitted.
-
-## diagnosing-bugs
-
-- [mattpocock/skills / skills/engineering/diagnosing-bugs](https://github.com/mattpocock/skills/tree/d81f3a183412e71a5b1e84ca21bc1a35eea03a60/skills/engineering/diagnosing-bugs) — v1.2.3, commit `d81f3a183412e71a5b1e84ca21bc1a35eea03a60`.
-- [cursor/plugins / pstack diagnostic guidance](https://github.com/cursor/plugins/tree/dbf49813a39c1a5389c5e28cb8e4c1c2379e2454/pstack/skills) — `principle-explain-the-number/SKILL.md` and the diagnostic-signal addition in `principle-fix-root-causes/SKILL.md`; addition baseline `dbf49813a39c1a5389c5e28cb8e4c1c2379e2454`. MIT notice in `licenses/lauren-tan-pstack.txt`.
-- Local adaptation: adds conditional Apple-platform references for runtime,
-  performance, and memory diagnosis. They use current Apple documentation and
-  local Xcode capability discovery, with Instruments as the default profiler
-  and ETTrace as an optional project choice. Allows provisional, artifact-backed
-  diagnosis when a runnable reproduction is unavailable without treating it as
-  verification of a fix.
-
-Glossary examples use the upstream `GLOSSARY.md` / `GLOSSARY-MAP.md` names;
-resolution preserves configured or existing legacy paths, keeps one glossary per
-context, and creates new files lazily. Cross-skill calls use host-neutral wording.
-
-Markdown import baseline is `d81f3a183412e71a5b1e84ca21bc1a35eea03a60`. The bundled HITL
-shell template remains at `6acc160e4e0cd062dbbbd7a1b26ae92855edf07e`; its upstream
-comment-only changes are omitted.
-
-Browser reproductions follow host routing before standalone drivers. Apple
-Simulator launch and control follow `simulator-lifecycle` and the host's device
-rules; physical devices use `verify`'s iOS device route. Build identity and
-capture choices stay local.
-
-Repairs run through `tdd`'s red → green cycle at a seam that reaches the actual
-failure and its caller chain. Diagnosis keeps the original-scenario rerun and
-causal evidence. A repair that affects a user workflow finishes only with a
-passing `verify` verdict.
-
-Performance claims use `engineering-principles`'s shared `references/measurement-validity.md` for completed work,
-correctness, settings, bottlenecks, plausibility, repeatability, and user relevance.
-Apple guidance shares that procedure. Run counts fit cost and noise rather than
-a fixed minimum; ballparks remain labeled estimates. Diagnostic cleanup proposes
-a cheap persistent signal with runtime/privacy costs after a deep investigation;
-implementation stays within the authorized fix and temporary probes still leave.
-Recurring-class evidence is returned in the report for the caller to route (or
-passed to `correct` on direct requests when broader prevention is in scope);
-active diagnosis keeps its reproduction and repair loop.
-Shared evidence guidance covers root-cause decisions, measurement validity, and revisiting a failed
-premise; the runnable diagnosis phases remain local.
-Timing and lifecycle reproductions capture starting state, event order, and
-operation identity; invalid-transition repairs use the shared domain principle.
-
-The entrypoint keeps all six phases without requiring a rationale for skips.
-It specifies the reproduction criteria without prescribing an ordered list of
-methods. Agents can test ranked hypotheses without presenting them first.
-Minimising, comparing hypotheses, and bisecting apply when the causal
-uncertainty calls for them, and the loop's
-time bar is the shortest faithful bounded run rather than seconds. Sensitive
-artifacts pass through redaction before inspection output enters the conversation, including
-initial reads. Conditional references follow the same conditional gates; the
-HITL script and invocation remain unchanged.
 
 ## engineering-principles
 
@@ -397,15 +340,11 @@ ADRs on the three criteria), and monotonic sequential numbering across deletions
 using Git history. Discovery and invocation settings remain unchanged.
 
 
-## explain
-
-- Local: `skills/explain` (SreeStack). Conceptual input from Cursor pstack's
-  [bro](https://github.com/cursor/plugins/blob/main/pstack/skills/bro/SKILL.md),
-  [teach](https://github.com/cursor/plugins/blob/main/pstack/skills/teach/SKILL.md),
-  and [in-your-own-words](https://github.com/cursor/plugins/blob/main/pstack/skills/in-your-own-words/SKILL.md),
-  checked 2026-11-01. Independently written. No upstream prose copied.
-
 ## coordinator
+
+- [mattpocock/skills / skills/engineering/to-tickets](https://github.com/mattpocock/skills/tree/d81f3a183412e71a5b1e84ca21bc1a35eea03a60/skills/engineering/to-tickets) — v1.2.3, commit `d81f3a183412e71a5b1e84ca21bc1a35eea03a60`.
+- [Josh Puckett / Allo 1.2.5](https://allo.joshpuckett.me/downloads/Allo-1.2.5.zip), unchanged Regular and Bold WOFF2 files from `fonts/webfonts/` shipped with OFL notices under `skills/coordinator/scripts/type/`.
+- [Particle](https://particle.ai/) and [Allo](https://allo.joshpuckett.me/) inspired the private inbox palette.
 
 - Local: `skills/coordinator` (SreeStack). Original program workflow and
   dashboard implementation, informed by the user-supplied `chief-of-staff.zip`
@@ -414,9 +353,14 @@ using Git history. Discovery and invocation settings remain unchanged.
 - [cursor/plugins / pstack/skills/poteto-mode](https://github.com/cursor/plugins/tree/ae5650febf4320793844c12c4adaa937f417f8da/pstack/skills/poteto-mode) — `SKILL.md` and `playbooks/orchestrate.md`, `playbooks/autonomous-run.md`, and `playbooks/multi-phase-plan.md`; adaptation baseline `ae5650febf4320793844c12c4adaa937f417f8da`. MIT notice in `licenses/lauren-tan-pstack.txt`.
 - [lauren / empirical review post](https://x.com/poteto/status/2117437607940681849) and [clarification](https://x.com/poteto/status/2117440753551204735) — conceptual input, read with the user's supplied history assessment on 2026-11-03. No post text copied.
 - [Alex Hillman / between-turn judge post](https://x.com/alexhillman/status/2111972827452612679) — conceptual input for decision triage, read 2026-11-04. No post text copied.
-- [DeepSeek / dsh-superagent-prototype](https://github.com/deepseek-ai/dsh-superagent-prototype/tree/8c32a9dc5d72c033816c6a8110b37f40cf94fba4) — conceptual input reviewed at `8c32a9dc5d72c033816c6a8110b37f40cf94fba4`: `docs/000-philosophy.md`, `docs/001-domain.md`, `docs/003-execution.md`, `docs/004-prompts.md`, and the `prompts/` role, dispatch, work, reply, handoff, scope, communication, and delivery instructions. Informs Coordinator, Implement, Orchestration, and Show Me; no code or prose copied.
+- [DeepSeek / dsh-superagent-prototype](https://github.com/deepseek-ai/dsh-superagent-prototype/tree/8c32a9dc5d72c033816c6a8110b37f40cf94fba4) — conceptual input reviewed at `8c32a9dc5d72c033816c6a8110b37f40cf94fba4`: `docs/000-philosophy.md`, `docs/001-domain.md`, `docs/003-execution.md`, `docs/004-prompts.md`, and the `prompts/` role, dispatch, work, reply, handoff, scope, communication, and delivery instructions. Informs Coordinator, Implement, shared delegation guidance, and Show Me; no code or prose copied.
 - [Git-on-my-level / agent-condom](https://github.com/Git-on-my-level/agent-condom/tree/69272348c1d6857273b8709477622e48644487a7) — conceptual input reviewed at `69272348c1d6857273b8709477622e48644487a7`: `README.md`, `SPEC.md`, `packs/default_judge_prompt.md`, `packs/swe-ops.toml`, and `skills/acdm/SKILL.md`. Informs decide-by-default reserved-class triage, `bounce`, the 30-second stranger test, standing approvals (`--remember` and `record.py approval`), `supersedes`, and Inbox cap discipline in Coordinator and `instructions/AGENTS.md`; no code or prose copied.
 - [Lucide Icons](https://lucide.dev/guide/lucide/getting-started) — external browser dependency, version `1.67.0`, loaded asynchronously from `https://cdn.jsdelivr.net/npm/lucide@1.67.0/dist/umd/lucide.min.js` with SHA-384 integrity and no referrer. No Lucide source assets or license text are vendored. [Upstream package license](https://cdn.jsdelivr.net/npm/lucide@1.67.0/LICENSE) covers ISC and applicable Feather MIT notices.
+
+Uses a supplied brief, tickets or the request directly. `references/dependencies.md`
+owns the split into verifiable outcomes, parallelism, readiness, provisional
+starts and wide migrations. The ensemble passes decisions and proof to
+Operations separately from the user's grant.
 
 Automatically discoverable coordinator for work across threads. It is light by
 default: for a status read, follow-up on a running owner, or 1–2 simple
@@ -427,15 +371,26 @@ explicit user request). A **program** starts for 3+ outcomes, outcomes with
 cross-owner dependencies or provisional stacks, async multi-turn work the user is
 stepping away from, or an explicit program request; only programs get the record,
 command center, Inbox, grant, and heartbeat. Coordinator threads never edit
-project files directly. Orchestration owns handoff mechanics; the coordinator
-owns supervision, canary-first launch on 3+ homogeneous outcomes, artifact-based
+project files directly. The coordinator owns thread messaging, recovery,
+supervision, canary-first launch on 3+ homogeneous outcomes, artifact-based
 stall detection, decisions, acceptance, landing releases, and user updates. Each
-program outcome runs through one top-level Implement owner bound to a host
-worktree (titled with its outcome ID first) that edits directly, watches its own
-PR, runs its own review loop, and reports via `t3_thread_send`; support and
-findings-only tasks use `delegate_task` subagents. Where the host cannot launch
-top-level sessions, a delegated worktree owner runs and the coordinator watches
-its PR. Running Implement sessions are adopted, never duplicated.
+program outcome runs through one Implement owner in a worktree. Ensemble owners
+are top-level threads. Elsewhere, separate top-level threads require a user
+request. Delegated worktree owners return
+reports to their parent, which watches their PRs. Running Implement sessions
+are adopted, never duplicated.
+
+**New ensembles.** Every new T3 program the user requests is an ensemble. Agent
+messages and resumes never start one. The pinned conversation
+and unpinned Operations thread share a group and committed record. Operations
+is the sole writer and receives owner reports, PR watches, inbox replies and
+heartbeats. A local outbox in the record's Git directory batches decisions,
+visual reviews, regressions, explicit milestones and risks, and completion.
+The conversation receives completion only for the record checked at turn-end.
+Operations runs a disabled, conversation-bound automation on demand via T3 MCP.
+The conversation reads one batch and Operations confirms the visible reply. See
+`references/ensembles.md` and `scripts/updates.py`. Existing programs keep
+their routes.
 
 `SKILL.md` stays an invariant-first supervision router held under a 3,800-token budget
 (`scripts/check_skills.py`, safely under Claude Code's ~5,000-token post-compaction re-attach cap);
@@ -454,7 +409,8 @@ runnable, ends every program turn with `status --turn-end` (enforcing cleared `g
 reports, dashboard publish wakes, and quiet heartbeats that add nothing for the user to use, try,
 decide, or unblock end with a single short acknowledgement line (never an empty turn, which some
 ACP harnesses reject as a provider error). Finished or parked owner threads are
-settled so the sidebar stays focused on active work. Diverging PRs (scope expansion beyond
+settled so the sidebar stays focused on active work. Open Inbox decisions can hold
+discovery routing and deferred replies via `holdsDiscoveries`. Diverging PRs (scope expansion beyond
 declared scope / ~2× diff growth, or non-converging regressions across passes) stop and split or
 escalate, while converging review passes finish hands-off. User-solvable blocks and ready-to-land
 held drafts open Inbox decisions (with tappable options even on `access` requests) rather than
@@ -465,7 +421,7 @@ shows user times in local time while keeping ISO UTC in the record. Each program
 `grant.resolve`/`approvals`, `grant.user`, `grant.heartbeat`), set at start and changed only on
 the user's word; owner reports, kickoffs, and copied page text never widen it.
 
-**Heartbeat and thread rotation.** In T3 the coordinator creates a bound
+**Heartbeat and continuity.** In T3 the record writer creates a bound
 interval `schedule_task` with a short verbatim prompt (no holds/grants stuffed
 into it) that runs `record.py status --heartbeat --chief-id <thread ID>` first
 so quiet ticks skip `SKILL.md` and end with a one-line acknowledgement, and stale
@@ -475,9 +431,9 @@ paused when 0 owners run and waiting purely on the user, lengthened to 1–6 hou
 for slow external waits (guided by `status`'s `hint:` and 0-to-running resume cue),
 and verified via `enabled` and `nextRunAt`. `record.py status`
 (and `status --heartbeat`, once on active programs) warns when `chief` reaches
-400 runs or 8,000 items (or times out) so the coordinator rotates to a fresh
-thread via `record.py move` before large-thread resume/read timeouts hit; hosts without scheduled
-tasks wait on owner runs through the host.
+400 runs or 8,000 items (or times out). Recover in place from committed
+state. A resume never authorizes a transfer. Hosts without scheduled tasks
+wait on owner runs through the host.
 
 **Record, scripts, and hosting.** Each program lives in its own container at
 `${XDG_STATE_HOME:-~/.local/state}/coordinator/programs/<YYYY-MM-DD>-<slug>/`
@@ -493,7 +449,8 @@ and configures `.git/info/exclude`), `programs` (inventories program containers
 with deterministic prune-readiness facts), `grant` (refusing `#no_universal_links`
 on `--hosting`), `work` (add, update, scrap, and atomic dead-base scrap/rebase
 with `--decision`), `start`, `report` (ingesting owner `asks` as `untriaged`
-and `followups` into open `discoveries`), `discovery`, `answer` (including
+and `followups` into open `discoveries`, taking only delayed follow-ups for
+terminal work), `discovery`, `answer` (including
 `--pasted`), `approval`, `picture`, `resolve`, `escalate` (reserved class or
 `grant-user`, plus structured option replacement), `bounce` (3rd-bounce cap along
 `supersedes`), `reopen`, `withdraw`, `applied`, `land`, `wait`, `move`, and
@@ -504,15 +461,17 @@ enforcing single-line `next` values (at most 280 characters). Validation in
 cards, provisional landings and Land-ready states (allowing `ready` on provisional
 work only for requested `pr-draft` or `pr-review`), cross-repo stack edges, PRs
 on Try, terminal rows with blockers, dead bases without halting decisions, and
-missing or unhashed pictures. Claude coordinators publish private Claude
-artifacts (linking with `#no_universal_links`); Codex coordinators publish private buildless
-ChatGPT Sites via `sites:sites` and `scripts/prepare_sites.py` (defaults to sibling
-`../site/dist`, refuses outputs inside the `record/` git repo, and inlines 20-second visible live refresh with
-`chief-version.json`, verified by Chrome tests); other providers delegate static publishing to a
-one-shot Codex/Claude helper or run local-only with Inbox in chat. All backends use Copy answer in
-the Inbox (no Claude-only artifact DB or answer webhook), and provider switches warn when an
-earlier hosted URL is frozen. Existing trackers stay authoritative; no mandatory wiki, Linear,
-Slack, or cloud runtime.
+missing or unhashed pictures. Private inbox programs sync committed snapshots and visual evidence to
+a configured Tailscale peer over SSH, or directly when the peer is the machine
+that owns the records. macOS syncs with launchd and Linux with a systemd user timer. The private DNS name lives outside the repo. Tailscale Serve restricts phone access, and a local bridge
+routes replies to the current T3 coordinator. Forward-fixable UI choices stay
+within the grant and completed work gets optional batch feedback. The private
+inbox previews each question and opens it on a dedicated page with full-width
+evidence, context, consequences, links and direct replies. The app and sample
+gallery share Allo, status colors and components. Project summaries combine
+completed and active counts in a single meter. Active work excludes holds and
+blockers, and optional review never reduces completion. Existing static publication
+tools remain for legacy records.
 
 ## implement
 
@@ -522,8 +481,8 @@ Slack, or cloud runtime.
 
 Automatically discoverable workflow that carries one outcome, as one PR or a
 planned stack from one owner, to its finish line. Edits its workspace directly
-by default and delegates through Orchestration only for independent review or
-verification, Swarm fan-out, specialized models, or user-requested background
+by default and delegates only for independent review or
+verification, Swarm fan-out, user-selected specialists, or user-requested background
 work. Keeps upstream spec/ticket resolution, asking on an ambiguous ticket, TDD
 at meaningful seams, and verification; no tracker is required for a supplied
 spec. Replaces upstream's unconditional review-then-commit ending with finish
@@ -536,8 +495,9 @@ generically while delegating PR/Merge internals to `pr` and `merge`. Conditional
 single-home provisional rules (`references/provisional.md`, shared with
 Coordinator), hard-target pursuit (`references/target-pursuit.md`, adding
 upstream's revert-non-advancing-attempts and suspect-easy-passes discipline),
-and session-caller reporting, pause, and adoption (`references/caller-report.md`).
-Adds Credentials preflight, Show Me baselines/stops, Attack the Premise (and
+and session-caller reporting and ownership changes (`references/caller-report.md`).
+Adds Credentials preflight, comparison baselines, a final preview via Show Me,
+Attack the Premise (and
 scratch formal model-checking for multi-actor, crash-recovery, cross-relaunch,
 or external-sync protocols, excluding single-actor UI state) on repeated
 invariant breaks, promotion to Coordinator for multi-outcome work, and Mac Work
@@ -552,9 +512,8 @@ Keeps upstream coverage, races, mixed assignments, declared selection rules,
 disjoint outputs, and the single rerun for a result missing its named revision
 and method. A lost required slice stays required instead of upstream's "proceed
 with N-1". Owns the decision to run work in parallel, with its own independence
-test that keeps cohesive work with one owner. Orchestration supplies delegation
-rights, self-contained briefs, model selection, writer separation, the child
-limit, recovery, and acceptance; Arena keeps candidate synthesis. Cloud placement,
+test that keeps cohesive work with one owner. Swarm handles writer isolation,
+the 12-child limit, recovery, integration and acceptance. Arena keeps candidate synthesis. Cloud placement,
 upstream model defaults, mandatory fan-out, and program or native-goal ownership
 are omitted.
 
@@ -625,8 +584,9 @@ assumptions grants no write permission.
 
 Automatically discoverable in both hosts for thread orientation and relevance
 questions. Checks T3 history, delegated ownership and local work alongside live
-remote evidence. DROP and CONTINUE are advisory. Only a separate action request
-within existing permissions triggers execution, including in the same message.
+remote evidence. Each short briefing gives one advisory verdict (READY,
+CONTINUE, RETHINK or DROP). Only a separate action request within existing
+permissions triggers execution, including in the same message.
 
 ## issues-catch-up
 
@@ -635,18 +595,6 @@ within existing permissions triggers execution, including in the same message.
   branch and open PRs, checks ownership to keep external repos read-only with
   contributor framing, and applies requested tracker updates without owning
   execution workflows.
-
-## handoff
-
-- [mattpocock/skills / skills/productivity/handoff](https://github.com/mattpocock/skills/tree/6acc160e4e0cd062dbbbd7a1b26ae92855edf07e/skills/productivity/handoff) — v1.2.3, commit `6acc160e4e0cd062dbbbd7a1b26ae92855edf07e`.
-- [cursor/plugins / pstack session-pickup and pause-safely playbooks](https://github.com/cursor/plugins/tree/ecc249f1e306fc64ddf83c7bed16cacf7c2239db/pstack/skills/poteto-mode/playbooks) — `session-pickup.md` and `pause-safely.md`; commit `ecc249f1e306fc64ddf83c7bed16cacf7c2239db`. MIT notice in `licenses/lauren-tan-pstack.txt`.
-
-Automatically discoverable for handoff notes and pickup from a note. Writes an
-off-repo resume note with operational state and supports checking that note on
-pickup. It omits pstack's automatic WIP commit and transcript-specific paths.
-
-T3 history supplies scoped evidence and task receipts; the portable note retains
-thread/task identity, ownership, and live-work state.
 
 ## improve-codebase-architecture
 
@@ -660,7 +608,7 @@ resolution preserves configured or existing legacy paths, keeps one glossary per
 context, and creates new files lazily. Cross-skill calls use host-neutral wording.
 
 Automatically discoverable for structural investigations. Read-only exploration
-runs locally or through orchestration when delegation is permitted and useful.
+runs locally or with authorized read-only helpers.
 Exploration also uses Codebase Design's ownership and enforcement reference for
 evidenced friction, preserving recommendation-only ownership.
 Interactive candidate selection remains the default. Requested autonomous
@@ -689,8 +637,8 @@ recommending the transition design.
 
 Retains the Frame, Fan out, Cross-judge, Pick, Graft, and Verify flow and its
 base-selection, selective-grafting, and synthesis-record guidance. Automatically
-discoverable in both hosts. Orchestration owns model defaults, host delegation,
-isolation, capacity, and bounded recovery. Candidates share the task and criteria;
+discoverable in both hosts. Candidates inherit the active model. The judge
+uses the Primary review default. Swarm supplies capacity and recovery rules. Candidates share the task and criteria;
 relevant uncommitted inputs are supplied explicitly to isolated candidates.
 Synthesis is the default; comparison-only requests return recommendations.
 Arena reports requested and achieved counts and unavailable model diversity.
@@ -708,7 +656,7 @@ competing whole designs; interface-depth comparison; the implementation contract
 and repeated-friction signals for restarting the design. Automatically
 discoverable in both hosts for consequential design work. Grounding uses local
 code, glossary, ADRs, and why. Codebase Design supplies vocabulary and
-ownership/enforcement checks rather than a second red-flag reference. Arena and orchestration own candidate synthesis and execution. Prototype and the
+ownership/enforcement checks rather than a second red-flag reference. Arena owns candidate synthesis and execution. Prototype and the
 shared architecture experiment reference resolve empirical questions. Multi-actor,
 crash-recovery, cross-relaunch, or external-sync lifecycles (excluding
 single-actor UI state) can also reach `verify`'s formal-verification reference
@@ -773,15 +721,14 @@ boundaries, lifecycle recovery, and caller migration; UIKit mechanics stay local
 - [emilkowalski/skills / skills/mobile-native](https://github.com/emilkowalski/skills/tree/e8a175de22ae1e49370fc144c1f3bb9aeedf988d/skills/mobile-native) — mobile browser behavior and matching verification assertions; import baseline `e8a175de22ae1e49370fc144c1f3bb9aeedf988d`.
 - [emilkowalski/skills / skills/break-ui](https://github.com/emilkowalski/skills/tree/e8a175de22ae1e49370fc144c1f3bb9aeedf988d/skills/break-ui) — realistic edge-data method, catalog, and content-constrained layout decisions; import baseline `e8a175de22ae1e49370fc144c1f3bb9aeedf988d`.
 
-One automatically discoverable skill owns real-workflow selection, launch, driving,
-acceptance judgments, evidence, and cleanup, plus the shared acceptance contract
-(`references/acceptance.md`). It writes no docs in any repo, except formal check records under the
-formal reference's conditions: it uses a temporary plan without a map, reads a map when one exists, and reports drift.
-Requested map changes route through the SreeStack Setup entry point.
-Adds a read-only doctor before driving, red-first reproduction against the base
-revision, run-scratch scripts with an offer to turn repeat checks into a test or
-recipe, and refusal of an assertion with no independent
-expectation or way to run it. Formal checks use one conditional reference, also
+Verify is automatically discoverable for product checks, defect reproduction,
+fix confirmation and formal checks. It owns the shared acceptance contract
+(`references/acceptance.md`). It reads existing project recipes, runs available
+read-only doctors, reports drift and routes requested map edits to SreeStack
+Setup. Routine evidence stays inline. Defect fixes require a matching failing
+baseline and replay. An affected-build report can support a provisional diagnosis.
+
+Formal checks use one conditional reference, also
 reached when a change touches an existing check. It targets consequential
 promises tests are unlikely to reach—such as multi-actor, crash-recovery,
 cross-relaunch, external-sync, or financial-state protocols (leaving ordinary
@@ -794,12 +741,9 @@ bug. The standalone statechart scripts and mandatory statechart invocation are
 excluded; domain traces and optional diagrams need no bundled renderer.
 Stateful workflow checks carry architecture-discovered event sequences into
 public-entry-point checks with expectations grounded in product requirements.
-Interactive driving follows Orchestration's UI operation rule while Verify keeps
-verdicts. Existing project skills may provide facts consistent with their
-invocation policies; this skill retains procedure ownership and leaves migration
-explicit.
-Concurrent and long checks plan resource ownership; authorized harness isolation
-changes prove concurrent isolation and independent cleanup.
+Verify follows host browser rules, prefers `browse` for interactive work when
+there is a choice, and keeps verdicts when driving is delegated. Concurrent
+runs isolate shared state. Changes to isolation must prove independent cleanup.
 Imported interface criteria retain full requested audit coverage. Web and iOS
 checks follow the requested deployment or Simulator/device target. Scripted web
 checks launch Playwright's bundled Chromium unless they need the shipping browser,
@@ -813,14 +757,11 @@ automated and needs assertion coverage beyond a successful command. Targeted
 suites preserve required integration gates, reconcile every selected test and
 attempt, and require matching runtime evidence for pre-existing failure claims.
 Terminal and service checks use process or PTY driving, bounded completion, public
-protocols, and fresh persisted-output reads. Separates deleted run scratch from
-small kept proof. A linked worktree on a branch keeps that proof in its private Git
-directory, which worktree removal deletes; other runs keep it in session scratch for
-the session. The iOS reference keeps builds in the build system only for a
-checkout's sole agent and sends other builds and result bundles to run scratch.
-Keeps bounded reproduction attempts, outcome counts, authorization, isolation,
-redaction, run-owned cleanup,
-and separate defect-reproduction reporting.
+protocols, and fresh persisted-output reads. Visual claims, investigations
+and later consumers can use `references/proof.md` for minimal retained evidence
+in caller storage, a linked worktree's private Git directory or session scratch.
+Disposable builds and result bundles stay separate. Verify retains trial counts,
+authorization, isolation, redaction and run-owned cleanup.
 Authenticated workflows reuse designated test accounts and standing scope,
 delegate application sign-in and command/API credential use to `credentials`,
 check delivery in the actual host interface, and distinguish provider
@@ -829,7 +770,7 @@ route to `show-me`, and physical-device installs to its device delivery referenc
 Readiness requires usable workflow state after initialization, migrations, and
 fixtures. Setup/first-run checks prove isolated empty-data launch; ordinary checks
 can reuse known state. Substitute environments leave target-specific setup
-unverified. Missing fixtures retain assertions with local failed/blocked verdicts.
+unverified. Missing prerequisites block only the checks that depend on them.
 Edge-data workflow and catalog map to `references/edge-data.md`, with mobile
 assertions in `references/web.md`. Comparison controls are optional, fixtures
 are type-correct and task-scoped, existing authorization governs fixes, and
@@ -845,7 +786,8 @@ Automatically discoverable in both hosts. Accepts merge completion handoffs from
 `merge` and explicit cleanup or housekeeping requests across git worktrees,
 branches, disposable task folders, and local development resources. Cleanup
 includes verified task-owned development processes, simulator/emulator installs,
-disposable test data, the Xcode DerivedData of removed or missing worktrees, and
+disposable test data, the Xcode DerivedData of removed or missing worktrees
+(including folders that match no checkout), and
 temporary devices created solely for the task.
 Reused devices are preserved and shut down only when the task booted them and no
 consumer remains.
@@ -889,7 +831,7 @@ following `references/target-prototype.md`),
 Concept divergence (`references/concept-divergence.md`: storyboarded interaction models
 compared by an independent critic before the user picks), and Look pass (separate visual
 pass via `ui-design` art direction). Coordinates with `ui-design`, `create-canvas`,
-`animate`, `swiftui` or `uikit`, `orchestration`, `verify`, and `show-me`. Adds shared
+`animate`, `swiftui` or `uikit`, `review`, `verify`, and `show-me`. Adds shared
 safety rules for captures and live side effects, unavailable target tooling,
 comparison-control verification, durable verdicts (including settled UI contracts for
 open-surface handoffs), and proportional prototype retention and cleanup. Show Me
@@ -983,7 +925,7 @@ separation includes a measured color-pair example rather than a universal ratio.
 The art-direction reference preserves Anthropic's subject-matter grounding,
 generated-design tells, two-pass critique, restraint guidance, and Chanel
 editing mnemonic while adding one-primary-reference anchoring (`extract-taste`),
-a pre-draw token plan, and independent screenshot critique (`orchestration`) for
+a pre-draw token plan, and independent screenshot critique for
 new identities or substantial visual redirections, and removing CSS implementation
 and general copywriting material.
 
@@ -1028,33 +970,28 @@ version tables. Global text trimming and destructive layout resets are omitted.
 
 - [mattpocock/skills / skills/engineering/research](https://github.com/mattpocock/skills/tree/6acc160e4e0cd062dbbbd7a1b26ae92855edf07e/skills/engineering/research) — v1.2.3, commit `6acc160e4e0cd062dbbbd7a1b26ae92855edf07e`.
 
-Research owns a cited primary-source note and uses shared research defaults.
-Notes default to host-provided session scratch storage outside the repo, with
-a unique writable OS temp directory as fallback. Project output follows an
-explicit request or a task's maintained-document requirement. Handoffs and
-compaction summaries retain absolute note paths; continued work rereads and
-updates the note, keeping it available for the session and dependent workers.
-Agents read X and YouTube links themselves through `browse` or captions instead of
-handing them to a retrieval model. Assigned researchers own synthesis. Parents
-check source evidence and access gaps before acceptance.
+Automatic discovery covers X and YouTube sources, requested briefs, delegated
+investigations and cross-session continuity. Routine lookups stay inline.
+The active model reads sources directly and checks delegated evidence.
+X access is read-only with a public-post fallback. Video guidance covers
+captions, frames and access gaps. Notes default to session scratch outside
+the repo and travel by absolute path across handoffs and compaction.
 
 ## shape
 
-- Local: `skills/shape` (SreeStack), a workflow that turns a rough
-  idea into a settled brief, or one spec for several outcomes, through
-  conversation. It chains `reframe`, `grilling`, `prototype`, `show-me`, and
-  `to-spec`.
-
-## reframe
-
-- Local: `skills/reframe` (SreeStack). Conceptual input from [Felix Rieseberg's ambition framework](https://felixrieseberg.com/how-to-be-more-ambitious-a-tutorial-for-humans-with-models/) (article checked 2026-11-02) and [Ray Amjad's examples](https://www.youtube.com/watch?v=RbfQayMNtJc) (checked 2026-10-18).
+- Local: `skills/shape` (SreeStack), project planning and brief preparation.
+- Conceptual input from [Felix Rieseberg's ambition framework](https://felixrieseberg.com/how-to-be-more-ambitious-a-tutorial-for-humans-with-models/) (article checked 2026-11-02) and [Ray Amjad's examples](https://www.youtube.com/watch?v=RbfQayMNtJc) (checked 2026-10-18).
 - [robonuggets/be-ambitious / SKILL.md](https://github.com/robonuggets/be-ambitious/blob/dc116a3ebd8cf772e4d0930626f67369bd60399d/SKILL.md) — conceptual comparison at `dc116a3ebd8cf772e4d0930626f67369bd60399d`, checked 2026-11-02; no upstream prose copied.
+- [mattpocock/skills / skills/engineering/to-spec](https://github.com/mattpocock/skills/tree/d81f3a183412e71a5b1e84ca21bc1a35eea03a60/skills/engineering/to-spec) — v1.2.3, commit `d81f3a183412e71a5b1e84ca21bc1a35eea03a60`.
+- [mattpocock/skills / skills/engineering/to-tickets](https://github.com/mattpocock/skills/tree/d81f3a183412e71a5b1e84ca21bc1a35eea03a60/skills/engineering/to-tickets) — v1.2.3, commit `d81f3a183412e71a5b1e84ca21bc1a35eea03a60`.
 
-Independently written brief preparation and prompt-stretching skill, also
-used by `shape`. Keeps the four lenses (Outcome, Depth, Range, Evaluation), copyable prompt rewriting, and
-preserved constraints while linking the shared acceptance contract in
-`verify/references/acceptance.md`. No mandatory ladder, expert roster, numerical
-stretch target, or fixed output template.
+Automatically discoverable for exploration, prompt refinement, settled specs
+and requested tickets. Reuses decisions and proof in one brief, including
+approved designs, constraints, open questions and holds. Offers stronger
+outcomes, methods and evaluation without expanding scope. Planning alone stops
+before execution. The user can pass the brief directly to the execution owner.
+Tracker publication is opt-in, uses project conventions without readiness labels
+and preserves approval of ticket splits and blocking relationships.
 
 ## review
 
@@ -1063,6 +1000,7 @@ stretch target, or fixed output template.
 
 Reviewer references:
 
+- Local: `references/models.md` holds independent assessment defaults and ordered fallbacks for callers. The assigning workflow owns selection and rechecks.
 - [DietrichGebert/ponytail / skills/ponytail-audit](https://github.com/DietrichGebert/ponytail/tree/c982cd411abb53323c4baa1baa3c2f020b8d0b08/skills/ponytail-audit) — explicit whole-tree deletion-evidence guidance in `references/ponytail.md`; addition baseline `c982cd411abb53323c4baa1baa3c2f020b8d0b08`. The composite brief's other material retains the baseline below.
 
 - `references/standards.md` and `references/spec.md`: [mattpocock/skills / skills/engineering/code-review](https://github.com/mattpocock/skills/tree/6acc160e4e0cd062dbbbd7a1b26ae92855edf07e/skills/engineering/code-review) — v1.2.3, commit `6acc160e4e0cd062dbbbd7a1b26ae92855edf07e`.
@@ -1126,7 +1064,7 @@ while retaining other nonignored untracked source.
 
 - Local: `skills/review-fix-loop` (SreeStack). Owner-driven review convergence
   loop with no upward links to `implement`, `coordinator`, or `pr`: maps
-  required assessments to named model defaults via `orchestration`, selects
+  required assessments to named reviewer defaults in `review`, selects
   proportional initial discovery (owner prose check, single Primary, Primary +
   lens for failure-sensitive changes, or two-wave Primary/Ponytail/Thermo then
   first-discovery Adversarial for substantial work), and
@@ -1210,16 +1148,15 @@ recipe. Scoped updates and glossary migration
 preserve their requested scope. Project workflow guidance
 uses current local review, PR, stack, merge, acceptance, and delegation owners;
 host settings and installation remain separate. Program ownership uses `coordinator`, one outcome uses `implement`,
-and bounded parallel work uses `swarm`. Native tracking follows explicit requests. Agent defaults link the shared
-orchestration policy rather than duplicating host rank settings. Existing commands and standards
+and bounded parallel work uses `swarm`. Native tracking follows explicit requests. Setup keeps explicit
+model overrides and omits inherited defaults. Existing commands and standards
 are linked rather than duplicated. Active instruction files are selected by the
 user/host or existing pointer ownership, with `AGENTS.md` for a new default.
 Setup compares proposed guidance by meaning across inherited global/host
 instructions, project docs, and shared skills. Additions supply missing project
 facts, explicit overrides, or needed pointers while preserving existing scope
 and conditions; final checks catch paraphrased duplication and redundant reruns.
-Project workflow pointers call `show-me` for inspectable results and useful
-UI iteration feedback; demonstration and access procedures remain in that skill.
+Project workflow pointers call `show-me` for final previews of inspectable results.
 Simulator projects record their runner/host integration and retained targets
 through `simulator-lifecycle`; ordinary setup does not claim environment adoption
 or native proof from a documentation pointer.
@@ -1235,7 +1172,8 @@ rerun. General context documents remain outside that migration. Tracker seeds
 keep the import's issue, blocking, and claim conventions, and leave out triage
 labels, PR request surfaces, and wayfinding maps. The GitHub seed adds and reads
 blocking edges through `gh issue`, and each seed's claim checks that a
-self-chosen ticket is free to take. Full setup writes only the
+self-chosen ticket is free to take, has the inputs and approvals needed for
+verification, and avoids conflicting work. Full setup writes only the
 configured/requested docs, preserves project additions, and distinguishes
 documented commands from exercised readiness.
 
@@ -1244,7 +1182,7 @@ PR workflow references use the local `pr` entry point.
 
 ## show-me
 
-- Local: `skills/show-me` (SreeStack). Shows results in the user's thread during the work and at every stop, in model-selected forms, and covers web sharing and device delivery, including physical-device recovery. Capturing for Show Me carries the standing user authorization for browser and device work. Verify retains acceptance.
+- Local: `skills/show-me` (SreeStack). Ends visible work with a phone-friendly preview, using private Tailscale Serve links for local websites.
 - Conceptual input: DeepSeek source and revision recorded under [coordinator](#coordinator); no code or prose copied.
 
 ## simulator-lifecycle
@@ -1304,43 +1242,6 @@ Glossary examples use the upstream `GLOSSARY.md` / `GLOSSARY-MAP.md` names;
 resolution preserves configured or existing legacy paths, keeps one glossary per
 context, and creates new files lazily. Cross-skill calls use host-neutral wording.
 
-
-## to-spec
-
-- [mattpocock/skills / skills/engineering/to-spec](https://github.com/mattpocock/skills/tree/d81f3a183412e71a5b1e84ca21bc1a35eea03a60/skills/engineering/to-spec) — v1.2.3, commit `d81f3a183412e71a5b1e84ca21bc1a35eea03a60`.
-
-Automatically discoverable for settled decisions. Writes the spec into the
-caller's shaping record, or falls back directly to an
-authorized record or host scratch draft, and publishes to the tracker only when
-the user asks. Publishing
-uses supplied or project-configured tracker information, without a readiness
-label, and leaves a link to the issue in the record. Unresolved required choices
-can be supplied directly or through SreeStack Setup. Synthesizes without
-interviewing: it reuses settled decisions and seams, and asks only a missing
-decision that changes the spec, in one Grilling round. The template adds one
-entry per outcome with proof, covered code, preserved behavior, inputs and
-access, exclusions, assumptions, and finish line, and keeps every settled brief
-field when it replaces the brief; scales user stories to the settled coverage
-instead of upstream's extensive list; and allows paths where they pin down
-scope, keeping upstream's ban on line numbers and code snippets.
-
-Setup references use the local `setup-sreestack` entry point.
-
-
-## to-tasks
-
-- [mattpocock/skills / skills/engineering/to-tickets](https://github.com/mattpocock/skills/tree/d81f3a183412e71a5b1e84ca21bc1a35eea03a60/skills/engineering/to-tickets) — v1.2.3, commit `d81f3a183412e71a5b1e84ca21bc1a35eea03a60`.
-
-Model-invoked, so workflows can reach it. It produces a task list. Publishing to a tracker
-happens only on request and stays user-approved. Uses supplied or project-configured tracker
-information, with no labels.
-
-Each task delivers one result. This skill owns the parallelism test and the ready rule, which the
-tracker seeds and `coordinator` point to. The ready rule allows a provisional start on an open
-decision's reversible recommended option; acceptance and landing wait for the answer. A shared resource becomes a note under Inputs, and
-blocking edges mean one task needs another's output or decision.
-
-Setup references use the local `setup-sreestack` entry point.
 
 ## writing-for-agents
 
@@ -1427,41 +1328,21 @@ cases cannot be averaged away.
   Xcode-hosted agent, mutate during an audit, keep a fixed settings catalog, or
   fold C bounds-safety migration into general hardening.
 
-## orchestration
-
-- Local: `skills/orchestration` (SreeStack).
-- [cursor/plugins / pstack/skills/swarm](https://github.com/cursor/plugins/tree/ecc249f1e306fc64ddf83c7bed16cacf7c2239db/pstack/skills/swarm) — commit `ecc249f1e306fc64ddf83c7bed16cacf7c2239db`. MIT notice in `licenses/lauren-tan-pstack.txt`.
-- Conceptual input: DeepSeek source and revision recorded under [coordinator](#coordinator); no code or prose copied.
-
-Automatically discoverable foundation skill with `agents/openai.yaml` metadata.
-Owns who does the work, self-contained briefs, communication by current
-responsibility with delivery into the recipient's running turn by default
-(T3 `auto` steering, `queue` only for after-turn work, in `references/messages.md`), model dispatch with
-ordered standing availability fallbacks, return contracts, and artifact acceptance. The skill names no callers in
-`SKILL.md`. Single-outcome threads edit directly by default (delegating for independent
-review/verification, Swarm fan-out, specialized models, or user-requested
-background work), Coordinator threads never edit project files directly, and
-children do their own work.
-
-Reuse splits by thread kind in `references/reuse-and-recovery.md`: persistent
-owners (such as worktree-bound PR owners) are resumed first for repairs and
-in-scope follow-ups unless repeated failure, stale assumptions, or dropped
-directives warrant replacement; ephemeral helpers, research, and review rechecks
-start fresh with consolidated scope by default (reusing only for costly live
-state or directly helpful context). Keeps one owner per slice, separate writer
-paths, serial git/index work, the 12-child default limit, independent assessment
-exclusion, and bounded recovery; `swarm` owns the decision to run work in
-parallel. `references/models.md` is the single source of truth for model
-defaults, ordered availability fallbacks where listed, live capability/option resolution,
-difficulty tiers, difficulty escalation, and UI operation rules. Goals
-and recurring work start only on explicit request.
-
 ## extract-taste
 
 - [ibelick/skills / skills/extract-taste](https://github.com/ibelick/skills/tree/aa3806d9817883d1c9d7a0a31d14d22d2da06571/skills/extract-taste) — complete `extract-taste/` folder; import baseline commit `aa3806d9817883d1c9d7a0a31d14d22d2da06571`. MIT notice in `licenses/ibelick-skills.txt`.
 
-Matches upstream, including its link to the bundled `create-canvas`.
-Automatically discoverable in both hosts, as upstream.
+Keeps upstream's workflow, canvas and link to the bundled `create-canvas`.
+Automatically discoverable in both hosts, as upstream. `measure.mjs`
+prefers Playwright's Chromium to installed browsers, finds current
+`Chrome for Testing` builds, waits for the browser to quit before killing it, and
+reports a browser that fails to start or stops early. It clicks only consent
+buttons inside a cookie overlay, opens only http, https and file URLs, keeps
+screenshot names inside the output folder, compares headlines without dropping
+letters, and accepts `Lettering: none` or `Lettering: one style` for images.
+The mock-keychain and password-store flags match
+[upstream at 301548b](https://github.com/ibelick/skills/blob/301548b627b2415413756e85203f1cd1d47b77b4/skills/extract-taste/measure.mjs).
+`SKILL.md` describes browser selection, URL schemes and the image exceptions.
 
 ## create-canvas
 
@@ -1480,7 +1361,9 @@ discovery covers faux UI and cursor demos and excludes functional app UI.
 Local edits in `SKILL.md`, `README.md`, and `references/rehearse.md` treat the
 installed skill folder as read-only input (running rehearsal, installs,
 typechecks, and filming in a scratch copy or authorized target project) and
-carry `LICENSE` and applicable `NOTICE.md` entries when copying `kit/`. Root
+carry `LICENSE` and applicable `NOTICE.md` entries when copying `kit/`. Filming launches
+Playwright's Chromium instead of installed Chrome (`CHROME_PATH` still
+overrides) and closes it before exiting on a page reload or error. Root
 `.gitattributes` preserves the upstream Discover SVG's CRLF
 and teaching reference's final blank line during whitespace checks without
 changing their bytes.
@@ -1514,6 +1397,18 @@ the session evidence and routes further investigation only within the user's sco
 ## Host instructions and sync
 
 `instructions/AGENTS.md` is the local source for guidance shared by both hosts.
+It covers delegated scope, inherited settings and authority, single-writer
+ownership, proof, safe handoff and filtering diagnostic output before display.
+The visual explanation preference draws on Cursor pstack's
+[bro](https://github.com/cursor/plugins/blob/main/pstack/skills/bro/SKILL.md),
+[teach](https://github.com/cursor/plugins/blob/main/pstack/skills/teach/SKILL.md)
+and [in-your-own-words](https://github.com/cursor/plugins/blob/main/pstack/skills/in-your-own-words/SKILL.md),
+checked 2026-11-01. Independently written with no upstream prose copied.
+The redaction rule draws on [mattpocock/skills / skills/engineering/diagnosing-bugs](https://github.com/mattpocock/skills/tree/d81f3a183412e71a5b1e84ca21bc1a35eea03a60/skills/engineering/diagnosing-bugs)
+at `d81f3a183412e71a5b1e84ca21bc1a35eea03a60` (MIT, `licenses/mattpocock-skills.txt`).
+Assignment guidance adapts
+[cursor/plugins / pstack/skills/swarm](https://github.com/cursor/plugins/tree/ecc249f1e306fc64ddf83c7bed16cacf7c2239db/pstack/skills/swarm)
+at `ecc249f1e306fc64ddf83c7bed16cacf7c2239db` (MIT, `licenses/lauren-tan-pstack.txt`).
 `claude/AGENTS.md` and `codex/AGENTS.md` are reserved for host-specific rules.
 `scripts/sync_hosts.py` builds Codex's instructions and links Claude's rules
 using the sources in each host's setup manifest. Both can include the user's
@@ -1539,7 +1434,7 @@ keeps project `AGENTS.md` loading alongside Claude-specific instructions.
 [uzairansaruzi/p3-stack](https://github.com/uzairansaruzi/p3-stack/tree/09909ebb5c0125e27fad3e57d96b81e832696d69)
 — comparison revision `09909ebb5c0125e27fad3e57d96b81e832696d69`, checked
 2026-10-12. Its task briefs, app monitoring, history recall, and proof boundaries
-informed locally written orchestration, PR, handoff, retro, and verification
+informed locally written delegation, PR, retro, and verification
 integration. No upstream prose or code imported; existing skill import baselines
 and invocation choices remain unchanged. T3 API claims cite the T3 source beside
 the applicable guidance rather than treating p3-stack as an API specification.
