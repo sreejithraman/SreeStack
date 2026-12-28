@@ -138,7 +138,7 @@ class InboxTest(unittest.TestCase):
                 inbox_sync.sync(folder, inbox.Destination("other.demo.ts.net"))
                 send.assert_not_called()
 
-            def remote(destination, name, data, delivered):
+            def remote(destination, name, data, delivered, local):
                 self.assertEqual(destination.peer, "box")
                 return inbox.exchange(self.db, name, data, delivered)
             with patch.object(inbox_sync, "exchange", side_effect=remote), \
@@ -167,6 +167,48 @@ class InboxTest(unittest.TestCase):
                     self.assertEqual(receipt["submission"]["text"], "Change the layout")
                 self.assertEqual(notify.call_args.args[0], "current")
                 self.assertTrue(inbox.board(self.db)[0]["work"][0]["replies"][0]["sent"])
+
+
+    def test_inbox_host_syncs_its_own_programs_without_ssh(self):
+        import hashlib
+        from pathlib import Path
+        import tempfile
+        from unittest.mock import patch
+        import inbox_sync
+        from test_render_dashboard import Program
+
+        with tempfile.TemporaryDirectory() as temp:
+            home = Path(temp) / "state"
+            (home / "media").mkdir(parents=True)
+            container = Path(temp) / "project"
+            folder = container / "record"
+            folder.mkdir(parents=True)
+            visuals = container / "visuals/work/a"
+            visuals.mkdir(parents=True)
+            (visuals / "after.png").write_bytes(b"picture")
+            target = inbox.Destination("box.demo.ts.net")
+            self.program.update(hosting=target.url, chief="t3-thread://v2/env/current")
+            Program(folder).write(self.program, "2026-12-26T11:00:00Z")
+            run = inbox_sync.subprocess.check_output
+
+            def only_git(command, **kwargs):
+                self.assertEqual(command[0], "git")
+                return run(command, **kwargs)
+            with patch.object(inbox, "HOME", home), \
+                    patch.object(inbox_sync.subprocess, "check_output", side_effect=only_git), \
+                    patch.object(inbox_sync, "t3_thread", return_value={"pendingRequestCount": 0}), \
+                    patch.object(inbox_sync, "notify") as notify:
+                inbox_sync.sync(folder, target, local=True)
+                with inbox.closing(inbox.database()) as db:
+                    item = inbox.board(db)[0]["work"][0]
+                    inbox.submit(db, "project", "feedback", [item["key"]], "Bigger")
+                name = hashlib.sha256(b"picture").hexdigest() + ".png"
+                self.assertEqual(item["media"], [{"file": name, "caption": "after"}])
+                self.assertEqual((home / "media" / name).read_bytes(), b"picture")
+                inbox_sync.sync(folder, target, local=True)
+                notify.assert_called_once()
+                with inbox.closing(inbox.database()) as db:
+                    self.assertTrue(inbox.board(db)[0]["work"][0]["replies"][0]["sent"])
 
 
 class DestinationTest(unittest.TestCase):
@@ -215,6 +257,82 @@ class DestinationTest(unittest.TestCase):
                     inbox_agent.install()
                 self.assertEqual(installed.read_text(), "old")
                 self.assertIn("install_inbox.sh", str(run.call_args))
+
+    def test_linux_host_installs_a_local_timer_beside_the_server(self):
+        import inbox_agent
+        import json
+        from pathlib import Path
+        import subprocess
+        import tempfile
+        from unittest.mock import patch
+
+        for own, flag in (("box", True), ("other", False)):
+            with self.subTest(own=own), tempfile.TemporaryDirectory() as temp:
+                home = Path(temp)
+                config = home / "inbox-host"
+                config.write_text("box.demo.ts.net")
+                base = home / "state"
+                status = json.dumps({"Self": {"DNSName": own + ".demo.ts.net."}})
+                with patch.object(inbox, "CONFIG", config), patch.object(inbox_agent, "BASE", base), \
+                        patch.object(Path, "home", return_value=home), \
+                        patch.object(inbox_agent.sys, "platform", "linux"), \
+                        patch.object(inbox_agent.shutil, "which", return_value="/opt/t3"), \
+                        patch.object(inbox_agent.subprocess, "check_output", return_value=status), \
+                        patch.object(inbox_agent.subprocess, "run",
+                                     return_value=subprocess.CompletedProcess([], 0)) as run:
+                    inbox_agent.install()
+                scripts = base / "sync" if flag else base
+                self.assertTrue((scripts / "inbox_sync.py").is_file())
+                self.assertEqual((base / "inbox.py").exists(), not flag)
+                units = home / ".config/systemd/user"
+                service = (units / "sreestack-inbox-sync.service").read_text()
+                self.assertIn(f'"{scripts}/inbox_sync.py"', service)
+                self.assertEqual('"--local" "box.demo.ts.net"' in service, flag)
+                self.assertIn("T3CODE_CLI_PATH=/opt/t3", service)
+                self.assertIn("OnUnitActiveSec=60", (units / "sreestack-inbox-sync.timer").read_text())
+                self.assertIn("sreestack-inbox-sync.timer", str(run.call_args_list))
+                self.assertNotIn("launchctl", str(run.call_args_list))
+
+    def test_install_on_the_inbox_host_uses_no_ssh(self):
+        import json
+        import os
+        from pathlib import Path
+        import subprocess
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as temp:
+            home = Path(temp)
+            config = home / ".config/sreestack/inbox-host"
+            config.parent.mkdir(parents=True)
+            config.write_text("box.demo.ts.net")
+            tools = {
+                "tailscale": """case "$1 $2" in
+                "status --json") echo "$IDENTITY" ;;
+                "serve status") echo '{}' ;;
+                *) echo "$@" >> "$HOME/calls" ;; esac""",
+                "ssh": 'echo ssh >> "$HOME/calls"; exit 1',
+                "scp": 'echo scp >> "$HOME/calls"; exit 1',
+                "systemctl": 'echo systemctl "$@" >> "$HOME/calls"',
+                "loginctl": "exit 0", "curl": "exit 0", "sleep": "exit 0",
+            }
+            for name, script in tools.items():
+                path = home / name
+                path.write_text("#!/bin/sh\nset -eu\n" + script + "\n")
+                path.chmod(0o700)
+            env = dict(os.environ, HOME=temp, PATH=temp + os.pathsep + os.environ["PATH"], USER="owner",
+                       IDENTITY=json.dumps({"User": {"1": {"LoginName": "owner@example.test"}},
+                                            "Self": {"UserID": 1, "DNSName": "box.demo.ts.net."}}))
+            result = subprocess.run(["bash", Path(inbox.__file__).with_name("install_inbox.sh")],
+                                    env=env, text=True, capture_output=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            calls = (home / "calls").read_text().splitlines()
+            self.assertFalse({"ssh", "scp"} & set(calls))
+            self.assertIn("systemctl --user restart sreestack-inbox", calls)
+            base = home / ".local/state/sreestack-inbox"
+            self.assertTrue((base / "inbox.py").is_symlink())
+            release = (base / "inbox.py").resolve().parent
+            self.assertTrue((release / "type/Allo-Bold.woff2").is_file())
+            self.assertIn(release.name, (home / ".config/systemd/user/sreestack-inbox.service").read_text())
 
     def test_install_rejects_unsafe_routes_before_upload(self):
         import os

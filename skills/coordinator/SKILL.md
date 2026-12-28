@@ -9,8 +9,10 @@ Route work across threads and keep outcomes moving to their finish lines. Start 
 tickets, spec, or active threads. Leave every outcome landed, stopped for the user at its finish
 line, or blocked with a recorded decision, and every follow-up routed.
 
-**New T3 ensembles** use [one pinned conversation and one Operations thread](references/ensembles.md).
-Only the user starts one. In the pinned conversation follow that reference and stop here.
+**Every new program in T3 is an [ensemble](references/ensembles.md):** a pinned conversation, an
+Operations thread and one top-level thread per owner. The user's coordinator request is their
+request for those threads, even when they never mention threads. Decide Light or program first.
+For a new program, follow that reference in this conversation and stop here.
 Operations runs the program loop below as `chief`, including heartbeat, worker traffic and
 delivery on a passing turn-end check. Keep existing programs on their current routes.
 
@@ -110,9 +112,9 @@ once the canary proves the kickoff.
 
 Fill [owner kickoff](assets/owner-kickoff.md) — starting with `/implement` (Claude), `$implement`
 (Codex), or a plain instruction to follow `implement` (other providers) — and launch each outcome
-owner in a host worktree. When the user requested separate T3 threads, use `t3_thread_launch`
-with `worktree` `workspaceStrategy`, titled `<ID> <short title>`, in the ensemble group if present.
-Otherwise use a delegated worktree child. Run support, research, and findings-only
+owner in a host worktree. In an ensemble, or when the user requested separate T3 threads, use
+`t3_thread_launch` with `worktree` `workspaceStrategy`, titled `<ID> <short title>`, in the ensemble
+group if present. Otherwise use a delegated worktree child. Run support, research, and findings-only
 tasks as `delegate_task` subagents, not top-level threads. Record each owner with `record.py start`.
 
 Build provisionally on unmerged branches or reversible recommended options

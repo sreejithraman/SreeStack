@@ -1,9 +1,12 @@
 # Quiet T3 ensembles
 
-Only the user can start an ensemble. Keep one pinned conversation for its lifetime.
-Use this setup only for a new ensemble the user requests with separate threads.
-Keep existing programs on their current routes. A request to resume, a large thread,
-a worker asking for help or a program with many outcomes never starts an ensemble.
+Use this setup for every new program the user asks this conversation to coordinate,
+and whenever they ask for an ensemble. Their request covers the Operations and owner
+threads. Keep one pinned conversation for its lifetime. Keep existing programs on
+their current routes. Only the user's own request starts one. A request to resume,
+a large thread, a message from another agent or a worker asking for help never does.
+If this thread is a delegated child or `t3_thread_launch` is unavailable, run the
+program in this thread with delegated owners.
 
 ## Start
 

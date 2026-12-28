@@ -1,4 +1,5 @@
-"""Install a per-user Mac sync job with a stable copy outside the checkout."""
+"""Install a per-user sync job with a stable copy outside the checkout."""
+import json
 from pathlib import Path
 import os
 import plistlib
@@ -10,15 +11,11 @@ from inbox import destination
 
 BASE = Path.home() / ".local/state/sreestack-inbox"
 LABEL = "local.sreestack.inbox"
+UNIT = "sreestack-inbox-sync"
 FILES = ("inbox.py", "inbox_sync.py", "record.py", "render_dashboard.py", "updates.py")
 
 
-def install():
-    destination()
-    subprocess.run(["bash", str(Path(__file__).with_name("install_inbox.sh"))], timeout=120, check=True)
-    BASE.mkdir(mode=0o700, parents=True, exist_ok=True)
-    for filename in FILES:
-        shutil.copy2(Path(__file__).with_name(filename), BASE / filename)
+def launchd(command):
     plist = Path.home() / "Library/LaunchAgents" / (LABEL + ".plist")
     plist.parent.mkdir(parents=True, exist_ok=True)
     env = dict(PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin")
@@ -26,12 +23,49 @@ def install():
         env["XDG_STATE_HOME"] = os.environ["XDG_STATE_HOME"]
     plist.write_bytes(plistlib.dumps(dict(
         Label=LABEL, RunAtLoad=True, StartInterval=60, Umask=0o077,
-        ProgramArguments=[sys.executable, str(BASE / "inbox_sync.py")],
-        EnvironmentVariables=env,
+        ProgramArguments=command, EnvironmentVariables=env,
         StandardErrorPath=str(BASE / "agent.log"), StandardOutPath=str(BASE / "agent.log"))))
     domain = f"gui/{os.getuid()}"
     subprocess.run(["launchctl", "bootout", domain + "/" + LABEL], capture_output=True)
     subprocess.run(["launchctl", "bootstrap", domain, plist], check=True)
+
+
+def systemd(command):
+    cli = os.environ.get("T3CODE_CLI_PATH") or shutil.which("t3")
+    if not cli:
+        sys.exit("No T3 CLI on PATH. Replies could not reach the coordinator.")
+    env = dict(T3CODE_CLI_PATH=cli)
+    if os.environ.get("XDG_STATE_HOME"):
+        env["XDG_STATE_HOME"] = os.environ["XDG_STATE_HOME"]
+    folder = Path.home() / ".config/systemd/user"
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / (UNIT + ".service")).write_text("\n".join((
+        "[Unit]", "Description=SreeStack coordinator inbox sync",
+        "[Service]", "Type=oneshot", "UMask=0077", "TimeoutStartSec=600",
+        *(f'Environment="{key}={value}"' for key, value in env.items()),
+        "ExecStart=" + " ".join(f'"{part}"' for part in command),
+        f"StandardOutput=append:{BASE / 'agent.log'}", f"StandardError=append:{BASE / 'agent.log'}", "")))
+    (folder / (UNIT + ".timer")).write_text("\n".join((
+        "[Unit]", "Description=Run SreeStack coordinator inbox sync every minute",
+        "[Timer]", "OnActiveSec=1", "OnUnitActiveSec=60", "AccuracySec=5",
+        "[Install]", "WantedBy=timers.target", "")))
+    subprocess.run(["systemctl", "--user", "daemon-reload"], check=True)
+    subprocess.run(["systemctl", "--user", "enable", UNIT + ".timer"], check=True)
+    subprocess.run(["systemctl", "--user", "restart", UNIT + ".timer"], check=True)
+
+
+def install():
+    target = destination()
+    subprocess.run(["bash", str(Path(__file__).with_name("install_inbox.sh"))], timeout=120, check=True)
+    status = json.loads(subprocess.check_output(["tailscale", "status", "--json"], text=True))
+    local = status["Self"]["DNSName"].rstrip(".") == target.dns
+    # On the inbox host BASE/inbox.py is the server's release link.
+    folder = BASE / "sync" if local else BASE
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    for filename in FILES:
+        shutil.copy2(Path(__file__).with_name(filename), folder / filename)
+    command = [sys.executable, str(folder / "inbox_sync.py"), *(["--local", target.dns] if local else [])]
+    (launchd if sys.platform == "darwin" else systemd)(command)
 
 
 if __name__ == "__main__":
