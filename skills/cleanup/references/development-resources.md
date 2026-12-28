@@ -64,7 +64,6 @@ continue independent cleanup.
     generated project is missing, so the age check protects its current builds.
   - **Before removing a selected folder:** confirm no process has it open and no checkout outside the
     removal set borrows its Git objects. If `lends_to` is `null`, search the known checkouts for
-    `objects/info/alternates` files instead. If the folder holds an `.xcresult`, remove only its
-    `SourcePackages`, `Build`, `Index.noindex` and `ModuleCache.noindex`, skipping any that contains
-    the `.xcresult`. Otherwise remove it whole.
+    `objects/info/alternates` files instead.
+    Keep and report a folder that holds an `.xcresult`; remove the rest whole.
   - Leave every other folder untouched.
