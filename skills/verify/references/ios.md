@@ -64,9 +64,8 @@ delivery path from `authenticated-verification.md` beside this guide.
 Map selected test methods to required workflow assertions. Inspect test-plan
 configurations, selection filters, disabled tests, skips, expected failures, and
 retries. Reconcile the tests actually executed with the selected assertions under
-Verify's main procedure. Record the runner's exit status. Export the screenshots,
-attachments, and log excerpts a verdict cites from the result bundle into kept
-proof.
+Verify's main procedure. Before deleting the result bundle, export any
+screenshots, attachments or redacted excerpts cited as evidence.
 
 Pair public UI actions with explicit outcome assertions. Prefer accessibility
 identifiers and meaningful labels. Wait for observable states with bounded
@@ -117,8 +116,8 @@ hardware is unavailable, report the device-specific assertions as blocked.
 
 ## Evidence
 
-Record the command and toolchain, scheme/test plan, build identity, target
-identity, fixture state, selected tests, and per-assertion outcomes in kept proof.
+When retaining evidence, include the command, toolchain, scheme or test plan,
+build and target, fixture state, selected tests and their outcomes.
 Capture the workflow states needed to support visual claims. Use
 `interface-review.md` (beside this guide) for relevant visual, Dynamic Type,
 keyboard, focus, touch-target, and assistive-technology checks. Exercise VoiceOver

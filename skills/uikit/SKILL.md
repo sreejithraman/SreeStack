@@ -66,5 +66,4 @@ steps into exact proposed changes, findings, and checks.
    pointer, keyboard, focus, announcement, and VoiceOver reading paths.
    Use `verify` for visual or interactive acceptance checks, `animate` for
    motion, `ui-design` for visual hierarchy and token-system work, and
-   `diagnosing-bugs` for runtime failures or performance regressions. Use
    [iOS Haptics](../ios-haptics/SKILL.md) for dedicated tactile feedback work.

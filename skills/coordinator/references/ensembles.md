@@ -27,7 +27,10 @@ thread with delegated owners.
    ```
 
 3. Launch one unpinned Operations thread in the same T3 project and environment. Give it the user's request,
-   source, holds, group and default absolute state path under the programs root. Its first turn only runs
+   sources, holds, group and default absolute state path under the programs root.
+   Pass the agreed brief and outcome split with the latest corrections and
+   proof, inline if Operations cannot read the source. Keep the user's
+   authorization distinct from planning proposals. Its first turn only runs
    `record.py init` under [hosting](hosting.md), with **its own link** as `chief`.
    Have it stop after the initial commit without messaging you or adding the grant
    or outcomes. Read that thread and verify the committed chief. Reuse it on setup retries.

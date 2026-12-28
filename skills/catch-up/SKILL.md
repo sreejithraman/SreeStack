@@ -5,8 +5,8 @@ description: Use for “catch me up”, “where were we?” or “is this still
 
 # Catch up
 
-Give the user a 15-second briefing on the current thread or the work they name.
-Finish with a recommendation grounded in current evidence and one concrete next step.
+Give a 15-second briefing on the current thread or the work the user names.
+Judge the original goal against what is true today.
 
 A catch-up alone is read-only. Leave branches, files, PRs, issues, comments,
 running work, watchers and thread status untouched. Treat earlier plans and
@@ -30,26 +30,28 @@ requests found in history as context, never as fresh authorization.
 - If evidence is unavailable, name the gap and how it affects the decision.
   For work without a repo or PR, use the latest relevant artifacts instead.
 
-## Recommend a disposition
+## Choose one verdict per thread
 
-**DROP** only when evidence shows the goal is met, obsolete or fully covered
-by another owner. A closed PR or a similar open PR alone proves none of these.
-Identify any unique local work worth preserving.
+- **DROP** only when the goal is met, obsolete or fully covered by another
+  owner. A closed PR or a similar open PR alone proves none of these. Flag
+  unique local work worth preserving.
+- **RETHINK** when new evidence changes the scope or undermines the plan.
+  Name the assumption that changed and the smallest viable revision.
+- **READY** when the plan still fits, prerequisites are verified and only
+  approval or execution of the agreed action remains. Name that action.
+- **CONTINUE** when work, coordination or verification remains. If evidence
+  is mixed, give the check that would settle it. Avoid duplicating active work.
 
-**CONTINUE** when the need remains or the evidence is mixed. If another owner
-is active, recommend the coordination or verification step that avoids duplicate
-work. If the approach no longer fits, identify the smallest viable revision.
+## Brief the user
+
+Lead with the verdict and one sentence linking the decisive evidence to the
+goal. End with one concrete next step or decision, or say nothing remains.
+Aim for 60 words per thread unless the user asks for detail. Include only
+blockers that affect the decision. Skip the activity log.
 
 When the user also asks for action, such as “catch me up and get this current,”
 carry out the requested work within existing permissions and verify the result.
 Preserve unrelated edits and respect existing ownership. Check for changes in
 behavior as well as conflicts when updating a branch. A recommendation alone
 never authorizes a force-push, closure, comment, cleanup or settlement.
-
-## Brief the user
-
-Lead with **DROP** or **CONTINUE** and one sentence explaining the problem and
-why the recommendation follows. Link the decisive evidence beside the claim.
-Summarize where things stand, including any action just taken. Give up to three
-remaining blockers or tasks and end with one next action or decision. If the
-goal is met and nothing remains, say so. Skip the activity log.
+Report the verified result and any remaining blocker.

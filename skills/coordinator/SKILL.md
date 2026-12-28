@@ -6,14 +6,17 @@ description: Use when asked to start an ensemble, coordinate several outcomes, o
 # Coordinator
 
 Route work across threads and keep outcomes moving to their finish lines. Start from a request,
-tickets, spec, or active threads. Leave every outcome landed, stopped for the user at its finish
+brief, tickets, spec or active threads. Leave every outcome landed, stopped for the user at its finish
 line, or blocked with a recorded decision, and every follow-up routed.
+
+For planning alone or an idea too rough to split, use [Shape](../shape/SKILL.md).
+Only on a request to run the work, [split outcomes](references/dependencies.md)
+before choosing Light or program. A settled plan alone starts nothing.
 
 **Every new program in T3 is an [ensemble](references/ensembles.md):** a pinned conversation, an
 Operations thread and one top-level thread per owner. Only the user starts one. Their request to
-coordinate program-sized work covers those threads, even when they never mention threads. Decide
-Light or program first. For a new program, set it up from that reference in this conversation
-instead of following the stages below.
+coordinate program-sized work covers those threads, even when they never mention threads. For a new
+program, set it up from that reference in this conversation instead of following the stages below.
 Operations runs the program loop below as `chief`, including heartbeat, worker traffic and
 delivery on a passing turn-end check. Keep existing programs on their current routes.
 
@@ -85,13 +88,11 @@ authorizes its owners and heartbeat.
 
 ## 1. Set up the program
 
-Read the request, accepted corrections, named sources, project rules, and live forge/thread state.
-Keep source IDs; saved snips stay Not Done under [Snip Snap](../snip-snap/SKILL.md#complete-saved-work)
-until verified. Propose a noticeably simpler or stronger framing when one is obvious, or offer
-[Shape](../shape/SKILL.md) if too rough to cut.
+Use the agreed outcomes and current forge/thread state. Preserve source IDs, corrections,
+requirements and holds in the record. Saved snips stay Not Done under
+[Snip Snap](../snip-snap/SKILL.md#complete-saved-work) until verified.
 
-Cut work into outcomes using [To Tasks](../to-tasks/SKILL.md) (one PR or planned stack per owner;
-never split to manage context). Adopt any Implement session already carrying an outcome by sending
+Plan one PR or stack per owner. Adopt any Implement session already carrying an outcome by sending
 the kickoff's program, grant, landing, report, and route lines (recording any armed landing). Pick
 each finish line from [Implement's finish-line policy](../implement/SKILL.md#2-state-the-finish-line-and-prepare).
 Initialize the record (`init`, `grant`, `work --add`) before starting owners, using
@@ -104,9 +105,8 @@ owners are adopted; and the grant, page, and heartbeat are set.
 
 ## 2. Start owners
 
-Start ready outcomes per [dependencies](references/dependencies.md) and
-[To Tasks' ready rule](../to-tasks/SKILL.md#ready) (including provisional starts); unrelated
-outcomes never wait on blocked ones. For **3+ homogeneous outcomes**, run one canary through
+Start [ready outcomes](references/dependencies.md#ready) including provisional starts.
+Unrelated outcomes never wait on blocked ones. For **3+ homogeneous outcomes**, run one canary through
 kickoff and proof first: hold remaining planned rows with
 `work --blocked "Waiting on canary <W1> kickoff and proof"` and clear them with `--clear-blocked`
 once the canary proves the kickoff.
@@ -158,8 +158,8 @@ regressing/reopening the same invariant across passes): ship or split the settle
 rest into a follow-up, or escalate the split-vs-keep choice. Open an Inbox decision for any
 user-solvable blocker instead of burying it in `work.blocked`.
 
-Keep product changes with owners; route read-only investigation to [Research](../research/SKILL.md)
-or [Diagnosing Bugs](../diagnosing-bugs/SKILL.md), parallel work to Swarm
+Keep product changes with owners. For read-only investigations, use
+[Research](../research/SKILL.md) for X, YouTube and research briefs. Route parallel work to Swarm
 or [Arena](../arena/SKILL.md), and simulator work to [Simulator Lifecycle](../simulator-lifecycle/SKILL.md).
 Settle finished (`landed`, `done`, `scrapped`) or parked owner threads (`t3_thread_organize`,
 `action: "settle"`) — settling preserves their worktree and repair ownership. Reconcile direct user
