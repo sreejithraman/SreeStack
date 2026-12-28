@@ -95,7 +95,7 @@ Native single-resource and child-list reads include `asc localizations view`, `a
 - When API key setup is requested, create an App Store Connect team API key through a cached Apple Account web session with `asc web api-keys create`.
   - An Account Holder or Admin session is required; use `asc web auth login --apple-id "user@example.com"` first when needed.
   - The command saves the one-time P8 as `AuthKey_<KEY_ID>.p8` without printing its contents; choose an explicit private directory with `--output-dir`.
-  - Example: `asc web api-keys create --name "CI uploads" --role APP_MANAGER --output-dir "./keys" --output json`.
+  - Example: `asc web api-keys create --name "CI uploads" --role APP_MANAGER --output-dir "$HOME/.appstoreconnect/private_keys" --output json`.
 
 ### Reuse authentication before requesting another code
 

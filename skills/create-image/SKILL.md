@@ -56,9 +56,9 @@ The CLI prints one JSON object. Read `reason`, `message`, `outputs`,
 | --- | --- | --- |
 | 0 | Saved, or dry run passed | Check each file in `outputs` |
 | 2 | Bad argument, file, or output path. Nothing was sent | Fix it and rerun |
-| 3 | The API could not deliver, and a fallback is allowed | Use Fall back below |
+| 3 | The API could not deliver, and a fallback is allowed | Use Fall back below. The key rule below is the one exception |
 | 4 | Request stopped, or a file could not be saved | Stop, and report `message` and any `outputs`. The flag rule below is the one exception |
-| 5 | The API could not deliver, and the model is required | Stop and report `message` |
+| 5 | The API could not deliver, and the model is required | Stop and report `message`. The key rule below is the one exception |
 | 1 | CLI bug | Stop and report `message` |
 
 Follow these limits on every path:
@@ -70,9 +70,17 @@ Follow these limits on every path:
 - **Avoid double billing.** When `api.may_have_charged` is true, rerun the same
   request only if the user asks. The CLI already retried the failures that are safe
   to retry.
-- **Protect the key.** The CLI reads `OPENAI_API_KEY` from the environment. Never
-  print it, pass it as an argument, or write it to a file. Stay out of secret stores
-  unless the user asks. Then use [credentials](../credentials/SKILL.md).
+- **Use env first, then credentials, and protect the key.** Run the CLI directly so
+  it reads `OPENAI_API_KEY` from the environment first (this also keeps `--dry-run`
+  and exit-2 validation out of secret stores). Never inspect its value, print it,
+  pass it as an argument, or write it to a file. Only when a real request exits 3
+  or 5 with `reason` `missing_credentials`, use [credentials](../credentials/SKILL.md)
+  once to deliver `OPENAI_API_KEY` into the CLI process and rerun the same command
+  with its prompt and model flags preserved, then act on that rerun's exit code.
+  Machine and `credentials` stops (denial, pending approval, or an unavailable
+  broker with no machine-authorized fallback) override automatic fallback: stop and
+  report the blocker and the CLI's `message`. If a permitted lookup still yields no
+  usable key, act on the exit table above and report the gap alongside `message`.
 - **Name the Codex setting.** On Codex, whenever `reason` is `network_error`, tell the
   user the API route needs network access, which
   [`sandbox_workspace_write.network_access = true`](https://learn.chatgpt.com/docs/config-file/config-reference)
