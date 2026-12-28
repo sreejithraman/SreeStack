@@ -56,6 +56,8 @@ continue independent cleanup.
   installed, scan the DerivedData location in one run with the worktree and the folders where this
   machine keeps its repositories and worktrees, then read `owner` in each folder's `derived-data`
   row. Otherwise read `WorkspacePath` from its `info.plist`, and leave folders without one.
+  Consider only folders named `<project>-<28 letters>`; the `*.noindex` folders beside them are
+  shared caches.
   - **Removing a worktree:** select the folders whose owner is the worktree or a path inside it.
   - **Housekeeping:** select the folders whose owner path no longer exists, or is `unknown` after that
     scan, if no file inside changed in the last 24 hours. A live checkout can look like this while its
@@ -63,5 +65,6 @@ continue independent cleanup.
   - **Before removing a selected folder:** confirm no process has it open and no checkout outside the
     removal set borrows its Git objects. If `lends_to` is `null`, search the known checkouts for
     `objects/info/alternates` files instead. If the folder holds an `.xcresult`, remove only its
-    `SourcePackages`, `Build`, `Index.noindex` and `ModuleCache.noindex`. Otherwise remove it whole.
+    `SourcePackages`, `Build`, `Index.noindex` and `ModuleCache.noindex`, skipping any that contains
+    the `.xcresult`. Otherwise remove it whole.
   - Leave every other folder untouched.
