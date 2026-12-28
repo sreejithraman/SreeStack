@@ -70,13 +70,17 @@ Follow these limits on every path:
 - **Avoid double billing.** When `api.may_have_charged` is true, rerun the same
   request only if the user asks. The CLI already retried the failures that are safe
   to retry.
-- **Use env first, then credentials, and protect the key.** The CLI reads
-  `OPENAI_API_KEY` from the environment. Never inspect its value, print it, pass it
-  as an argument, or write it to a file. If `OPENAI_API_KEY` is unset or the CLI
-  reports `missing_credentials`, use [credentials](../credentials/SKILL.md) once to
-  deliver `OPENAI_API_KEY` into the CLI process and rerun. If credentials cannot
-  supply a usable key, fall back or stop per the exit table above and report the
-  credential gap alongside the CLI's `message`.
+- **Use env first, then credentials, and protect the key.** Run the CLI directly so
+  it reads `OPENAI_API_KEY` from the environment first (this also keeps `--dry-run`
+  and exit-2 validation out of secret stores). Never inspect its value, print it,
+  pass it as an argument, or write it to a file. Only when a real request exits 3
+  or 5 with `reason` `missing_credentials`, use [credentials](../credentials/SKILL.md)
+  once to deliver `OPENAI_API_KEY` into the CLI process and rerun the same command
+  with its prompt and model flags preserved, then act on that rerun's exit code.
+  Machine and `credentials` stops (denial, pending approval, or an unavailable
+  broker with no machine-authorized fallback) override automatic fallback: stop and
+  report the blocker and the CLI's `message`. If a permitted lookup still yields no
+  usable key, act on the exit table above and report the gap alongside `message`.
 - **Name the Codex setting.** On Codex, whenever `reason` is `network_error`, tell the
   user the API route needs network access, which
   [`sandbox_workspace_write.network_access = true`](https://learn.chatgpt.com/docs/config-file/config-reference)
