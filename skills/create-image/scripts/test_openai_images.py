@@ -25,6 +25,7 @@ import time
 import unittest
 from unittest import mock
 from urllib.error import URLError
+import warnings
 import zlib
 
 
@@ -155,7 +156,9 @@ class CliTestCase(unittest.TestCase):
         out, err = io.StringIO(), io.StringIO()
         with mock.patch.dict(os.environ, env, clear=True), mock.patch.object(sys, "argv", [str(CLI), *args]), \
                 mock.patch.object(sys, "stdin", io.StringIO(stdin or "")), \
-                contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(err), warnings.catch_warnings():
+            # unittest turns these on, but the CLI's own process ignores them.
+            warnings.simplefilter("ignore", ResourceWarning)
             try:
                 code = openai_images.main()
             except SystemExit as stop:

@@ -116,9 +116,12 @@ exec sleep 3"""
 @unittest.skipUnless(CHROMIUM, "needs Playwright's Chromium")
 class MeasurePageTest(BrowserTest):
     def together(self, run, cases):
-        """Run each case in its own browser at once, because each one mostly waits on fixed pauses."""
+        """Run each case in its own browser at once, because each one mostly waits on fixed pauses.
+
+        Returns finished futures, so each case can report its own error.
+        """
         with ThreadPoolExecutor(len(cases)) as pool:
-            return list(pool.map(run, cases))
+            return [pool.submit(run, case) for case in cases]
 
     def check(self, templates, lettering="", folder="taste"):
         shutil.copytree(SKILLS / "extract-taste/canvas", self.tmp / folder, dirs_exist_ok=True)
@@ -161,10 +164,11 @@ Swaps: none -->
 
     def test_check_accepts_an_image_without_lettering(self):
         cases = (("", {"Fonts", "Type scale"}), ("Lettering: one style", {"Fonts"}), ("Lettering: none", set()))
-        outputs = self.together(lambda i: self.check(self.piece("a", "Palette · a", "x"), cases[i][0], f"taste-{i}")[0],
-                                range(len(cases)))
-        for (lettering, missing), output in zip(cases, outputs):
+        runs = self.together(lambda i: self.check(self.piece("a", "Palette · a", "x"), cases[i][0], f"taste-{i}"),
+                             range(len(cases)))
+        for (lettering, missing), run in zip(cases, runs):
             with self.subTest(lettering=lettering):
+                output, _ = run.result()
                 self.assertEqual({n for n in ("Fonts", "Type scale") if f"No “{n} ·" in output}, missing)
 
     def clicked(self, name, body):
@@ -214,11 +218,13 @@ Swaps: none -->
           <div class="cookie-consent-ready"><button id="invite">Accept</button></div>
           <div class="cookie-consent-ready"><main><button id="c">Allow</button></main></div>"""),
         }
-        results = dict(zip(cases, self.together(lambda name: self.clicked(name, cases[name][1]), cases)))
-        for name, (expected, _) in cases.items():
+        runs = self.together(lambda name: self.clicked(name, cases[name][1]), cases)
+        for (name, (expected, _)), run in zip(cases.items(), runs):
             with self.subTest(name):
-                self.assertEqual(results[name][0], expected)
-        self.assertIn('Clicked "Accept all cookies"', results["english"][1])
+                clicks, output = run.result()
+                self.assertEqual(clicks, expected)
+                if name == "english":
+                    self.assertIn('Clicked "Accept all cookies"', output)
 
     @unittest.skipUnless(FULL_BROWSER, "needs a full browser that handles SIGTERM")
     def test_the_browser_quits_cleanly(self):
