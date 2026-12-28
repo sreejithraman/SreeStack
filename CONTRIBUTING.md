@@ -22,6 +22,8 @@ setup. The first run with a set of pinned requirements needs network access and
 write access to the clone's Git directory; later runs in every worktree need
 neither. To run one script or test, pass it as arguments:
 `python3 scripts/check.py scripts/test_sync_hosts.py`.
+A local run covers the tests your changes since `origin/main` can affect. CI runs
+every test; `CHECK_CHANGED_SINCE= python3 scripts/check.py` does the same locally.
 
 Before submitting:
 

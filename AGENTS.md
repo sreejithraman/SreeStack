@@ -31,7 +31,8 @@ skill folders. Built-in and plugin-managed skills stay with their hosts.
   skills to a short origin note. Git holds edit, rename, and review history.
 - Run repository checks with `python3 scripts/check.py`, and one script or test
   with `python3 scripts/check.py scripts/test_sync_hosts.py`. Install no packages
-  for them.
+  for them. Locally it runs only the tests your changes since `origin/main` can
+  affect; CI runs them all.
 - Keep skill instructions, setup, and supporting references inside each skill's
   folder. Use [README.md](README.md) for the repository overview, skill discovery,
   and links.

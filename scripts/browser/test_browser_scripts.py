@@ -16,7 +16,7 @@ import tempfile
 import threading
 import unittest
 
-SKILLS = Path(__file__).resolve().parents[1] / "skills"
+SKILLS = Path(__file__).resolve().parents[2] / "skills"
 MEASURE = SKILLS / "extract-taste/measure.mjs"
 NODE = shutil.which("node")
 
