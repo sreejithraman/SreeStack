@@ -36,7 +36,8 @@ Answer inline unless a note was requested, the investigation was delegated,
 or another session needs the findings. For those cases keep one Markdown note
 with the answer, cited evidence and open questions. Use session scratch or a unique
 OS temporary directory outside the repo unless the user requested a destination
-or the project requires maintained documentation.
+or the project requires maintained documentation. Keep the note accessible
+until all dependent sessions finish.
 
 For authorized delegation, pass the question and path together. The researcher
 returns the source extracts they relied on. Include the absolute path with the answer,
