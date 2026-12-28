@@ -5,8 +5,8 @@ and whenever they ask for an ensemble. Their request covers the Operations and o
 threads. Keep one pinned conversation for its lifetime. Keep existing programs on
 their current routes. Only the user's own request starts one. A request to resume,
 a large thread, a message from another agent or a worker asking for help never does.
-If this thread is a delegated child or `t3_thread_launch` is unavailable, run the
-program in this thread with delegated owners.
+When the user requests a program but `t3_thread_launch` is unavailable, run it in this
+thread with delegated owners.
 
 ## Start
 
@@ -34,7 +34,8 @@ program in this thread with delegated owners.
 4. From the pinned conversation, pipe the task's structured JSON result into
    `python3 scripts/updates.py bind --state <state>`. Verify the binding, paused
    state and queue mode before telling Operations to proceed with stage 1 from
-   the initialized record. If setup fails, keep the same threads and report
+   the initialized record. Send it the finish-line picks and grant you propose, and
+   give the user the same here with the Operations and inbox links. If setup fails, keep the same threads and report
    the exact gap. Never substitute a heartbeat in the conversation.
 
 ## Operations

@@ -30,21 +30,33 @@ def launchd(command):
     subprocess.run(["launchctl", "bootstrap", domain, plist], check=True)
 
 
-def systemd(command):
-    cli = os.environ.get("T3CODE_CLI_PATH") or shutil.which("t3")
+def quoted(value):
+    if any(ord(char) < 32 for char in value):
+        raise ValueError("Control character in a sync job path")
+    return '"' + value.replace("%", "%%").replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def t3_cli():
+    # T3CODE_CLI_PATH can name one T3 version, which an update removes.
+    cli = shutil.which("t3") or os.environ.get("T3CODE_CLI_PATH")
     if not cli:
         sys.exit("No T3 CLI on PATH. Replies could not reach the coordinator.")
+    return cli
+
+
+def systemd(command, cli):
     env = dict(T3CODE_CLI_PATH=cli)
     if os.environ.get("XDG_STATE_HOME"):
         env["XDG_STATE_HOME"] = os.environ["XDG_STATE_HOME"]
+    log = "append:" + quoted(str(BASE / "agent.log"))[1:-1]
     folder = Path.home() / ".config/systemd/user"
     folder.mkdir(parents=True, exist_ok=True)
     (folder / (UNIT + ".service")).write_text("\n".join((
         "[Unit]", "Description=SreeStack coordinator inbox sync",
         "[Service]", "Type=oneshot", "UMask=0077", "TimeoutStartSec=600",
-        *(f'Environment="{key}={value}"' for key, value in env.items()),
-        "ExecStart=" + " ".join(f'"{part}"' for part in command),
-        f"StandardOutput=append:{BASE / 'agent.log'}", f"StandardError=append:{BASE / 'agent.log'}", "")))
+        *("Environment=" + quoted(f"{key}={value}") for key, value in env.items()),
+        "ExecStart=" + " ".join(quoted(part).replace("$", "$$") for part in command),
+        "StandardOutput=" + log, "StandardError=" + log, "")))
     (folder / (UNIT + ".timer")).write_text("\n".join((
         "[Unit]", "Description=Run SreeStack coordinator inbox sync every minute",
         "[Timer]", "OnActiveSec=1", "OnUnitActiveSec=60", "AccuracySec=5",
@@ -56,16 +68,23 @@ def systemd(command):
 
 def install():
     target = destination()
+    mac = sys.platform == "darwin"
+    cli = None if mac else t3_cli()
     subprocess.run(["bash", str(Path(__file__).with_name("install_inbox.sh"))], timeout=120, check=True)
     status = json.loads(subprocess.check_output(["tailscale", "status", "--json"], text=True))
-    local = status["Self"]["DNSName"].rstrip(".") == target.dns
-    # On the inbox host BASE/inbox.py is the server's release link.
-    folder = BASE / "sync" if local else BASE
+    local = status["Self"].get("DNSName", "").rstrip(".") == target.dns
+    # BASE/inbox.py is the server's release link on the inbox host.
+    folder = BASE if mac and not local else BASE / "sync"
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
     for filename in FILES:
-        shutil.copy2(Path(__file__).with_name(filename), folder / filename)
+        shutil.copy2(Path(__file__).with_name(filename), folder / (filename + ".new"))
+    for filename in FILES:
+        (folder / (filename + ".new")).replace(folder / filename)
     command = [sys.executable, str(folder / "inbox_sync.py"), *(["--local", target.dns] if local else [])]
-    (launchd if sys.platform == "darwin" else systemd)(command)
+    if mac:
+        launchd(command)
+    else:
+        systemd(command, cli)
 
 
 if __name__ == "__main__":

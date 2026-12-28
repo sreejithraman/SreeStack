@@ -45,6 +45,19 @@ class InboxTest(unittest.TestCase):
         self.assertEqual(page["decisions"][0]["question"], "New question?")
         self.assertEqual(page["undelivered"], [{"item": "d", "text": "Yes", "action": "answer"}])
 
+    def test_second_machine_cannot_replace_a_live_program(self):
+        from unittest.mock import patch
+        mac = dict(self.program, chief="[Ops](t3-thread://v2/mac/one)")
+        inbox.exchange(self.db, "shared", mac, [])
+        inbox.exchange(self.db, "shared", dict(mac, chief="t3-thread://v2/mac/two"), [])
+        linux = dict(self.program, title="Other", chief="t3-thread://v2/linux/one")
+        with self.assertRaisesRegex(ValueError, "another machine"):
+            inbox.exchange(self.db, "shared", linux, [])
+        self.assertEqual(inbox.board(self.db)[0]["title"], "Library")
+        with patch.object(inbox.time, "time", return_value=inbox.time.time() + inbox.LIVE + 1):
+            inbox.exchange(self.db, "shared", linux, [])
+        self.assertEqual(inbox.board(self.db)[0]["title"], "Other")
+
     def test_unrelated_pending_input_and_stale_keys_stop_delivery(self):
         import inbox_sync
         from unittest.mock import Mock
@@ -258,9 +271,82 @@ class DestinationTest(unittest.TestCase):
                 self.assertEqual(installed.read_text(), "old")
                 self.assertIn("install_inbox.sh", str(run.call_args))
 
+    def test_sync_command_reports_failures_and_rejects_bad_flags(self):
+        import os
+        from pathlib import Path
+        import subprocess
+        import sys
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as home:
+            config = Path(home) / ".config/sreestack/inbox-host"
+            config.parent.mkdir(parents=True)
+            config.write_text("box.demo.ts.net")
+            env = {k: v for k, v in os.environ.items() if k != "XDG_STATE_HOME"} | {"HOME": home}
+
+            def run(*args):
+                return subprocess.run([sys.executable, Path(inbox.__file__).with_name("inbox_sync.py"), *args],
+                                      env=env, text=True, capture_output=True)
+            self.assertEqual(run("--local", "box.demo.ts.net").returncode, 0)
+            self.assertIn("usage", run("--local").stderr)
+            record = Path(home) / ".local/state/coordinator/programs/broken/record"
+            record.mkdir(parents=True)
+            (record / "program.json").write_text("{}")
+            result = run("--local", "box.demo.ts.net")
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("broken", result.stderr)
+
+    def test_unit_values_are_escaped(self):
+        import inbox_agent
+        self.assertEqual(inbox_agent.quoted('/a%h/"b\\c'), '"/a%%h/\\"b\\\\c"')
+        with self.assertRaises(ValueError):
+            inbox_agent.quoted("/a\nExecStart=/bad")
+
+    def test_missing_t3_stops_before_any_change(self):
+        import inbox_agent
+        import os
+        from pathlib import Path
+        import tempfile
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as temp:
+            config = Path(temp) / "inbox-host"
+            config.write_text("box.demo.ts.net")
+            with patch.object(inbox, "CONFIG", config), patch.object(inbox_agent.sys, "platform", "linux"), \
+                    patch.dict(os.environ, T3CODE_CLI_PATH=""), \
+                    patch.object(inbox_agent.shutil, "which", return_value=None), \
+                    patch.object(inbox_agent.subprocess, "run") as run:
+                with self.assertRaises(SystemExit):
+                    inbox_agent.install()
+                run.assert_not_called()
+
+    def test_mac_keeps_its_launchd_job_and_ssh_sync(self):
+        import inbox_agent
+        from pathlib import Path
+        import plistlib
+        import subprocess
+        import tempfile
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as temp:
+            home = Path(temp)
+            config = home / "inbox-host"
+            config.write_text("box.demo.ts.net")
+            base = home / "state"
+            with patch.object(inbox, "CONFIG", config), patch.object(inbox_agent, "BASE", base), \
+                    patch.object(Path, "home", return_value=home), \
+                    patch.object(inbox_agent.sys, "platform", "darwin"), \
+                    patch.object(inbox_agent.subprocess, "check_output", return_value='{"Self": {}}'), \
+                    patch.object(inbox_agent.subprocess, "run",
+                                 return_value=subprocess.CompletedProcess([], 0)) as run:
+                inbox_agent.install()
+            job = plistlib.loads((home / "Library/LaunchAgents/local.sreestack.inbox.plist").read_bytes())
+            self.assertEqual(job["ProgramArguments"][1:], [str(base / "inbox_sync.py")])
+            self.assertTrue((base / "inbox_sync.py").is_file())
+            self.assertNotIn("systemctl", str(run.call_args_list))
+
     def test_linux_host_installs_a_local_timer_beside_the_server(self):
         import inbox_agent
         import json
+        import os
         from pathlib import Path
         import subprocess
         import tempfile
@@ -276,14 +362,15 @@ class DestinationTest(unittest.TestCase):
                 with patch.object(inbox, "CONFIG", config), patch.object(inbox_agent, "BASE", base), \
                         patch.object(Path, "home", return_value=home), \
                         patch.object(inbox_agent.sys, "platform", "linux"), \
+                        patch.dict(os.environ, T3CODE_CLI_PATH="/versions/1/t3", XDG_STATE_HOME=""), \
                         patch.object(inbox_agent.shutil, "which", return_value="/opt/t3"), \
                         patch.object(inbox_agent.subprocess, "check_output", return_value=status), \
                         patch.object(inbox_agent.subprocess, "run",
                                      return_value=subprocess.CompletedProcess([], 0)) as run:
                     inbox_agent.install()
-                scripts = base / "sync" if flag else base
+                scripts = base / "sync"
                 self.assertTrue((scripts / "inbox_sync.py").is_file())
-                self.assertEqual((base / "inbox.py").exists(), not flag)
+                self.assertFalse((base / "inbox.py").exists())
                 units = home / ".config/systemd/user"
                 service = (units / "sreestack-inbox-sync.service").read_text()
                 self.assertIn(f'"{scripts}/inbox_sync.py"', service)
@@ -332,7 +419,16 @@ class DestinationTest(unittest.TestCase):
             self.assertTrue((base / "inbox.py").is_symlink())
             release = (base / "inbox.py").resolve().parent
             self.assertTrue((release / "type/Allo-Bold.woff2").is_file())
-            self.assertIn(release.name, (home / ".config/systemd/user/sreestack-inbox.service").read_text())
+            unit = home / ".config/systemd/user/sreestack-inbox.service"
+            installed = unit.read_text()
+            self.assertIn(release.name, installed)
+
+            (home / "curl").write_text("#!/bin/sh\nexit 1\n")
+            result = subprocess.run(["bash", Path(inbox.__file__).with_name("install_inbox.sh")],
+                                    env=env, text=True, capture_output=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertEqual(unit.read_text(), installed)
+            self.assertEqual((base / "inbox.py").resolve().parent, release)
 
     def test_install_rejects_unsafe_routes_before_upload(self):
         import os

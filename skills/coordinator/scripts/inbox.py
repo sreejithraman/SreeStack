@@ -46,6 +46,7 @@ def destination():
 
 
 PORT = 18437
+LIVE = 600
 WEB_FILES = {
     "inbox.html": "text/html; charset=utf-8",
     "components.html": "text/html; charset=utf-8",
@@ -91,9 +92,20 @@ def schema(db):
     """)
 
 
+def machine(data):
+    match = re.search(r"(?:t3-thread://v2|/threads)/([^/\s)]+)/", str(data["chief"]))
+    return match and match[1]
+
+
 def exchange(db, name, data, delivered):
     schema(db)
     with db:
+        db.execute("BEGIN IMMEDIATE")
+        row = data and db.execute("SELECT data,synced FROM programs WHERE name=?", (name,)).fetchone()
+        # A moved program stops syncing from its old machine, so its name frees up.
+        origins = {machine(json.loads(row[0])), machine(data)} - {None} if row else ()
+        if len(origins) == 2 and time.time() - row[1] < LIVE:
+            raise ValueError(f"{name} is already syncing from another machine")
         db.executemany("UPDATE messages SET sent=1 WHERE name=? AND id=?", [(name, i) for i in delivered])
         if data is None:
             return []

@@ -78,7 +78,7 @@ systemctl --user restart sreestack-inbox
 sleep 1
 systemctl --user is-active --quiet sreestack-inbox
 tailscale serve --bg --https=10443 http://127.0.0.1:18437
-loginctl show-user "$USER" -p Linger
+loginctl show-user "$(id -un)" -p Linger
 REMOTE
 curl -fsS --max-time 15 "$url/board" >/dev/null
 on_peer python3 - "$stage" <<'PY'

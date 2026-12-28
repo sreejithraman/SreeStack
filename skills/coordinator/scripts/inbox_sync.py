@@ -8,6 +8,7 @@ import shutil
 import sqlite3
 import subprocess
 import sys
+import time
 
 import inbox
 from record import chief_thread_id, programs_root, t3_thread
@@ -81,9 +82,10 @@ def notify(chief, text):
 
 def upload(target, path, filename, local):
     if local:
-        partial = inbox.HOME / "media" / (filename + ".partial")
+        partial = inbox.HOME / "media" / f"{filename}.{os.getpid()}.partial"
+        partial.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(path, partial)
-        partial.replace(partial.with_name(filename))
+        partial.replace(inbox.HOME / "media" / filename)
         return
     subprocess.run(["scp", "-q", "-oBatchMode=yes", str(path), f"{target.peer}:{REMOTE}/media/{filename}"],
                    timeout=180, check=True)
@@ -157,8 +159,13 @@ if __name__ == "__main__":
     target = inbox.destination()
     # A changed inbox-host no longer matches the installed name, so sync goes to the new peer.
     local = sys.argv[1:] == ["--local", target.dns]
+    if sys.argv[1:] and (len(sys.argv) != 3 or sys.argv[1] != "--local"):
+        sys.exit("usage: inbox_sync.py [--local <inbox DNS name>] | verify <program> <submission>")
+    failed = False
     for file in sorted(ROOT.glob("*/record/program.json"), reverse=True):
         try:
             sync(file.parent, target, local)
         except (OSError, ValueError, KeyError, sqlite3.Error, subprocess.SubprocessError) as exc:
-            print(file, exc, file=sys.stderr)
+            failed = True
+            print(time.strftime("%FT%T%z"), file, exc, file=sys.stderr)
+    sys.exit(failed)

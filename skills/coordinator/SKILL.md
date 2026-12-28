@@ -10,9 +10,10 @@ tickets, spec, or active threads. Leave every outcome landed, stopped for the us
 line, or blocked with a recorded decision, and every follow-up routed.
 
 **Every new program in T3 is an [ensemble](references/ensembles.md):** a pinned conversation, an
-Operations thread and one top-level thread per owner. The user's coordinator request is their
-request for those threads, even when they never mention threads. Decide Light or program first.
-For a new program, follow that reference in this conversation and stop here.
+Operations thread and one top-level thread per owner. Only the user starts one. Their request to
+coordinate program-sized work covers those threads, even when they never mention threads. Decide
+Light or program first. For a new program, set it up from that reference in this conversation
+instead of following the stages below.
 Operations runs the program loop below as `chief`, including heartbeat, worker traffic and
 delivery on a passing turn-end check. Keep existing programs on their current routes.
 
@@ -56,8 +57,8 @@ For cross-thread work outside an existing program, take the lightest route:
   user asks for separate threads.
 
 **Use a program record** for **3+ outcomes**, **cross-owner dependencies or provisional stacks**,
-**async multi-turn work the user is stepping away from**, or an **explicit program, coordinator,
-or dashboard request**. To prune old finished or abandoned program folders, follow stage 6
+**async multi-turn work the user is stepping away from**, or an **explicit program, ensemble,
+or dashboard request** (naming this skill alone is not one). To prune old finished or abandoned program folders, follow stage 6
 (`record.py programs`). Everything below applies to programs.
 
 ## Program loop and grant
