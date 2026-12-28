@@ -36,6 +36,7 @@ ROOT = Path(__file__).resolve().parents[1]
 REQUIREMENTS = ROOT / "scripts/requirements-checks.txt"
 TEST_DIRS = (
     "scripts",
+    "scripts/browser",
     "skills/credentials/scripts",
     "skills/coordinator/scripts",
     "skills/create-image/scripts",
@@ -46,6 +47,8 @@ TEST_DIRS = (
     "skills/simulator-lifecycle/scripts",
     "skills/writing-for-agents/scripts",
 )
+# Skills read by tests outside those skills' own folders.
+SHARED_TEST_SKILLS = {"scripts/browser": {"extract-taste", "stageshow"}}
 SCRIPT_CHECKS = (
     ("scripts/check_skills.py",),
     ("scripts/check_whitespace.py",),
@@ -192,7 +195,8 @@ def select_test_dirs(changed_since: str) -> tuple[tuple[str, ...], str]:
         return TEST_DIRS, f"full suite triggered by {outside}"
 
     changed_skills = {Path(path).parts[1] for path in changed}
-    selected = tuple(d for d in TEST_DIRS if d.startswith("skills/") and Path(d).parts[1] in changed_skills)
+    selected = tuple(d for d in TEST_DIRS
+                     if changed_skills.intersection(SHARED_TEST_SKILLS.get(d, Path(d).parts[1:2])))
     return selected, (f"selected {len(selected)}/{len(TEST_DIRS)} test dirs for "
                       f"{'skills ' + ', '.join(sorted(changed_skills)) if changed_skills else 'records only'}")
 
