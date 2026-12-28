@@ -40,8 +40,8 @@ and [device roots and cleanup](https://github.com/callstackincubator/simlock/blo
 
 Local qualification uses the maintained SimLock build reporting version 0.7.0,
 commit `392e0ac5a8d1168d19fb3d4447b908e05652d1e5`. This commit is unpublished;
-it is not a GitHub permalink or proof of stock upstream 0.7 behavior. The local
-checkout is `/Users/sree/Documents/Dev/simlock`; pinned source paths are
+it is not a GitHub permalink or proof of stock upstream 0.7 behavior. In a
+checkout of that build, pinned source paths are
 `docs/internal/adr/0061-every-virtual-device-is-a-copy-of-a-source-and-a-baseline-is-a-named-source.md`
 and `src/core/reclaim-coordinator.ts` (release dispatch at line 103).
 See the [local native qualification record](../../mac-work/references/plan.md#parent-reported-native-hardware-foundation)
