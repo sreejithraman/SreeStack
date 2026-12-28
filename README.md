@@ -195,6 +195,11 @@ stale; lasting knowledge belongs in the repo as code, checks, or a short
 `AGENTS.md` line, which every machine and host reads. See
 [auto memory](https://code.claude.com/docs/en/memory#auto-memory).
 
+It keeps local session transcripts for 200 days instead of Claude Code's default
+30, so at least six months of history stays available. Transcripts are plaintext
+under `~/.claude/`, so this uses more disk space. See
+[`cleanupPeriodDays`](https://code.claude.com/docs/en/settings-reference#cleanupperioddays).
+
 In a fresh T3 Claude session, check that `coordinator` is discoverable and
 invoke `/grilling` to check direct invocation. Inspect `/skills` in Claude Code to
 confirm which files load; personal skills can replace same-named bundled skills.
@@ -609,7 +614,7 @@ into these private config files:
 | Template | Destination | Keys |
 |---|---|---|
 | [config.toml](codex/config.toml) | `~/.codex/config.toml`, `~/.codex-t3/config.toml` | Parent settings, skill descriptions, and the native concurrency ceiling |
-| [settings.json](claude/settings.json) | `~/.claude/settings.json` | Parent settings, instruction-file selection, and enabled plugins |
+| [settings.json](claude/settings.json) | `~/.claude/settings.json` | Parent settings, transcript retention, instruction-file selection, and enabled plugins |
 
 Enabling a plugin does not install it or its language servers; on a new machine,
 run `brew install pyright typescript-language-server`, while Swift's
