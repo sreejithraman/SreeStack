@@ -67,8 +67,8 @@ cannot prove a fix.
 
 ## Report the result
 
-Match each required test to its attempts across filters, shards and retries.
-Missing or unfinished tests leave gaps. Preserve skips and failures.
+Match required tests to actual attempts across filters, shards and retries.
+Count missing or unfinished tests as gaps. Preserve skips and failures.
 After a surprising result, recheck the target and restore known state.
 Demonstrate that changed tests and fixtures still catch the defect.
 Keep responsibility for verdicts even when someone else drives.
