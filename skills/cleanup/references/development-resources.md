@@ -49,10 +49,21 @@ continue independent cleanup.
   shutdown and deletion. Use platform tooling scoped to the exact Simulator ID
   or Android AVD; a running Android serial alone does not identify the saved AVD
   to delete. Preserve physical devices, shared runtimes, and SDKs.
-- **Xcode DerivedData (macOS/Xcode):** when removing a worktree on macOS, also remove its Xcode
-  DerivedData folders in `~/Library/Developer/Xcode/DerivedData` (or the configured
-  DerivedData location) whose `info.plist` has a `WorkspacePath` starting with the
-  removed worktree's absolute path plus `/`. During macOS/Xcode housekeeping, also remove each
-  DerivedData folder whose `WorkspacePath` no longer exists on disk (it is a
-  regenerable cache regardless of who removed the worktree). Leave every other
-  DerivedData folder untouched, including folders without that key.
+- **Xcode DerivedData (macOS/Xcode):** any `xcodebuild` run without `-derivedDataPath`, even
+  `-showBuildSettings`, can leave a folder in `~/Library/Developer/Xcode/DerivedData` (or the
+  configured DerivedData location), often without an `info.plist`. Find owners before removing a
+  worktree, because coroner matches folder names to project files still on disk. If `coroner` is
+  installed, scan the DerivedData location in one run with the worktree and the folders where this
+  machine keeps its repositories and worktrees, then read `owner` in each folder's `derived-data`
+  row. Otherwise read `WorkspacePath` from its `info.plist`, and leave folders without one.
+  Consider only folders named `<project>-<28 letters>`; the `*.noindex` folders beside them are
+  shared caches.
+  - **Removing a worktree:** select the folders whose owner is the worktree or a path inside it.
+  - **Housekeeping:** select the folders whose owner path no longer exists, or is `unknown` after that
+    scan, if no file inside changed in the last 24 hours. A live checkout can look like this while its
+    generated project is missing, so the age check protects its current builds.
+  - **Before removing a selected folder:** confirm no process has it open and no checkout outside the
+    removal set borrows its Git objects. If `lends_to` is `null`, search the known checkouts for
+    `objects/info/alternates` files instead.
+    Keep and report a folder that holds an `.xcresult`; remove the rest whole.
+  - Leave every other folder untouched.

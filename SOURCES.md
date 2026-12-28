@@ -862,7 +862,8 @@ Automatically discoverable in both hosts. Accepts merge completion handoffs from
 `merge` and explicit cleanup or housekeeping requests across git worktrees,
 branches, disposable task folders, and local development resources. Cleanup
 includes verified task-owned development processes, simulator/emulator installs,
-disposable test data, the Xcode DerivedData of removed or missing worktrees, and
+disposable test data, the Xcode DerivedData of removed or missing worktrees
+(including folders that match no checkout), and
 temporary devices created solely for the task.
 Reused devices are preserved and shut down only when the task booted them and no
 consumer remains.
