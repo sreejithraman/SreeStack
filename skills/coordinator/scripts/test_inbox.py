@@ -51,9 +51,9 @@ class InboxTest(unittest.TestCase):
         inbox.exchange(self.db, "shared", dict(mac, chief="t3-thread://v2/mac/two"), [])
         key = [p for p in inbox.board(self.db) if p["name"] == "shared"][0]["decisions"][0]["key"]
         inbox.submit(self.db, "shared", "answer", [key], "Yes")
-        linux = dict(self.program, title="Other", chief="t3-thread://v2/linux/one")
-        with self.assertRaisesRegex(ValueError, "another machine"):
-            inbox.exchange(self.db, "shared", linux, [])
+        for chief in ("t3-thread://v2/linux/one", "Claude CLI session"):
+            with self.assertRaisesRegex(ValueError, "another machine"):
+                inbox.exchange(self.db, "shared", dict(self.program, title="Other", chief=chief), [])
         self.assertEqual([m["text"] for m in inbox.exchange(self.db, "shared", mac, [])], ["Yes"])
 
     def test_unrelated_pending_input_and_stale_keys_stop_delivery(self):
@@ -313,8 +313,7 @@ class DestinationTest(unittest.TestCase):
             config = Path(temp) / "inbox-host"
             config.write_text("box.demo.ts.net")
             with patch.object(inbox, "CONFIG", config), patch.object(inbox_agent.sys, "platform", "linux"), \
-                    patch.dict(os.environ, T3CODE_CLI_PATH=""), \
-                    patch.object(inbox_agent.shutil, "which", return_value=None), \
+                    patch.dict(os.environ, T3CODE_CLI_PATH=temp + "/removed/t3", PATH=temp), \
                     patch.object(inbox_agent.subprocess, "run") as run:
                 with self.assertRaises(SystemExit):
                     inbox_agent.install()

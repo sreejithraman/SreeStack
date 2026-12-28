@@ -101,8 +101,8 @@ def exchange(db, name, data, delivered):
     with db:
         db.execute("BEGIN IMMEDIATE")
         row = data and db.execute("SELECT data FROM programs WHERE name=?", (name,)).fetchone()
-        origins = {machine(json.loads(row[0])), machine(data)} - {None} if row else ()
-        if len(origins) == 2:
+        owner = machine(json.loads(row[0])) if row else None
+        if owner and machine(data) != owner:
             raise ValueError(f"{name} belongs to another machine. Create this program with another --slug")
         db.executemany("UPDATE messages SET sent=1 WHERE name=? AND id=?", [(name, i) for i in delivered])
         if data is None:
