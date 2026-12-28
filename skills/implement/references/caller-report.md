@@ -1,6 +1,6 @@
-# Caller report and handoff
+# Caller report
 
-Read this when your caller is another session, or when pausing, transferring, or being adopted.
+Read this when reporting to another session or changing owners.
 
 ## Partial reports
 
@@ -8,6 +8,10 @@ Send a partial report as soon as you hit a missing prerequisite, a human decisio
 a deferred finding with `shared-contract` or `requested-scope` impact. Name what continues
 meanwhile and the event that resumes the rest. Partial means partial — never claim completion while
 a PR or blocker is pending.
+
+Separate decision requests from progress. Give each an ID, the question, its source,
+affected work, options, a recommendation and any risk or rollback. Respect the caller’s
+Inbox route. Continue unaffected work. A recommendation or silence never releases a hold.
 
 ## Owner report fields
 
@@ -29,9 +33,8 @@ applies:
   destination/finish line), and fixes kept under the scope exception with their reason.
 - **Sources:** follow-up messages received and handled.
 
-## Pause, transfer, or adoption
+## Ownership changes
 
-- **Pause or transfer:** record state through [Handoff](../../handoff/SKILL.md).
 - **Adoption by a session caller:** keep running; adopt the report path, grant, and return route it
   supplies, and send your current state there without starting a second writer.
 - **Replacing a stopped owner:** reconcile files, branches, live writers, helpers, watchers,

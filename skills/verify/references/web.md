@@ -1,27 +1,16 @@
 # Web Verification
 
-Use the requested deployment and the browser environment already attached to
-the task when possible. For a local change, start or locate the development
-server; for a live site, open its URL.
-Reach the exact route or state under test. Record the URL, browser and version,
-viewport/device mode, and relevant console or network evidence.
-
-In T3 Code, follow the injected collaborative-browser instructions for tool
-selection and recovery. Start with `preview_status`, then `preview_open` when
-no automation-capable preview is attached. An initially closed preview or an
-actionable error still uses that browser. Use another browser only under the
-host's fallback conditions, an explicit user request, or
-[browse](../../browse/SKILL.md) when the state under test needs the user's real
-Chrome session (existing logins, extensions, an open Chrome tab, or human
-handoffs). For local servers, resolve the actual URL and port from the running
-process or app environment.
+Use the requested deployment. For a local server, confirm its actual URL and
+port. For interactive checks, follow the host's browser rules and prefer
+[Browse](../../browse/SKILL.md) when you can choose. Reach the exact state under
+test and record the URL, browser version, viewport and relevant console or
+network evidence.
 
 ## Scripted browser checks
 
-Use the project's Playwright Test check when it already has one for this
-behavior; its fixtures close the browser. Otherwise write a script with the
-Playwright library in run scratch. See
-[Playwright library](https://playwright.dev/docs/library).
+Reuse an existing project Playwright Test check for the behavior. Its fixtures
+close the browser. When a new scripted check is needed and allowed, use the
+[Playwright library](https://playwright.dev/docs/library) in run scratch.
 
 - Launch Playwright's bundled Chromium, with no `channel` or `executablePath`.
   Install it with `npx playwright install chromium`. Use a branded channel such as

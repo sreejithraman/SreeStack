@@ -57,11 +57,11 @@ launch/check requirements, acceptance evidence, review base, PR or stack convent
 available tooling. Prefer an existing contributor or agent doc; use `docs/agents/workflow.md`
 only when it needs a new home.
 
-Keep shared workflows with their owners: `tdd` for test-driven changes, `research` for cited
-findings and session notes, `verify` for real acceptance, `show-me` for demonstrations and
+Keep shared workflows with their owners: `tdd` for test-driven changes, `research` for X,
+YouTube and research notes, `verify` for real acceptance, `show-me` for demonstrations and
 access, `review-fix-loop` for independent review and fixes, `pr` for a single PR, `gh-stack`
-for stack management, `merge` for requested landing and cleanup, `orchestration` for shared
-delegation mechanics, `swarm` for bounded parallel work, `implement` for one outcome, and
+for stack management, `merge` for requested landing and cleanup, `swarm` for bounded
+parallel work, `implement` for one outcome, and
 `coordinator` for several outcomes and their dependencies. Record only routes available in
 the target host and needed by the project, using current local names.
 

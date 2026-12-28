@@ -202,6 +202,25 @@ class MarkdownLinkChecks(unittest.TestCase):
         self.assertIn("skills/coordinator/SKILL.md: estimated", result.stderr)
         self.assertIn("exceeds 3800-token re-attach budget", result.stderr)
 
+    def test_nested_skill_folders_are_rejected(self):
+        demo = "---\nname: demo\ndescription: Demo.\n---\n\n# Demo\n"
+        self.check({"SOURCES.md": "\n## demo\n", "skills/demo/SKILL.md": demo, "skills/demo/references/guide.md": "# Guide\n"})
+        result = self.check({"skills/demo/child/SKILL.md": demo}, succeeds=False)
+        self.assertIn("skills/demo/child/SKILL.md: nested skill", result.stderr)
+        result = self.check({"skills/group/child/SKILL.md": demo}, succeeds=False)
+        self.assertIn("skills/group/child/SKILL.md: nested skill", result.stderr)
+
+    def test_source_entries_name_one_current_skill(self):
+        demo = "---\nname: demo\ndescription: Demo.\n---\n\n# Demo\n"
+        self.check({
+            "SOURCES.md": "\n## demo\n\n## Host instructions and sync\n\n```md\n## example\n```\n",
+            "skills/demo/SKILL.md": demo,
+        })
+        (self.root / "skills/old-demo").mkdir()  # Git leaves empty folders behind after a rename.
+        result = self.check({"SOURCES.md": "\n## demo\n\n## old-demo\n\n## demo\n"}, succeeds=False)
+        self.assertIn("SOURCES.md: entry 'old-demo' names no current skill", result.stderr)
+        self.assertIn("SOURCES.md: duplicate entry 'demo'", result.stderr)
+
     def test_skill_layers_rejects_unclassified_and_unknown_skills(self):
         result = self.check({
             "SOURCES.md": "\n## core\n\n## tool\n",

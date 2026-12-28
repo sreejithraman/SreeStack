@@ -7,8 +7,7 @@ description: Use when asked to swarm work, or when a job needs parallel coverage
 
 Run one bounded job in parallel. Start from a job and its evidence bar. Return one combined result.
 You are done when every assignment returned or you reported it lost.
-[Orchestration](../orchestration/SKILL.md) governs who may delegate, briefs, recovery, and
-acceptance.
+Start workers only within the caller’s delegation authority.
 
 ## Check the fit
 
@@ -31,18 +30,29 @@ rounds and selects the best result toward it.
   selection rule: first valid pass, rank all, or best result.
 - **Mixed:** race approaches within slices, then assemble the required coverage.
 
-Keep writers apart under Orchestration's assignment rules and child limit. When outputs must land
-in one place, name one child to integrate them. If you are a child yourself, integrate them.
+Keep at most 12 children active across workers and reviewers, fewer when the user or host
+limits concurrency. Give each writer separate paths. Serialize shared index or branch changes.
+For separate checkouts, confirm the starting revision and supply uncommitted inputs explicitly.
+When outputs converge, name one integrator. If you are a child yourself, integrate them.
 
-Tell each worker the skills to use. Each returns **PASS**, **ISSUES**, or **BLOCKED** with evidence
+Give each worker its scope, inputs, skills and checks. For measurements, specify the revision,
+method, sample count and order. Each returns **PASS**, **ISSUES**, or **BLOCKED** with evidence
 and gaps, reports every supported issue in its scope, and separates what it exercised from
 hypotheses.
 
+## Recover a worker
+
+Track request keys and task IDs. Apply the caller’s failure policy when supplied.
+A wait timeout leaves the worker live. For an uncertain launch in the same session,
+reuse its request key. After a session change reconcile known
+runs first. An unknown writer blocks overlapping work. Keep partial results and failure
+evidence. Retry a transient terminal failure once per target with a new key. Report missing
+access, unavailable models and policy denials without changing provider or bypassing limits.
+
 ## Combine
 
-Once a race is decided, cancel unneeded workers. A timed-out worker is still running. Reconcile live
-writers before you reuse or replace their outputs, under
-[Replacing work](../orchestration/references/reuse-and-recovery.md#recover-work).
+Once a race is decided, cancel unneeded workers. Reconcile their files and confirm writers
+stopped before reusing outputs. Cancellation alone does not establish that.
 
 A result that lacks the revision and method its brief named doesn't count. Rerun that slice once.
 After a second miss, record a gap. A gap is not a pass. A lost required slice stays required and

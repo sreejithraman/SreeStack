@@ -31,9 +31,9 @@ rounds.
    Continue or stop rules. Only Must-fix and
    Worth-fixing are accepted. Record a crisp 1-line falsifiable premise for every rejection,
    deferral, or narrowed contract so later passes treat it as settled.
-4. **Repair and check.** Follow [Orchestration](../orchestration/SKILL.md#who-does-the-work) for who
-   repairs, and pick the model of any repair you delegate from
-   [models](../orchestration/references/models.md#choose-a-model).
+4. **Repair and check.** Return fixes to the outcome owner, even after its turn ends.
+   If you own the change or no owner remains, fix small findings yourself. Keep any
+   delegated repairs on the current model unless the user specified another.
    Keep intended behavior inside the authorized scope. A changed product decision is a stop.
    Run the checks accepted fixes affect, including React Doctor diagnostics where they apply.
    Reuse proof while it's valid. Record each issue's repair state and snapshot separately from

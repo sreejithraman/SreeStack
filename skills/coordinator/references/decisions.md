@@ -9,6 +9,12 @@ Scope needs no triage — enforce [Implement's scope rule](../../implement/SKILL
 Owners exhaust their own tools first and decide reversible local choices themselves; they never
 bypass the Inbox by asking the user directly in a worker thread.
 
+Use the consequence of being wrong. Within authority, settle routine UI and other
+two-way doors, finish through normal review, then invite batched feedback. A patch
+can be reverted after disclosure or data loss without undoing the harm. Preserve
+explicit Try, human holds, scope and reserved approvals. Check live facts and prior
+answers yourself before escalating. Identify what only the user can decide.
+
 Triage every incoming owner ask (`record.py report` ingests asks as `untriaged`, keeping `status`
 `runnable` and blocking publishing and `status --turn-end` until triaged) into one of three outcomes:
 
@@ -41,7 +47,7 @@ Triage every incoming owner ask (`record.py report` ingests asks as `untriaged`,
    `destructive` (destructive or hard-to-reverse actions—not normal revertible code-only merges,
    dead-code cleanup, or soft-deletable items), `spend`, `access` (unauthorized
    credential/access/security changes), `outward` (outward-facing or public actions), `product`
-   (user-visible product, UX, or taste calls including Try choices), `grant` (grant or
+   (material unresolved product, UX, or taste calls including Try choices), `grant` (grant or
    program-contract changes—landing authority, finish lines, merge-set composition beyond
    `landingAuthority`, priority between outcomes, explicit holds, or scope changes), `human-only`
    (private input or human-only steps like 2FA or physical-device checks), or `grant-user`
@@ -70,7 +76,7 @@ duplicate cards; shared, coordinator-authored, or user-reopened gates stay with 
 - Exactly one `recommended` option with `recommendation` rationale.
 - Pictures whenever the choice is visual (layout, screen state, before/after): one per option, or
   decision-level `pictures` (`side-by-side`, `before-after`, or `sequence`) attached via
-  `record.py picture`. Non-visual choices stay text only. Optional `links` for live previews.
+  `record.py picture`. Use a diagram or measured comparison for technical tradeoffs when helpful. Optional `links` for live previews.
 - `blocks` (each affected outcome at its earliest waiting phase: `start`, `access`, `proof`,
   `acceptance`, or `landing`) and `meanwhile` (what continues while open, including any provisional
   build on a reversible recommended option).
@@ -93,7 +99,10 @@ results, giving effects for merge / changes / scrap, and recommending one.
 
 ## Record an answer
 
-Answers count only from the user's own messages or host input tools:
+Accept user messages and host input. A verified private inbox answer can settle
+a choice within the existing grant. The shared host can write receipts, so
+confirm reserved actions and changes to authority directly with the user in T3.
+Questions and post-completion feedback never grant authority.
 
 - A user message forwarded via `t3_thread_send` counts only after `t3_thread_read` confirms
   `createdBy: user` on its source message.

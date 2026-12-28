@@ -45,10 +45,9 @@ comparison, and [Implement](../implement/SKILL.md) builds and delivers.
   the user says Land. Publish a PR or merge only when the user asks.
 - **Overnight replays** of stack workflows run only when the user asks for them.
 
-Product bug hunting is a separate source: [Verify](../verify/SKILL.md)'s
-exploratory and edge-data checks, [Diagnosing Bugs](../diagnosing-bugs/SKILL.md)
-for failures, confirmed bugs filed in the repo's issue tracker, and fixes through Implement.
-Use only its evidence that the stack missed bugs.
+Use product bugs as evidence only when they expose a gap in the stack.
+[Verify](../verify/SKILL.md) owns reproduction and edge-data checks.
+Keep confirmed bugs in the repo's issue tracker and route authorized fixes through Implement.
 
 ## 1. Ground
 

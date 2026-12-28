@@ -7,6 +7,7 @@ material keeps the terms listed below; the root license does not replace them.
 
 | Source | Bundled material | Notice |
 | --- | --- | --- |
+| Josh Puckett and The Inter Project Authors | Coordinator Allo Regular and Bold | [SIL OFL 1.1](skills/coordinator/scripts/type/Allo-OFL.txt) |
 | Block / Matt McKenna | mac-work dependency lifecycle patch | [Apache-2.0](skills/mac-work/licenses/agent-task-queue.txt); [modifications](skills/mac-work/NOTICE.md) |
 | Savi Singh / minor-inventions Morse | prototype concept-divergence reference and ui-design art-direction reference additions | [MIT](licenses/minor-inventions-morse.txt) |
 | Julien Thibeaut / ibelick skills | extract-taste skill, measuring script, and canvas; create-canvas skill | [MIT](licenses/ibelick-skills.txt) |
@@ -15,7 +16,7 @@ material keeps the terms listed below; the root license does not replace them.
 | Sree Raman / Snip Snap | snip-snap | [MIT](licenses/sreejithraman-snip-snap.txt) |
 | Rudrank Riyam | app-store-connect usage and workflow guides | [MIT](licenses/rudrankriyam-app-store-connect-cli-skills.txt) |
 | HumanLayer / Dex Horthy | PR visual guidance credited by Matt Pocock | [MIT](licenses/humanlayer-skills.txt) |
-| Matt Pocock | Skills and Standards/Spec review references listed in SOURCES.md | [MIT](licenses/mattpocock-skills.txt) |
+| Matt Pocock | Skills, shared diagnostic redaction guidance and Standards/Spec review references listed in SOURCES.md | [MIT](licenses/mattpocock-skills.txt) |
 | Nico Bailon / skill-diet | writing-for-agents revision, tool-guidance, and evaluation procedures, including its comparison rules | [MIT](licenses/nicobailon-skill-diet.txt) |
 | Emil Kowalski | animate; motion and gesture behavior; typography and materials; interface access/input and review guidance | [animate MIT](licenses/emilkowalski-animate.txt), [design engineering MIT](licenses/emilkowalski-design-eng.txt) |
 | Jakub Antalík / transitions.dev | animate pattern references and tuning guidance | Unresolved: no license file found at the recorded revision |
@@ -23,7 +24,7 @@ material keeps the terms listed below; the root license does not replace them.
 | Cursor | review/references/thermo.md | [MIT](licenses/cursor-plugins.txt) |
 | OpenAI | review/references/adversarial.md (adapted) and adversarial-output.schema.json (unmodified) | [Apache-2.0](licenses/openai-codex-plugin-cc.txt), [NOTICE](licenses/openai-codex-plugin-cc-NOTICE.txt) |
 | Gemini CLI Extensions | review/references/gemini.md (adapted) | [Apache-2.0](licenses/gemini-cli-extensions-code-review.txt) |
-| Lauren Tan / pstack | arena, architect, correct, engineering-principles, verify, blast-radius, why, codebase-design, diagnosing-bugs, pr, handoff, coordinator, swarm, and orchestration adaptations | [MIT](licenses/lauren-tan-pstack.txt) |
+| Lauren Tan / pstack | arena, architect, correct, engineering-principles, verify, blast-radius, why, codebase-design, pr, coordinator, swarm, and shared delegation guidance | [MIT](licenses/lauren-tan-pstack.txt) |
 | Anthropic skills | ui-design art-direction guidance | [Apache-2.0](licenses/anthropics-frontend-design.txt) ([upstream](https://github.com/anthropics/skills/blob/34040c9c568585f6929bedeaad110ad08f079624/skills/frontend-design/LICENSE.txt)) |
 | GitHub gh-stack | gh-stack | [MIT](licenses/github-gh-stack.txt) |
 | Szymon Chmal / Callstack SimLock | simulator-lifecycle skill entrypoint | [MIT](licenses/callstackincubator-simlock.txt) |

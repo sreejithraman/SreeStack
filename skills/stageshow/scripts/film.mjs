@@ -114,7 +114,7 @@
 // scales or transitions, so it hops as the motion ends. "squeezed:" is a
 // fixed-size flex item its row shrinks; give it flex: none.
 
-import { launch } from './browser.mjs'
+import { launch, quit } from './browser.mjs'
 import { record, analyse, contentChanges } from './jumps-core.mjs'
 import { watchMotion } from './motion-watch.mjs'
 import { auditLayout } from './layout-core.mjs'
@@ -230,8 +230,7 @@ const dsf = zoom ? Number(opt('scale', 0)) || Math.min(8, Math.max(3, Math.ceil(
 const browser = await launch()
 const fail = async (msg) => {
   console.error(msg)
-  await browser.close()
-  process.exit(2)
+  await quit(browser, 2)
 }
 const page = await browser.newPage({
   viewport: { width, height: 900 },
@@ -367,13 +366,13 @@ const scaleNotes = await page.evaluate((phone) => window.__ssVisibleStages(windo
 page.on('framenavigated', (f) => {
   if (f === page.mainFrame()) {
     console.log('FILM_RELOADED')
-    process.exit(3)
+    quit(browser, 3)
   }
 })
 const overlaid = async () => {
   if (await page.$('vite-error-overlay')) {
     console.log('FILM_RELOADED (vite error overlay)')
-    process.exit(3)
+    await quit(browser, 3)
   }
 }
 
