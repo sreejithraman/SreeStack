@@ -75,9 +75,12 @@ Keep responsibility for verdicts even when someone else drives.
 Group passing checks and name each gap. Use `failed` for mismatches, `blocked`
 for missing prerequisites and `untested` for unchecked claims. Mark the workflow
 `passed` only if every required assertion passed. Label user-reported results.
+For a reproduction request, report `reproduced` or `not reproduced in N attempts`
+separately from the product verdict. If no attempt could run, name the blocker.
 Repair failures only when authorized.
 
-Even on failure, remove your probes and run scratch. Stop only processes you
-started for the check. Preserve reused services and user data.
+Even on failure, close only sessions and processes started for this check.
+Remove its probes, disposable test data and run scratch. Preserve reused
+services, source fixtures and user data. Report anything left behind.
 Keep cited evidence accessible and use [Show Me](../show-me/SKILL.md) for
 results the user can see or try.

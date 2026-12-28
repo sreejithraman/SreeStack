@@ -1399,6 +1399,11 @@ the session evidence and routes further investigation only within the user's sco
 `instructions/AGENTS.md` is the local source for guidance shared by both hosts.
 It covers delegated scope, inherited settings and authority, single-writer
 ownership, proof, safe handoff and filtering diagnostic output before display.
+The visual explanation preference draws on Cursor pstack's
+[bro](https://github.com/cursor/plugins/blob/main/pstack/skills/bro/SKILL.md),
+[teach](https://github.com/cursor/plugins/blob/main/pstack/skills/teach/SKILL.md)
+and [in-your-own-words](https://github.com/cursor/plugins/blob/main/pstack/skills/in-your-own-words/SKILL.md),
+checked 2026-11-01. Independently written with no upstream prose copied.
 The redaction rule draws on [mattpocock/skills / skills/engineering/diagnosing-bugs](https://github.com/mattpocock/skills/tree/d81f3a183412e71a5b1e84ca21bc1a35eea03a60/skills/engineering/diagnosing-bugs)
 at `d81f3a183412e71a5b1e84ca21bc1a35eea03a60` (MIT, `licenses/mattpocock-skills.txt`).
 Assignment guidance adapts

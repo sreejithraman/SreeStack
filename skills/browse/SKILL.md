@@ -5,11 +5,12 @@ description: Use before interactive browser work, including local sites, signed-
 
 # Browse
 
-Prefer the `browse` CLI whenever the host lets you choose a browser. Use
-`browse status` to find the connected Chrome profile. A missing agent integration
-is fine here. If the CLI or extension is unavailable, see
-[connection recovery](references/connection-recovery.md). Change installation,
-pairing or settings only on request.
+Prefer the `browse` CLI when the host allows a choice. Check `browse status`
+for the connected Chrome profile. If unavailable, use another permitted
+browser that can reach the same target and state unless the task requires
+the CLI or that Chrome session. If no suitable alternative exists, follow
+[connection recovery](references/connection-recovery.md).
+Change installation, pairing or settings only on request.
 
 ## Keep sessions separate
 

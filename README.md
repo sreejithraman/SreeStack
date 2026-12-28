@@ -524,10 +524,6 @@ open from your phone. Local website previews include a checked private
 Tailscale Serve HTTPS link straight to the changed page. For visual decisions,
 you see the options together before choosing.
 
-The repository edits do not update installed
-skills or live host instructions. Apply them through your stable clone and the
-host setup below to activate those routes.
-
 ### Shared Mac commands
 
 [Mac Work](skills/mac-work/SKILL.md) routes foreground build/test commands through

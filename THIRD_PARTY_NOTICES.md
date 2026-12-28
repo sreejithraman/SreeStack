@@ -16,7 +16,7 @@ material keeps the terms listed below; the root license does not replace them.
 | Sree Raman / Snip Snap | snip-snap | [MIT](licenses/sreejithraman-snip-snap.txt) |
 | Rudrank Riyam | app-store-connect usage and workflow guides | [MIT](licenses/rudrankriyam-app-store-connect-cli-skills.txt) |
 | HumanLayer / Dex Horthy | PR visual guidance credited by Matt Pocock | [MIT](licenses/humanlayer-skills.txt) |
-| Matt Pocock | Skills and Standards/Spec review references listed in SOURCES.md | [MIT](licenses/mattpocock-skills.txt) |
+| Matt Pocock | Skills, shared diagnostic redaction guidance and Standards/Spec review references listed in SOURCES.md | [MIT](licenses/mattpocock-skills.txt) |
 | Nico Bailon / skill-diet | writing-for-agents revision, tool-guidance, and evaluation procedures, including its comparison rules | [MIT](licenses/nicobailon-skill-diet.txt) |
 | Emil Kowalski | animate; motion and gesture behavior; typography and materials; interface access/input and review guidance | [animate MIT](licenses/emilkowalski-animate.txt), [design engineering MIT](licenses/emilkowalski-design-eng.txt) |
 | Jakub Antalík / transitions.dev | animate pattern references and tuning guidance | Unresolved: no license file found at the recorded revision |
