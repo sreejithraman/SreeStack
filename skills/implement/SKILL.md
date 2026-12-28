@@ -58,12 +58,12 @@ regression.
 Before running unattended:
 - **Access:** confirm tools, logins, and accounts work via [Credentials](../credentials/SKILL.md)
   (setup requires user request). Record missing prerequisites and continue unaffected work.
-- **Showing:** capture pre-change baselines for screens or metrics via [Show Me](../show-me/SKILL.md).
+- For comparisons and measurements, capture the baseline before editing.
 - **Layers:** plan known stack order via [stack design](../gh-stack/references/stack-design.md).
 - **Provisional work:** if this work rests on another owner's unmerged branch or an open decision,
   read [provisional work](references/provisional.md).
 
-Done when the finish line is set, required access works or its block is recorded, baselines exist,
+Done when the finish line is set, required access works or its block is recorded, required baselines exist,
 and any provisional assumptions are named.
 
 ## 3. Build and integrate
@@ -94,8 +94,7 @@ Before any review, prove the outcome through its real entry points with [Verify]
 Required proof must pass at the current head of each layer; a failed, blocked, or untested
 assertion is a gap, and review cannot supply unobserved proof.
 
-Show the work with Show Me when it first works, when a visible result
-changes, and at every stop.
+For work the user can see or try, finish with a preview via [Show Me](../show-me/SKILL.md).
 
 Done when required assertions pass (or exact gaps are reported) and the user can open what you showed.
 
@@ -141,5 +140,5 @@ acceptance changes back to the caller.
 
 For a user caller, lead with what they can use, what needs their action, links, verification
 status, routed follow-ups (with IDs/links), and any remaining gaps (a Land report ends at what
-landed). For a session caller — or when pausing, transferring, or being adopted — follow
-[caller report and handoff](references/caller-report.md).
+landed). When reporting to another session or changing owners, follow the
+[caller report](references/caller-report.md).

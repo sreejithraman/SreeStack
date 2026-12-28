@@ -60,8 +60,7 @@ Before naming domain concepts or changing their model, read
 For ticket work, read `docs/agents/issue-tracker.md`.
 For acceptance checks, read `docs/agents/verification/index.md` and use Verify.
 To change this map, use `setup-sreestack`.
-When work produces something the user can see or try, use `show-me` before
-changing it, when it first works or changes, and at every stop.
+For work the user can see or try, finish with a preview via `show-me`.
 ```
 
 Use actual resolved paths and include only docs that exist and belong to the

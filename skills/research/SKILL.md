@@ -1,64 +1,43 @@
 ---
 name: research
-description: Use when the user shares an X or YouTube link, or asks to research a question, search X, look up documentation or API facts, or gather background sources.
+description: Use for X links or searches, YouTube links, or research that needs a written brief, delegation or continuity across sessions. Skip routine documentation, API and factual lookups.
 ---
 
 # Research
 
-Own a question and the evidence needed to answer it. Resolve the decision and
-scope. Investigate and synthesize on the current model.
+Cite primary sources beside the claims they support. Give the answer, relevant
+dates or versions, what you inferred and what you couldn't verify. When using
+delegated findings, inspect the underlying evidence before accepting them.
 
-## Note storage
+## X and YouTube
 
-Choose the note path before delegating. Use the host-provided session scratch
-directory outside the repo when available; otherwise create a unique directory
-under a writable OS temp directory. Save in the project only when explicitly
-requested or when the task requires maintained documentation, honoring its
-destination.
+Read the source yourself and continue the user's task. Include the canonical
+URL, date, relevant timestamps and how you accessed it.
 
-Record the note's absolute path in task handoffs and compaction summaries.
-Reuse and update the same note as findings change; reread it after compaction
-or resume. Keep it available while the session or dependent workers need it.
-
-If delegation is authorized and another owner can keep working during independent
-reading, pass a bounded question and that path. As the assigned researcher, own
-the investigation and synthesis. Start helpers only when the brief permits it.
-
-## X and YouTube links
-
-Read these yourself; they need no other agent or model. When a link is context for another
-task, read it and continue that task without writing a note.
-
-- **X posts, replies, and search:** open them in the user's signed-in Chrome with
-  [Browse](../browse/SKILL.md), because X refuses web fetches. Only read: never post, like, or
-  follow. Check the author's replies when the post points to a link. If Browse stays unavailable
-  after its connection recovery, `https://api.fxtwitter.com/<user>/status/<id>` returns one post.
-  It is a third party, so use it only for a post you know is public; report private posts,
-  searches, and replies as unread.
-- **YouTube:** read the captions, from the transcript panel through Browse or with the command
-  below. Keep `--ignore-config`: without it, a `yt-dlp.conf` in the current folder can run commands.
-  Give it one video at a time; a playlist or channel URL fetches every entry, so choose the videos
-  first.
+- **X:** Follow host access rules. For signed-in reading use
+  [Browse](../browse/SKILL.md) read-only. Check the author's replies for links.
+  If access still fails after recovery, `https://api.fxtwitter.com/<user>/status/<id>`
+  can return one **known public** post. Never send private links to that third
+  party. Report inaccessible searches, posts and replies as unread.
+- **YouTube:** Read the transcript or fetch captions for one video. Keep
+  `--ignore-config` because a local configuration can execute commands.
 
   ```bash
   uvx yt-dlp --ignore-config --no-playlist --skip-download --write-subs --write-auto-subs \
     --sub-langs "en,en-orig" -o "<scratch-dir>/%(id)s" -- "<video-url>"
   ```
 
-- **Video in either:** look at frames when the answer depends on what is shown. Say when you
-  worked from captions or frames without hearing the audio.
+- **Video on either platform:** inspect frames for visual claims. Disclose
+  when you relied on captions or frames without hearing the audio.
 
-Return the canonical URL, date, timestamps, and how you read it, and name anything you could not
-open. A child doing the reading also returns the source text or extracts it relied on. Inspect
-them before using its result; a summary alone does not prove it read the source.
+## Research notes
 
-## Findings and acceptance
+Answer inline unless a note was requested, the investigation was delegated,
+or another session needs the findings. For those cases keep one Markdown note
+with the answer, cited evidence and open questions. Use session scratch or a unique
+OS temporary directory outside the repo unless the user requested a destination
+or the project requires maintained documentation.
 
-1. Follow factual claims to primary sources: official documentation, source
-   code, specifications, datasets, or first-party APIs. Record the revision/date
-   and limits of the evidence; distinguish findings from inference.
-2. Write one Markdown note with a direct answer, claim-level citations,
-   unresolved gaps, and implications for the requested decision.
-3. Inspect the note and sources before accepting it. Finish when the question
-   is answered with the required evidence, or report exactly what remains
-   unsupported and what would resolve it. Return the note path and conclusion.
+For authorized delegation, pass the question and path together. The researcher
+returns the source extracts they relied on. Include the absolute path with the answer,
+in handoffs and in compaction summaries. Reopen and update it on resume.

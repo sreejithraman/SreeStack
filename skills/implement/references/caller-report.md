@@ -1,6 +1,6 @@
-# Caller report and handoff
+# Caller report
 
-Read this when your caller is another session, or when pausing, transferring, or being adopted.
+Read this when reporting to another session or changing owners.
 
 ## Partial reports
 
@@ -33,9 +33,8 @@ applies:
   destination/finish line), and fixes kept under the scope exception with their reason.
 - **Sources:** follow-up messages received and handled.
 
-## Pause, transfer, or adoption
+## Ownership changes
 
-- **Pause or transfer:** record state through [Handoff](../../handoff/SKILL.md).
 - **Adoption by a session caller:** keep running; adopt the report path, grant, and return route it
   supplies, and send your current state there without starting a second writer.
 - **Replacing a stopped owner:** reconcile files, branches, live writers, helpers, watchers,

@@ -1,8 +1,40 @@
 # Dependencies, stacks, and integration
 
-Read this when scheduling outcomes with dependencies, provisional bases, fork-and-join stacks, or
-cross-outcome integration. For single-outcome provisional rules, see
-[Implement's provisional work](../../implement/references/provisional.md).
+## From brief to owners
+
+Use the latest brief or go straight from the request, tickets and comments,
+or active work. Read named sources and check accepted corrections, project
+rules and current code. Flag a materially simpler approach if one is obvious.
+Preserve approved designs, exclusions, holds and the requested finish line.
+Resolve gaps from evidence before asking about a material open choice.
+Reuse settled outcomes and existing owners. Skip a separate spec or task list.
+
+Map each requested result to one owner and a check that proves it works
+end to end. Split by independently verifiable results, never by context size
+or technical layer. Keep destructive or outward-facing steps separate and
+gated on authorization. Name one owner for the combined result and its proof.
+
+Settle shared contracts first or make defining them a prerequisite. For each
+pair proposed to run together, check that both can finish against fixed inputs
+without waiting on or revising around the other's decisions. Otherwise add a
+dependency or combine the work. Coordinate shared writes, accounts, fixtures,
+ports and devices even across separate worktrees.
+
+For a mechanical migration that breaks callers, add the compatible form first,
+migrate callers in independently checked batches, then remove the old form once
+all batches and running versions are clear. Dual-write and backfill stored data
+as needed. If batches cannot pass independently, use an integration branch
+with a final combined check before landing.
+
+## Ready
+
+Start only when dependencies have delivered, inputs and approvals exist, the result can be checked
+and concurrent work meets the independence conditions above. An empty blocker
+list alone is insufficient. If the only missing input is an open decision with
+a reversible recommendation, build provisionally on that stated assumption.
+Keep the decision open. Acceptance and landing wait for the answer. Never
+assume permission for destructive or outward-facing actions or bypass a hold.
+For single-outcome handling see [provisional work](../../implement/references/provisional.md).
 
 ## Frontier scheduling
 
@@ -13,7 +45,7 @@ from branch order (`stackedOn`).
 
 1. Read specs, tickets, open PRs, and edges; resolve cycles, missing blockers, and ambiguous
    contracts before starting affected work.
-2. Compute the ready frontier using [To Tasks' ready rule](../../to-tasks/SKILL.md#ready). Track
+2. Apply the readiness checks above to each outcome. Track
    accepted artifacts yourself — trackers may hold tickets open until final merge.
 3. Start ready owners within [worker limits](../../swarm/SKILL.md#assign) (using a canary unit first for 3+
    homogeneous outcomes). Independent outcomes branch from the intended shared base; dependents

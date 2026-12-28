@@ -204,11 +204,10 @@ Cowork and cloud sessions have separate skill loading rules.
 
 ### How the skills fit together
 
-T3 supplies the live model catalog, child-task lifecycle, thread history, PR
-notifications, and collaborative browser and device controls. SreeStack supplies
-reviewer defaults, bounded assignments, review criteria, acceptance checks, and
-handoff artifacts. Skills use those app capabilities through the host's current
-instructions rather than maintaining another API manual.
+T3 supplies the live model catalog, child-task lifecycle, thread history and
+transfers, PR notifications, and collaborative browser and device controls.
+SreeStack supplies reviewer defaults, bounded assignments, review criteria
+and acceptance checks.
 
 Every skill supports automatic discovery in both hosts. You can name any skill.
 Discovery grants no permission to edit, publish, or delegate.
@@ -216,36 +215,34 @@ Discovery grants no permission to edit, publish, or delegate.
 | Task | Owner |
 | --- | --- |
 | Clarify requirements or architecture | `grilling`, `domain-modeling`, `codebase-design` |
-| Shape a rough idea into ready work | [shape](skills/shape/SKILL.md); chains `reframe`, `grilling`, `prototype`, `show-me`, and `to-spec` |
-| Stretch or improve a task brief or prompt | [reframe](skills/reframe/SKILL.md) |
+| Plan a project, refine a prompt, turn decisions into a spec or draft tickets | [shape](skills/shape/SKILL.md) |
 | Write or maintain skills and agent instructions | [writing-for-agents](skills/writing-for-agents/SKILL.md) |
 | Choose engineering approaches | `engineering-principles`; workflows retain their procedures and checks |
 | Compare independent candidates and synthesize a result | `arena` |
 | Understand historical decisions or change risks | `why` and `blast-radius`, respectively |
-| Explain simply and visually, including for a PM or junior engineer | [explain](skills/explain/SKILL.md) |
+| Explain how something works | [Shared instructions](instructions/AGENTS.md) favor a visual whenever it makes the explanation clearer. |
 | Design a consequential change and guide its implementation | `architect`, using `codebase-design`, `arena`, and experiments |
 | Prevent recurring code mistakes | `correct`, using shared design principles and historical proof |
 | Carry one outcome to its finish line | [implement](skills/implement/SKILL.md), using the relevant platform/domain methods |
 | Coordinate threads, or carry several outcomes to their finish lines | [coordinator](skills/coordinator/SKILL.md), with one Implement owner per outcome |
 | Diagnose or improve website search discoverability | [seo](skills/seo/SKILL.md), including deployed crawl verification |
 | Run bounded parallel work | [swarm](skills/swarm/SKILL.md), returning results to its caller |
-| Investigate a question and cite primary sources | [research](skills/research/SKILL.md) |
-| Prove behavior | `verify` |
+| Read X or YouTube sources or prepare a research brief | [research](skills/research/SKILL.md) |
+| Prove behavior, reproduce a defect or confirm a fix | [verify](skills/verify/SKILL.md) |
 | Configure project workflows, migrate glossaries, or maintain a verification map | `setup-sreestack` |
-| Turn settled decisions into a spec | `to-spec` |
 | Integrate Apple system actions, tune haptics, migrate tests, or audit Xcode settings | `app-intents`, `ios-haptics`, `swift-testing-modernization`, `xcode-security-audit` |
 | Share disposable simulators across agents and projects | [simulator-lifecycle](skills/simulator-lifecycle/SKILL.md), using SimLock |
-| Show results and make them available to try | `show-me` shows results in the thread and makes them easy to try |
+| Show results and make them available to try | [show-me](skills/show-me/SKILL.md) ends visible work with a preview you can open from your phone |
 | Get, save, or sign in with credentials | `credentials`; provider mechanics live in its references |
-| Control your real Chrome browser | [browse](skills/browse/SKILL.md), automatically discoverable; CLI-driven via `anomalyco/browse` for logged-in sessions, extensions, lent tabs, and human handoffs |
+| Interact with a browser | [browse](skills/browse/SKILL.md) prefers the `browse` CLI when the host allows a choice |
 | Generate or edit images in any coding agent | [create-image](skills/create-image/SKILL.md), automatically discoverable; API first, then the host's subscription tool |
 | Review and repair | `review-fix-loop` coordinates, `review` assesses, `review-sweep` settles and fixes |
 | Publish and watch | `pr`; `gh-stack` manages dependent layers |
 | Land and clean up | `merge`, then `cleanup` |
-| Return to an old thread | [catch-up](skills/catch-up/SKILL.md) checks whether the work still matters and recommends continuing or dropping it. Read-only unless you also ask for action. |
+| Return to an old thread | [catch-up](skills/catch-up/SKILL.md) checks what changed and gives a 15-second verdict (READY, CONTINUE, RETHINK or DROP) with one next step if needed. Read-only unless you also ask for action. |
 | Catch up on saved Snip Snap snips | [snipsnap-catch-up](skills/snipsnap-catch-up/SKILL.md) audits project snips against live repo and issue state, sorts what belongs in Issues vs. Snip Snap, and applies requested cleanup or moves. |
 | Catch up on a repo's open issues page | [issues-catch-up](skills/issues-catch-up/SKILL.md) gives a bounded, read-only briefing on open issues (with contributor framing on external repos) and applies requested tracker updates. |
-| Transfer context or improve the environment | `handoff` for a portable note, `retro` for session lessons |
+| Identify lessons from a session | [retro](skills/retro/SKILL.md) |
 | Improve the stack's skills and checks from evidence | [tune-stack](skills/tune-stack/SKILL.md); chains `retro` and `correct`, and proves each change against the old version |
 
 [SEO](skills/seo/SKILL.md) covers website search work. For example, “Find why our public product pages
@@ -266,20 +263,16 @@ For example, “Correct this skill's command example” uses a focused check, an
 “Rewrite this skill” starts fresh from its job and real requests. Context-savings
 claims need measured trials with validated isolation.
 
-[Reframe](skills/reframe/SKILL.md) sharpens prompts and briefs, including during shaping. For example, “Be more
-ambitious about helping users recover from upload errors, preserving existing
-upload behavior” returns a brief with a stronger outcome, methods, needed
-setup, and suitable evaluation, or a copyable prompt when prompt rewriting is
-asked. Reframing alone ends with the brief.
+[Shape](skills/shape/SKILL.md) keeps a project's decisions, approved designs,
+constraints, open questions and proof in one brief. Start with `/shape` in
+Claude Code or `$shape` in Codex. Ask for a prompt, spec or ticket breakdown
+when that is the result you need. Planning stops there. Publishing to a
+tracker requires a separate instruction.
 
-[Shape](skills/shape/SKILL.md) turns a rough idea into ready work through
-conversation. You can also start it with `/shape` in Claude Code or `$shape` in Codex. It keeps
-one record, a draft outside the repo unless an existing spec or task record
-fits, and uses Grilling for your decisions, Prototype and Show Me when seeing an
-option would decide it, and To Spec when the idea holds several outcomes. It
-ends with a settled brief or spec, or a dropped idea and the reason. If you
-already asked to build, it hands the record to Implement or Coordinator;
-otherwise it offers that step. It publishes to a tracker only when you ask.
+“Give it to coordinator” passes the brief straight to
+[Coordinator](skills/coordinator/SKILL.md), which assigns owners, checks
+dependencies and verifies the combined result. An existing brief or backlog
+can go straight to Coordinator. For a single outcome, ask Implement to build it.
 
 [Implement](skills/implement/SKILL.md) carries one outcome, as one PR or a
 planned stack, to its finish line and returns an owner report to whoever
@@ -361,7 +354,7 @@ Ordinary tasks stay on the current model. The [shared instructions](instructions
 cover ownership, authority, evidence and handoffs across both hosts. Coordinator
 handles [owner recovery](skills/coordinator/references/owners.md). Swarm handles
 [parallel work](skills/swarm/SKILL.md), including writer isolation and concurrency.
-Verify decides when to hand off UI driving and retains the verdict.
+Verify retains the verdict when another agent drives the UI.
 
 Callers use the [reviewer defaults](skills/review/references/models.md) for
 independent assessments. Each lens has its own model and ordered backups.
@@ -420,8 +413,6 @@ shows the result, and finishes resolved GitHub issues through GitHub CLI. `merge
 `gh-stack` for stacks and `cleanup` for completed task resources, including Mac development
 apps, simulator/emulator test installs, and task-created temporary devices when
 platform tooling is available.
-Ask `handoff` to write a portable note or resume from one by path. For ordinary
-thread orientation, use `catch-up`.
 
 `snip-snap` requires the `snipsnap` command on `PATH`; check `snipsnap --help`
 for the commands you need.
@@ -496,13 +487,12 @@ other setup.
 
 ### Product verification
 
-[verify](skills/verify/SKILL.md) proves a change through its real entry points.
-It runs a read-only doctor before driving, reproduces the old result when a claim
-needs one, and gives every assertion a verdict with evidence. It writes no docs in
-any repo, except the records of formal checks when asked or when the task changes
-code a check covers. With no verification map it uses a temporary plan. With a map it reads the
-map and reports drift. Project repositories supply the harnesses, so linking this
-skill doesn't install a browser, device, or terminal tool.
+[Verify](skills/verify/SKILL.md) checks the path the user takes. It uses the
+project's setup and affected recipes when available and reports drift. For
+a fix, it checks that the same scenario fails before the repair and passes
+afterward. Routine checks can be reported inline. [Saved evidence](skills/verify/references/proof.md)
+supports visual claims, investigations and work another session will pick up.
+Project repositories supply the harnesses.
 
 [Verification maps](skills/setup-sreestack/references/verification-map.md) are for
 your own repos. `setup-sreestack` creates and maintains them when you ask.
@@ -529,15 +519,12 @@ the project's verifier or an installable suitable tool; unavailable proof stays
 blocked. The guidance adds no bundled model checker or statechart renderer.
 Product acceptance still exercises the real workflow.
 
-[show-me](skills/show-me/SKILL.md) helps you experience and judge results,
-including during iteration. It chooses formats based on the work and available
-tools: screenshots, collages, video, preview links, device installs, runnable
-examples, or accessible files. It can combine demonstrations with hands-on
-access and reuse current verification evidence. Website handoffs include a
-checked Tailscale Serve HTTPS link to the changed page.
+[Show Me](skills/show-me/SKILL.md) ends visible work with a preview you can
+open from your phone. Local website previews include a checked private
+Tailscale Serve HTTPS link straight to the changed page. For visual decisions,
+you see the options together before choosing.
 
-Show Me is automatically discoverable. Project setup links to it for results
-you can inspect or try. The repository edits do not update installed
+The repository edits do not update installed
 skills or live host instructions. Apply them through your stable clone and the
 host setup below to activate those routes.
 
@@ -598,10 +585,10 @@ project; keep the [ibelick skills MIT notice](licenses/ibelick-skills.txt) with 
 
 ### Real Chrome browser
 
-The [browse skill](skills/browse/SKILL.md) lets any provider with shell access
-drive your real Chrome-family browser through the
-[OpenCode Browse](https://github.com/anomalyco/browse) CLI (`browse`), keeping
-unauthenticated local dev previews on T3 Code's built-in `preview_*` browser.
+The [browse skill](skills/browse/SKILL.md) prefers the
+[OpenCode Browse](https://github.com/anomalyco/browse) CLI for interactive
+browser work whenever the host allows a choice. It covers shared Chrome
+sessions, lent tabs and steps only you can complete.
 Linking the skill does not install the `browse` binary or pair its Chromium
 extension; setup instructions live in the skill.
 
@@ -669,8 +656,9 @@ reviewer model defaults are separate from either host's
 defaults. Sharing instructions does not change those selections. See Claude's
 [user instruction location](https://code.claude.com/docs/en/memory#choose-where-to-put-claudemd-files).
 
-Use [research](skills/research/SKILL.md) for cited investigations and session
-notes. Keep maintained technical citations beside their guidance. Host setup
+Answer routine documentation questions inline. Use [research](skills/research/SKILL.md)
+for X and YouTube sources or when findings need a separate record. Keep
+maintained technical citations beside their guidance. Host setup
 follows OpenAI's
 [config precedence](https://learn.chatgpt.com/docs/config-file/config-basic) and
 [global instruction discovery](https://learn.chatgpt.com/docs/agent-configuration/agents-md).
@@ -702,8 +690,8 @@ uses and adapts:
 - [Nico Bailon / skill-diet](https://github.com/nicobailon/skill-diet) — skill revision, tool-guidance auditing, call-format, and evaluation methods, including comparison rules, adapted into `writing-for-agents`.
 - John Ousterhout — deep-module and design-it-twice concepts used in Codebase Design.
 - David Khourshid — state-machine modeling and UI-independent logic informing Engineering Principles; no upstream prose or code copied.
-- [Felix Rieseberg](https://felixrieseberg.com/how-to-be-more-ambitious-a-tutorial-for-humans-with-models/) and [Ray Amjad](https://www.youtube.com/watch?v=RbfQayMNtJc) — outcome, depth, range, and verification ideas informing Reframe and goal execution; instructions are independently written.
-- [Jay E / RoboNuggets](https://github.com/robonuggets/be-ambitious) — `be-ambitious`, which informed independently written Reframe guidance. Source records are in [SOURCES.md](SOURCES.md).
+- [Felix Rieseberg](https://felixrieseberg.com/how-to-be-more-ambitious-a-tutorial-for-humans-with-models/) and [Ray Amjad](https://www.youtube.com/watch?v=RbfQayMNtJc) — outcome, depth, range, and verification ideas informing Shape and goal execution; instructions are independently written.
+- [Jay E / RoboNuggets](https://github.com/robonuggets/be-ambitious) — `be-ambitious`, which informed independently written Shape guidance. Source records are in [SOURCES.md](SOURCES.md).
 - [HumanLayer / Dex Horthy](https://github.com/humanlayer/skills) — visual explanation guidance credited by Matt Pocock's PR skill.
 - [Emil Kowalski](https://github.com/emilkowalski/skills) — animation, motion and gesture behavior, typography and materials, interface access/input, and interface-review guidance.
 - [Jakub Antalík’s transitions.dev](https://github.com/Jakubantalik/transitions.dev) — motion pattern references and tuning guidance used by `animate`.
@@ -713,7 +701,7 @@ uses and adapts:
 - [Cursor](https://github.com/cursor/plugins) — the Thermo Nuclear Code Quality Review.
 - [OpenAI’s Codex plugin](https://github.com/openai/codex-plugin-cc) — adversarial review criteria.
 - [Gemini CLI’s code-review extension](https://github.com/gemini-cli-extensions/code-review) — review criteria used by Gemini reviewers.
-- [Lauren Tan’s pstack](https://github.com/cursor/plugins/tree/main/pstack) — `arena`, `architect`, `correct`, `engineering-principles`, and ideas for `explain`, `verify`, `blast-radius`, `why`, `codebase-design`, `diagnosing-bugs`, `pr`, `handoff`, `coordinator`, and `swarm`.
+- [Lauren Tan’s pstack](https://github.com/cursor/plugins/tree/main/pstack) — `arena`, `architect`, `correct`, `engineering-principles`, and ideas for visual explanations, `verify`, `blast-radius`, `why`, `codebase-design`, `pr`, `coordinator`, and `swarm`.
 - [Anomaly / OpenCode Browse](https://github.com/anomalyco/browse) — external browser CLI and Chromium extension used by `browse`.
 - [Uzair Ansar’s p3-stack](https://github.com/uzairansaruzi/p3-stack) — T3 workflow comparison informing app/runtime boundaries, PR monitoring, and continuity; no upstream prose or code copied.
 - [t3dotgg’s tstack](https://github.com/t3dotgg/tstack) — ideas for `catch-up` and PR watcher ownership and handoff; no upstream prose or code copied.
