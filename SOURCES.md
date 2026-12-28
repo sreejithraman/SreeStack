@@ -434,12 +434,14 @@ command center, Inbox, grant, and heartbeat. Coordinator threads never edit
 project files directly. The coordinator owns thread messaging, recovery,
 supervision, canary-first launch on 3+ homogeneous outcomes, artifact-based
 stall detection, decisions, acceptance, landing releases, and user updates. Each
-program outcome runs through one Implement owner in a worktree. Separate
-top-level threads require a user request. Delegated worktree owners return
+program outcome runs through one Implement owner in a worktree. Ensemble owners
+are top-level threads. Elsewhere, separate top-level threads require a user
+request. Delegated worktree owners return
 reports to their parent, which watches their PRs. Running Implement sessions
 are adopted, never duplicated.
 
-**New ensembles.** Only the user starts a T3 ensemble. The pinned conversation
+**New ensembles.** Every new T3 program the user requests is an ensemble. Agent
+messages and resumes never start one. The pinned conversation
 and unpinned Operations thread share a group and committed record. Operations
 is the sole writer and receives owner reports, PR watches, inbox replies and
 heartbeats. A local outbox in the record's Git directory batches decisions,
@@ -520,7 +522,8 @@ cards, provisional landings and Land-ready states (allowing `ready` on provision
 work only for requested `pr-draft` or `pr-review`), cross-repo stack edges, PRs
 on Try, terminal rows with blockers, dead bases without halting decisions, and
 missing or unhashed pictures. Private inbox programs sync committed snapshots and visual evidence to
-a configured Tailscale peer over SSH. The private DNS name lives outside the repo. Tailscale Serve restricts phone access, and a local bridge
+a configured Tailscale peer over SSH, or directly when the peer is the machine
+that owns the records. macOS syncs with launchd and Linux with a systemd user timer. The private DNS name lives outside the repo. Tailscale Serve restricts phone access, and a local bridge
 routes replies to the current T3 coordinator. Forward-fixable UI choices stay
 within the grant and completed work gets optional batch feedback. The private
 inbox previews each question and opens it on a dedicated page with full-width

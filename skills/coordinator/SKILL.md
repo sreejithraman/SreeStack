@@ -9,8 +9,11 @@ Route work across threads and keep outcomes moving to their finish lines. Start 
 tickets, spec, or active threads. Leave every outcome landed, stopped for the user at its finish
 line, or blocked with a recorded decision, and every follow-up routed.
 
-**New T3 ensembles** use [one pinned conversation and one Operations thread](references/ensembles.md).
-Only the user starts one. In the pinned conversation follow that reference and stop here.
+**Every new program in T3 is an [ensemble](references/ensembles.md):** a pinned conversation, an
+Operations thread and one top-level thread per owner. Only the user starts one. Their request to
+coordinate program-sized work covers those threads, even when they never mention threads. Decide
+Light or program first. For a new program, set it up from that reference in this conversation
+instead of following the stages below.
 Operations runs the program loop below as `chief`, including heartbeat, worker traffic and
 delivery on a passing turn-end check. Keep existing programs on their current routes.
 
@@ -54,8 +57,8 @@ For cross-thread work outside an existing program, take the lightest route:
   user asks for separate threads.
 
 **Use a program record** for **3+ outcomes**, **cross-owner dependencies or provisional stacks**,
-**async multi-turn work the user is stepping away from**, or an **explicit program, coordinator,
-or dashboard request**. To prune old finished or abandoned program folders, follow stage 6
+**async multi-turn work the user is stepping away from**, or an **explicit program, ensemble,
+or dashboard request** (naming this skill alone is not one). To prune old finished or abandoned program folders, follow stage 6
 (`record.py programs`). Everything below applies to programs.
 
 ## Program loop and grant
@@ -110,9 +113,9 @@ once the canary proves the kickoff.
 
 Fill [owner kickoff](assets/owner-kickoff.md) — starting with `/implement` (Claude), `$implement`
 (Codex), or a plain instruction to follow `implement` (other providers) — and launch each outcome
-owner in a host worktree. When the user requested separate T3 threads, use `t3_thread_launch`
-with `worktree` `workspaceStrategy`, titled `<ID> <short title>`, in the ensemble group if present.
-Otherwise use a delegated worktree child. Run support, research, and findings-only
+owner in a host worktree. In an ensemble, or when the user requested separate T3 threads, use
+`t3_thread_launch` with `worktree` `workspaceStrategy`, titled `<ID> <short title>`, in the ensemble
+group if present. Otherwise use a delegated worktree child. Run support, research, and findings-only
 tasks as `delegate_task` subagents, not top-level threads. Record each owner with `record.py start`.
 
 Build provisionally on unmerged branches or reversible recommended options

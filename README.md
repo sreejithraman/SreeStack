@@ -298,8 +298,9 @@ exploring later go to Snip Snap.
 reuses running owners, and can hand off small independent tasks. Larger or
 dependent efforts get a shared program record and a private **Inbox**.
 
-Only you can start a [T3 ensemble](skills/coordinator/references/ensembles.md).
-The conversation stays pinned. Operations runs the workers, PR watches and
+In T3, each new program you start is an
+[ensemble](skills/coordinator/references/ensembles.md). Your conversation stays
+pinned, and each owner gets its own top-level thread. Operations runs the workers, PR watches and
 heartbeat in a separate thread in the same group. When a decision, risk,
 milestone, visual review batch or final result is ready, Operations triggers
 one queued update in the pinned conversation. Existing programs keep their

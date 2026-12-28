@@ -8,9 +8,9 @@ private records to another backend on a configuration or delivery failure.
 
 ## Sync and replies
 
-The Mac agent reads committed snapshots every minute. Only programs with this hosting
-URL sync. Check the program's synced time in Progress before claiming delivery.
-If the Mac sleeps, the server keeps the last snapshot and queues submissions. If the
+A sync job on each machine that owns records reads committed snapshots every minute.
+Only programs with this hosting URL sync. Check the program's synced time in Progress before claiming delivery.
+If that machine sleeps, the server keeps the last snapshot and queues submissions. If the
 server is unavailable, continue authorized work and handle urgent decisions in chat.
 A current local source does not prove remote delivery.
 
@@ -42,10 +42,12 @@ A current local source does not prove remote delivery.
 Set `~/.config/sreestack/inbox-host` outside the checkout to the server's full
 Tailscale DNS name, without a scheme, port or trailing dot. Its first label must
 be the SSH alias for the same machine. The server uses HTTPS port 10443.
-Run `python3 scripts/inbox_agent.py install` on the Mac once or to upgrade.
-Run the installer while both machines are online. It checks the peer and private
-route before uploading, installs a systemd user service behind Tailscale Serve
-and verifies authenticated access before replacing the Mac sync job.
+Run `python3 scripts/inbox_agent.py install` once on each Mac or Linux machine that owns
+records, and again to upgrade. On the server itself it installs without SSH. Elsewhere
+run it while both machines are online. It checks the peer and private route before
+uploading, installs a systemd user service behind Tailscale Serve and verifies
+authenticated access before replacing this machine's sync job (launchd on macOS, the
+`sreestack-inbox-sync` systemd user timer on Linux).
 If the peer is offline, retry installation when it returns. Check `~/.local/state/sreestack-inbox/agent.log` for failures.
 Confirm user lingering for availability after logout. Do not use Funnel.
 

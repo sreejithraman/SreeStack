@@ -1,10 +1,14 @@
 """Run on the T3 machine. Upload only opted-in programs, never remote commands."""
+from contextlib import closing
 import hashlib
 import json
 import os
 from pathlib import Path
+import shutil
+import sqlite3
 import subprocess
 import sys
+import time
 
 import inbox
 from record import chief_thread_id, programs_root, t3_thread
@@ -76,13 +80,27 @@ def notify(chief, text):
                    text=True, timeout=60, check=True, stdout=subprocess.DEVNULL)
 
 
-def exchange(target, name, data, delivered):
+def upload(target, path, filename, local):
+    if local:
+        partial = inbox.HOME / "media" / f"{filename}.{os.getpid()}.partial"
+        partial.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(path, partial)
+        partial.replace(inbox.HOME / "media" / filename)
+        return
+    subprocess.run(["scp", "-q", "-oBatchMode=yes", str(path), f"{target.peer}:{REMOTE}/media/{filename}"],
+                   timeout=180, check=True)
+
+
+def exchange(target, name, data, delivered, local=False):
+    if local:
+        with closing(inbox.database()) as db:
+            return inbox.exchange(db, name, data, delivered)
     return json.loads(subprocess.check_output(
         SSH + [target.peer, "python3", REMOTE + "/inbox.py", "exchange"], timeout=30, text=True,
         input=json.dumps(dict(name=name, data=data, delivered=delivered))))
 
 
-def sync(folder, target):
+def sync(folder, target, local=False):
     data, files = snapshot(folder, target)
     if data is None:
         return
@@ -92,11 +110,10 @@ def sync(folder, target):
     for filename, path in files.items():
         marker = receipts / filename
         if not marker.exists():
-            subprocess.run(["scp", "-q", "-oBatchMode=yes", str(path), f"{target.peer}:{REMOTE}/media/{filename}"],
-                           timeout=180, check=True)
+            upload(target, path, filename, local)
             receipts.mkdir(exist_ok=True)
             marker.touch()
-    pending = exchange(target, name, data, [])
+    pending = exchange(target, name, data, [], local)
     chief = chief_thread_id(data["chief"])
     if not chief or not pending:
         return
@@ -119,7 +136,7 @@ def sync(folder, target):
             receipt.touch()
         delivered.append(msg["id"])
     if delivered:
-        exchange(target, name, None, delivered)
+        exchange(target, name, None, delivered, local)
 
 
 def verify(name, identity):
@@ -140,8 +157,15 @@ if __name__ == "__main__":
         print(json.dumps(verify(*sys.argv[2:])))
         sys.exit(0)
     target = inbox.destination()
+    # A changed inbox-host no longer matches the installed name, so sync goes to the new peer.
+    local = sys.argv[1:] == ["--local", target.dns]
+    if sys.argv[1:] and (len(sys.argv) != 3 or sys.argv[1] != "--local"):
+        sys.exit("usage: inbox_sync.py [--local <inbox DNS name>] | verify <program> <submission>")
+    failed = False
     for file in sorted(ROOT.glob("*/record/program.json"), reverse=True):
         try:
-            sync(file.parent, target)
-        except (OSError, ValueError, KeyError, subprocess.SubprocessError) as exc:
-            print(file, exc, file=sys.stderr)
+            sync(file.parent, target, local)
+        except (OSError, ValueError, KeyError, sqlite3.Error, subprocess.SubprocessError) as exc:
+            failed = True
+            print(time.strftime("%FT%T%z"), file, exc, file=sys.stderr)
+    sys.exit(failed)

@@ -91,9 +91,19 @@ def schema(db):
     """)
 
 
+def machine(data):
+    match = re.search(r"(?:t3-thread://v2|/threads)/([^/\s)]+)/", str(data["chief"]))
+    return match and match[1]
+
+
 def exchange(db, name, data, delivered):
     schema(db)
     with db:
+        db.execute("BEGIN IMMEDIATE")
+        row = data and db.execute("SELECT data FROM programs WHERE name=?", (name,)).fetchone()
+        owner = machine(json.loads(row[0])) if row else None
+        if owner and machine(data) != owner:
+            raise ValueError(f"{name} belongs to another machine. Create this program with another --slug")
         db.executemany("UPDATE messages SET sent=1 WHERE name=? AND id=?", [(name, i) for i in delivered])
         if data is None:
             return []

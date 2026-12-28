@@ -9,14 +9,20 @@ url=$(python3 inbox.py url)
 dns=${url#https://}
 dns=${dns%:10443}
 peer=${dns%%.*}
-login=$(tailscale status --json | python3 -c 'import json,sys; s=json.load(sys.stdin); print(s["User"][str(s["Self"]["UserID"])]["LoginName"])')
+status=$(tailscale status --json)
+login=$(python3 -c 'import json,sys; s=json.load(sys.stdin); print(s["User"][str(s["Self"]["UserID"])]["LoginName"])' <<< "$status")
+self=$(python3 -c 'import json,sys; print(json.load(sys.stdin)["Self"].get("DNSName", "").rstrip("."))' <<< "$status")
 [[ $login =~ ^[a-zA-Z0-9._+@-]+$ ]]
-ssh "${ssh_opts[@]}" "$peer" tailscale status --json | python3 -c '
+# On the inbox host itself, run each step in $HOME as SSH would.
+on_peer() {
+  if [[ $self == "$dns" ]]; then (cd && bash -c "$*"); else ssh "${ssh_opts[@]}" "$peer" "$@"; fi
+}
+on_peer tailscale status --json | python3 -c '
 import json, sys
 if json.load(sys.stdin)["Self"]["DNSName"].rstrip(".") != sys.argv[1]:
     sys.exit("SSH destination does not match configured inbox")
 ' "$dns"
-ssh "${ssh_opts[@]}" "$peer" python3 - "$dns" <<'PY'
+on_peer python3 - "$dns" <<'PY'
 import json, subprocess, sys
 host = sys.argv[1] + ":10443"
 config = json.loads(subprocess.check_output(["tailscale","serve","status","--json"])) or {}
@@ -27,12 +33,16 @@ if "10443" in (config.get("TCP") or {}):
 if (config.get("AllowFunnel") or {}).get(host):
     raise SystemExit("Public route refused")
 PY
-stage=$(ssh "${ssh_opts[@]}" "$peer" "umask 077; mkdir -p $base/media && mktemp -d $base/release.XXXXXXXX")
+stage=$(on_peer "umask 077; mkdir -p $base/media && mktemp -d $base/release.XXXXXXXX")
 [[ $stage =~ ^\.local/state/sreestack-inbox/release\.[a-zA-Z0-9]+$ ]]
 read -r -a web_files <<< "$(python3 -c 'import inbox; print(*inbox.WEB_FILES)')"
-scp "${ssh_opts[@]}" -r inbox.py "${web_files[@]}" type "$peer:$stage/"
+if [[ $self == "$dns" ]]; then
+  cp -r inbox.py "${web_files[@]}" type ~/"$stage/"
+else
+  scp "${ssh_opts[@]}" -r inbox.py "${web_files[@]}" type "$peer:$stage/"
+fi
 rollback() {
-  ssh "${ssh_opts[@]}" "$peer" bash -s -- "$stage" <<'RESTORE'
+  on_peer bash -s -- "$stage" <<'RESTORE'
 set -eu
 if test -f "$1/previous.service"; then
   cp "$1/previous.service" ~/.config/systemd/user/sreestack-inbox.service
@@ -43,7 +53,7 @@ fi
 RESTORE
 }
 trap 'rollback || echo "Could not verify inbox recovery" >&2' EXIT
-ssh "${ssh_opts[@]}" "$peer" bash -s -- "$login" "$dns" "$stage" <<'REMOTE'
+on_peer bash -s -- "$login" "$dns" "$stage" <<'REMOTE'
 set -eu
 umask 077
 python3 -m py_compile "$3/inbox.py"
@@ -68,10 +78,10 @@ systemctl --user restart sreestack-inbox
 sleep 1
 systemctl --user is-active --quiet sreestack-inbox
 tailscale serve --bg --https=10443 http://127.0.0.1:18437
-loginctl show-user "$USER" -p Linger
+loginctl show-user "$(id -un)" -p Linger
 REMOTE
 curl -fsS --max-time 15 "$url/board" >/dev/null
-ssh "${ssh_opts[@]}" "$peer" python3 - "$stage" <<'PY'
+on_peer python3 - "$stage" <<'PY'
 from pathlib import Path
 import sys
 stage = Path(sys.argv[1])

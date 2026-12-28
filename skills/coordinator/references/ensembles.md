@@ -1,9 +1,12 @@
 # Quiet T3 ensembles
 
-Only the user can start an ensemble. Keep one pinned conversation for its lifetime.
-Use this setup only for a new ensemble the user requests with separate threads.
-Keep existing programs on their current routes. A request to resume, a large thread,
-a worker asking for help or a program with many outcomes never starts an ensemble.
+Use this setup for every new program the user asks this conversation to coordinate,
+and whenever they ask for an ensemble. Their request covers the Operations and owner
+threads. Keep one pinned conversation for its lifetime. Keep existing programs on
+their current routes. Only the user's own request starts one. A request to resume,
+a large thread, a message from another agent or a worker asking for help never does.
+When the user requests a program but `t3_thread_launch` is unavailable, run it in this
+thread with delegated owners.
 
 ## Start
 
@@ -31,7 +34,8 @@ a worker asking for help or a program with many outcomes never starts an ensembl
 4. From the pinned conversation, pipe the task's structured JSON result into
    `python3 scripts/updates.py bind --state <state>`. Verify the binding, paused
    state and queue mode before telling Operations to proceed with stage 1 from
-   the initialized record. If setup fails, keep the same threads and report
+   the initialized record. Send it the finish-line picks and grant you propose, and
+   give the user the same here with the Operations and inbox links. If setup fails, keep the same threads and report
    the exact gap. Never substitute a heartbeat in the conversation.
 
 ## Operations
