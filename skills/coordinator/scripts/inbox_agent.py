@@ -38,7 +38,7 @@ def quoted(value):
 
 def t3_cli():
     # T3CODE_CLI_PATH can name one T3 version, which an update removes.
-    cli = shutil.which("t3") or os.environ.get("T3CODE_CLI_PATH")
+    cli = shutil.which("t3") or shutil.which(os.environ.get("T3CODE_CLI_PATH", ""))
     if not cli:
         sys.exit("No T3 CLI on PATH. Replies could not reach the coordinator.")
     return cli

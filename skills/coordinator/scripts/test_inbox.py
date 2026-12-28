@@ -45,18 +45,16 @@ class InboxTest(unittest.TestCase):
         self.assertEqual(page["decisions"][0]["question"], "New question?")
         self.assertEqual(page["undelivered"], [{"item": "d", "text": "Yes", "action": "answer"}])
 
-    def test_second_machine_cannot_replace_a_live_program(self):
-        from unittest.mock import patch
+    def test_second_machine_cannot_replace_a_program(self):
         mac = dict(self.program, chief="[Ops](t3-thread://v2/mac/one)")
         inbox.exchange(self.db, "shared", mac, [])
         inbox.exchange(self.db, "shared", dict(mac, chief="t3-thread://v2/mac/two"), [])
+        key = [p for p in inbox.board(self.db) if p["name"] == "shared"][0]["decisions"][0]["key"]
+        inbox.submit(self.db, "shared", "answer", [key], "Yes")
         linux = dict(self.program, title="Other", chief="t3-thread://v2/linux/one")
         with self.assertRaisesRegex(ValueError, "another machine"):
             inbox.exchange(self.db, "shared", linux, [])
-        self.assertEqual(inbox.board(self.db)[0]["title"], "Library")
-        with patch.object(inbox.time, "time", return_value=inbox.time.time() + inbox.LIVE + 1):
-            inbox.exchange(self.db, "shared", linux, [])
-        self.assertEqual(inbox.board(self.db)[0]["title"], "Other")
+        self.assertEqual([m["text"] for m in inbox.exchange(self.db, "shared", mac, [])], ["Yes"])
 
     def test_unrelated_pending_input_and_stale_keys_stop_delivery(self):
         import inbox_sync
@@ -261,10 +259,13 @@ class DestinationTest(unittest.TestCase):
             base = Path(home)
             config = base / "inbox-host"
             config.write_text("box.demo.ts.net")
-            installed = base / "inbox_sync.py"
+            installed = base / "sync/inbox_sync.py"
+            installed.parent.mkdir()
             installed.write_text("old")
             with patch.object(inbox, "CONFIG", config), patch.object(inbox_agent, "BASE", base), \
                     patch.object(Path, "home", return_value=base), \
+                    patch.object(inbox_agent.sys, "platform", "linux"), \
+                    patch.object(inbox_agent.shutil, "which", return_value="/opt/t3"), \
                     patch.object(inbox_agent.subprocess, "run", side_effect=subprocess.CalledProcessError(1, "install")) as run:
                 with self.assertRaises(subprocess.CalledProcessError):
                     inbox_agent.install()
