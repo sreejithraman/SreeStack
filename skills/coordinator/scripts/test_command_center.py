@@ -1011,6 +1011,100 @@ class PrivateInboxTests(CommandCenterCase):
         self.assertIn('Publish?', page.text())
         self.assertIn('Synced just now', page.text())
 
+    def test_pager_follows_changes_in_another_tab_without_replacing_the_draft(self):
+        script = """
+          window.fetch=async()=>({ok:true,json:async()=>[{name:'app',title:'Journal',synced:1000,work:[],
+            decisions:['First','Second','Third'].map(id=>({id,key:id,question:id}))}]})
+        """
+        a = self.open_page(PHONE, script)
+        b = self.open_page(PHONE, script, context=a.context)
+        a.click('.message')
+        b.click('.message:nth-child(2)')
+        self.assertIn('1 / 3', a.text())
+        a.run("""
+          window.field=document.querySelector('textarea')
+          field.focus()
+          field.value='Question'
+          field.dispatchEvent(new Event('input'))
+          window.changed=new Promise(resolve=>window.addEventListener('storage',()=>resolve(true),{once:true}))
+          true
+        """)
+        b.click('.later')
+        self.assertTrue(a.run("changed"))
+        self.assertIn('1 / 2', a.text())
+        self.assertTrue(a.run("document.activeElement===field && field.value==='Question'"))
+        a.click('[aria-label=Next]')
+        self.assertEqual(a.run("document.querySelector('article h2').innerText"), 'Third')
+        a.click('[aria-label=Previous]')
+        self.assertEqual(a.run("document.querySelector('textarea').value"), 'Question')
+
+    def test_answer_receipt_survives_failed_refresh_and_recovers(self):
+        page = self.open_page(PHONE, """
+          window.posts=0
+          window.offline=false
+          window.card={id:'a',key:'v1',question:'Publish?',replies:[],
+            options:[{label:'Wait',recommended:true,reversible:true}]}
+          window.fetch=async path=>{
+            if (path==='/reply') {
+              posts++
+              offline=true
+              card.replies.push({action:'answer',text:'Wait',sent:true})
+              return {ok:true}
+            }
+            if (offline) throw Error('offline')
+            return {ok:true,json:async()=>[{title:'App',name:'app',decisions:[structuredClone(card)],work:[],synced:100}]}
+          }
+        """)
+        page.click('.message')
+        page.run("load()")
+        page.click('.actions .primary')
+        self.assertIn('Offline', page.text())
+        self.assertIn('Saved', page.text())
+        page.click('.message')
+        self.assertIn('Wait', page.run("document.querySelector('.reply').innerText"))
+        self.assertFalse(page.run("!!document.querySelector('.actions button,textarea,.choice input:enabled')"))
+        page.run("window.offline=false;load()")
+        self.assertIn('Sent to T3', page.text())
+        self.assertNotIn('Offline', page.text())
+        self.assertEqual(page.run("posts"), 1)
+
+    def test_slow_polls_finish_and_forced_refresh_supersedes_an_older_poll(self):
+        page = self.open_page(PHONE, """
+          window.requests=[]
+          window.fetch=()=>new Promise(resolve=>requests.push(title=>resolve({
+            ok:true,json:async()=>[{name:'app',title,synced:100,work:[],decisions:[{key:'a',question:title}]}]
+          })))
+        """)
+        page.run("load();requests[0]('First');true")
+        self.assertIn('First', page.text())
+        self.assertEqual(page.run('requests.length'), 1)
+        page.run("load();load();requests[1]('Second');true")
+        self.assertIn('Second', page.text())
+        page.run("load();load(true);requests[3]('Newest');true")
+        page.run("requests[2]('Older');true")
+        self.assertIn('Newest', page.text())
+        self.assertNotIn('Older', page.text())
+
+    def test_navigation_during_save_cannot_misattribute_the_receipt(self):
+        page = self.open_page(PHONE, """
+          window.cards=['First','Second'].map(id=>({id,key:id,question:id,replies:[]}))
+          window.fetch=async path=>path==='/reply'?new Promise(resolve=>window.finish=()=>{
+            cards[0].replies.push({text:'Yes',action:'answer',sent:false})
+            resolve({ok:true})
+          }):{ok:true,json:async()=>[{name:'app',title:'App',synced:100,work:[],decisions:structuredClone(cards)}]}
+        """)
+        page.click('.message')
+        page.run("document.querySelector('textarea').value='Yes';document.querySelector('.composer .primary').click()")
+        page.click('[aria-label=Next]')
+        self.assertIn('Second', page.text())
+        self.assertTrue(page.run("document.querySelector('#content').inert"))
+        page.run("finish()")
+        self.assertFalse(page.run("document.querySelector('#content').inert"))
+        self.assertIn('Second', page.text())
+        self.assertNotIn('Saved', page.text())
+        page.click('.back')
+        self.assertIn('Yes', page.text())
+
     def test_later_in_two_tabs_does_not_overwrite_other_choices(self):
         script = """
           window.fetch=async()=>({ok:true,json:async()=>[{name:'app',title:'Journal',synced:1000,work:[],
@@ -1090,6 +1184,7 @@ class PrivateInboxTests(CommandCenterCase):
           window.requests = []
           window.fetch = async path => {requests.push(path);return {ok:true,json:async()=>[]}}
         """)
+        self.assertIn("Waiting for the first program", page.text())
         self.assertNotIn("Components", page.text())
         page.navigate(page.run("new URL('components.html', location.href).href"))
         self.assertIn("Components", page.text())
@@ -1149,7 +1244,7 @@ class PrivateInboxTests(CommandCenterCase):
             options:[{label:'Photos',effect:'Show all',recommended:true,reversible:true,image:'files/grid.png'},
                      {label:'Map',effect:'Show locations',reversible:true,image:'files/map.png'}]}
           window.fetch=async (path,request)=>{
-            if (request) {
+            if (path==='/reply') {
               const action=JSON.parse(request.body)
               submissions.push(action)
               first.replies.push(action)
@@ -1225,7 +1320,7 @@ class PrivateInboxTests(CommandCenterCase):
         page = self.open_page(PHONE, """
           window.submissions = []
           window.fetch = async (path, request) => {
-            if (request) submissions.push(JSON.parse(request.body))
+            if (path==='/reply') submissions.push(JSON.parse(request.body))
             return {ok:true,json:async()=>[{
               title:'Photos',name:'photos',goal:'Sync on Wi-Fi',synced:1000,
               decisions:[{question:'Publish?',key:'d',options:[],replies:[]}],

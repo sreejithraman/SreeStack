@@ -2,39 +2,47 @@ const nav = document.querySelector('nav')
 const content = document.querySelector('#content')
 const notice = document.querySelector('#status')
 const {decision,review,progress,clearDraft} = createViews(submit)
-let pages = [], busy = false
+let pages = [], busy = false, refresh
 async function submit(p, action, items, text = '') {
   if (busy) return
-  busy = true
-  const origin = content.querySelector('article')
   const route = location.hash
-  origin.setAttribute('aria-busy','true')
-  const controls = origin.querySelectorAll('button:enabled,select:enabled,textarea:enabled,input:enabled')
-  controls.forEach(b=>b.disabled=true)
+  const [item] = items
+  const label = item.question || item.title
+  busy = content.inert = true
+  refresh?.abort()
+  refresh = null
+  notice.classList.remove('error')
+  notice.textContent = 'Saving · '+label
   try {
     const response = await fetch('/reply', {method:'POST', headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({name:p.name,action,keys:items.map(i=>i.key),text})})
-    if (!response.ok) throw Error(response.status === 409 ? 'This item changed. Refresh before replying.' : 'Could not save. Try again.')
-    if (action !== 'seen') clearDraft(p,items[0])
-    notice.classList.remove('error')
-    notice.textContent = action === 'seen' ? 'Marked reviewed.' : 'Saved · check the inbox for delivery status'
-    setTimeout(()=>{ if (notice.textContent.startsWith('Marked') || notice.textContent.startsWith('Saved')) notice.textContent='' },4500)
-    if (await load(true) && action==='answer' && location.hash===route) {
-      const project = pages.find(p=>p.name===new URLSearchParams(route.split('?')[1]).get('project'))
-      const next = queues(project?[project]:pages).Inbox.find(x=>queueName(x)==='open' &&
-        !(x.p.name===p.name && x.d.key===items[0].key))
-      navigate(next?messageURL(next.id,project):'#inbox'+suffix(project),true)
-      notice.textContent = 'Saved · check the inbox for delivery status'
+      signal:AbortSignal.timeout(45000),body:JSON.stringify({name:p.name,action,keys:items.map(i=>i.key),text})})
+    if (!response.ok) {
+      notice.classList.add('error')
+      notice.textContent = (response.status===409?'Item changed. Refresh before replying.':'Could not save. Try again.')+' · '+label
+      return
     }
-  } catch(e) {
+  } catch {
     notice.classList.add('error')
-    notice.textContent = e.message
+    notice.textContent = 'Save unconfirmed. Refresh to check · '+label
+    return
+  } finally {
+    busy = content.inert = false
   }
-  finally {
-    busy = false
-    origin.removeAttribute('aria-busy')
-    controls.forEach(b=>b.disabled=false)
+
+  if (action!=='seen') clearDraft(p,item)
+  const stayed = location.hash===route
+  if (action==='answer') {
+    item.replies = [...item.replies || [],{action,text,sent:false}]
+    if (stayed) {
+      const project = pages.find(p=>p.name===new URLSearchParams(route.split('?')[1]).get('project'))
+      const next = queues(project?[project]:pages).Inbox.find(x=>queueName(x)==='open')
+      navigate(next?messageURL(next.id,project):'#inbox'+suffix(project),true)
+    } else draw()
   }
+  const message = (action==='seen'?'Marked reviewed · ':'Saved · ')+label
+  notice.textContent = stayed?message:''
+  setTimeout(()=>{ if (notice.textContent===message) notice.textContent='' },4500)
+  load(action!=='answer' && stayed)
 }
 function queues(programs) {
   const lists = {Inbox:[],Review:[],Progress:[]}
@@ -84,11 +92,8 @@ window.addEventListener('storage',event=>{
   if (event.key && !event.key.startsWith(laterPrefix)) return
   if (event.key) localLater.delete(event.key)
   else localLater.clear()
-  const toggle = content.querySelector('.later')
-  if (toggle) {
-    if (!event.key || toggle.dataset.key===event.key)
-      toggle.textContent = event.newValue?'Bring back':'Later'
-  } else if (content.querySelector('.hero') && !document.querySelector('dialog[open]')) draw()
+  if (refreshPager) refreshPager()
+  else if (content.querySelector('.hero') && !document.querySelector('dialog[open]')) draw()
 })
 const scope = document.querySelector('#scope')
 const suffix = p => p?'?project='+encodeURIComponent(p.name):''
@@ -135,7 +140,7 @@ function navigate(url,replace=false) {
 }
 function visit() {
   document.querySelectorAll('dialog[open]').forEach(d=>d.close())
-  notice.textContent = ''
+  if (!busy) notice.textContent = ''
   draw()
   const target = content.querySelector('input[type=search], .message[aria-current]') || content.querySelector('h2')
   if (target?.tagName==='H2') target.tabIndex = -1
@@ -163,24 +168,29 @@ function backToInbox(project) {
   icon(back,'left')
   back.append('Inbox')
 }
-function pageThrough(list,index,project,isReview) {
-  const entry = list[index]
-  const url = i=>isReview?'#review/'+encodeURIComponent(list[i].id)+suffix(project):messageURL(list[i].id,project)
+let refreshPager
+function pageThrough(entries,entry,project,isReview) {
   if (!isReview) selected = entry.id
   document.title = (entry.title || entry.d.question)+' · Coordinator'
-  if (list.length>1) {
+  const article = el(content,'article',null,isReview?'review':'letter')
+  entry.render(article)
+  const toggle = !isReview && !answerFor(entry.d) && button(article.querySelector('.actions'),'',()=>toggleLater(entry,project))
+  if (toggle) toggle.className = 'later'
+  function update() {
+    nav.querySelector('.steps')?.remove()
+    const queue = isReview ? null : queueName(entry)
+    if (toggle) toggle.textContent = queue==='later'?'Bring back':'Later'
+    const list = isReview ? entries : entries.filter(x=>queueName(x)===queue)
+    if (list.length<2) return
+    const index = list.indexOf(entry)
+    const url = i=>isReview?'#review/'+encodeURIComponent(list[i].id)+suffix(project):messageURL(list[i].id,project)
     const steps = el(nav,'div',null,'steps')
     control(steps,'Previous','left',()=>navigate(url(index-1),true)).disabled = index===0
     el(steps,'span',(index+1)+' / '+list.length)
     control(steps,'Next','right',()=>navigate(url(index+1),true)).disabled = index===list.length-1
   }
-  const article = el(content,'article',null,isReview?'review':'letter')
-  entry.render(article)
-  if (!isReview && ['open','later'].includes(queueName(entry))) {
-    const toggle = button(article.querySelector('.actions'),isLater(entry)?'Bring back':'Later',()=>toggleLater(entry,project))
-    toggle.className = 'later'
-    toggle.dataset.key = laterKey(entry)
-  }
+  update()
+  if (toggle) refreshPager = update
 }
 
 function showBatches(parent,batches,project) {
@@ -333,6 +343,7 @@ function browse(lists,project,historyOnly) {
 }
 
 function draw() {
+  refreshPager = null
   const [path,query] = location.hash.split('?')
   const name = new URLSearchParams(query).get('project')
   const project = pages.find(p=>p.name===name) || null
@@ -361,49 +372,50 @@ function draw() {
     const index = path==='#review'?0:list.findIndex(x=>path.split('/')[1]===encodeURIComponent(x.id))
     if (list[index]) {
       backToInbox(project)
-      const group = reviewRoute?list:list.filter(x=>queueName(x)===queueName(list[index]))
-      return pageThrough(group,group.indexOf(list[index]),project,reviewRoute)
+      return pageThrough(list,list[index],project,reviewRoute)
     }
     history.replaceState(null,'','#inbox'+suffix(project))
   }
   home(lists,project)
 }
 const signature = list => JSON.stringify(list.map(({synced,...p})=>p))
-let latestLoad = 0
 async function load(force=false) {
-  if (busy && !force) return
-  const request = ++latestLoad
+  if (busy || (refresh && !force)) return
+  refresh?.abort()
+  const request = new AbortController()
+  refresh = request
+  const timeout = setTimeout(()=>request.abort(),45000)
   try {
-    const res = await fetch('/board')
+    const res = await fetch('/board',{signal:request.signal})
     if (!res.ok) throw Error()
     const next = await res.json()
-    if (request!==latestLoad || (busy && !force)) return
+    if (request.signal.aborted) return
     const same = signature(next)===signature(pages)
     if (!force && !same && (document.querySelector('textarea:focus,input:focus,details[open],dialog[open]') ||
         [...document.querySelectorAll('video')].some(v=>!v.paused))) {
       stamp.replaceChildren()
-      button(stamp,'Updates available · Refresh',()=>{ if (!busy) load(true) })
+      button(stamp,'Updates available · Refresh',()=>load(true))
       return
     }
     const oldest = Math.min(...next.map(p=>p.synced))
     const age = Math.floor((Date.now()/1000-oldest)/60)
     stamp.textContent = !next.length?'':age<1?'Synced just now':age<60?'Synced '+age+'m ago':age<1440?'Synced '+Math.floor(age/60)+'h ago':'Synced '+new Date(oldest*1000).toLocaleDateString()
     stamp.classList.toggle('stale',age>5)
-    if (notice.textContent.startsWith('Offline')) notice.textContent=''
     if (!force && same) {
-      pages = next
+      pages.forEach((p,i)=>p.synced=next[i].synced)
       const time = content.querySelector('time[data-project]')
       if (time) time.textContent = syncTime(pages.find(p=>p.name===time.dataset.project))
       return
     }
     pages=next
   } catch {
-    if (request!==latestLoad) return
-    stamp.textContent='Offline'
+    if (request!==refresh || busy) return
+    stamp.textContent='Offline · reconnect to refresh'
     stamp.classList.add('stale')
-    notice.classList.add('error')
-    notice.textContent='Offline · reconnect to refresh or reply.'
     return
+  } finally {
+    clearTimeout(timeout)
+    if (request===refresh) refresh = null
   }
   draw()
   return true
