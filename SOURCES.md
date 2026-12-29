@@ -355,6 +355,7 @@ using Git history. Discovery and invocation settings remain unchanged.
 - [lauren / empirical review post](https://x.com/poteto/status/2117437607940681849) and [clarification](https://x.com/poteto/status/2117440753551204735) — conceptual input, read with the user's supplied history assessment on 2026-11-03. No post text copied.
 - [Alex Hillman / between-turn judge post](https://x.com/alexhillman/status/2111972827452612679) — conceptual input for decision triage, read 2026-11-04. No post text copied.
 - [DeepSeek / dsh-superagent-prototype](https://github.com/deepseek-ai/dsh-superagent-prototype/tree/8c32a9dc5d72c033816c6a8110b37f40cf94fba4) — conceptual input reviewed at `8c32a9dc5d72c033816c6a8110b37f40cf94fba4`: `docs/000-philosophy.md`, `docs/001-domain.md`, `docs/003-execution.md`, `docs/004-prompts.md`, and the `prompts/` role, dispatch, work, reply, handoff, scope, communication, and delivery instructions. Informs Coordinator, Implement, shared delegation guidance, and Show Me; no code or prose copied.
+- [Letta / Studying Swarm Architectures](https://www.letta.com/blog/studying-swarm-architectures/) — conceptual input for direct communication between related owners (December 2026). No text copied.
 - [Git-on-my-level / agent-condom](https://github.com/Git-on-my-level/agent-condom/tree/69272348c1d6857273b8709477622e48644487a7) — conceptual input reviewed at `69272348c1d6857273b8709477622e48644487a7`: `README.md`, `SPEC.md`, `packs/default_judge_prompt.md`, `packs/swe-ops.toml`, and `skills/acdm/SKILL.md`. Informs decide-by-default reserved-class triage, `bounce`, the 30-second stranger test, standing approvals (`--remember` and `record.py approval`), `supersedes`, and Inbox cap discipline in Coordinator and `instructions/AGENTS.md`; no code or prose copied.
 - [Lucide Icons](https://lucide.dev/guide/lucide/getting-started) — external browser dependency, version `1.67.0`, loaded asynchronously from `https://cdn.jsdelivr.net/npm/lucide@1.67.0/dist/umd/lucide.min.js` with SHA-384 integrity and no referrer. No Lucide source assets or license text are vendored. [Upstream package license](https://cdn.jsdelivr.net/npm/lucide@1.67.0/LICENSE) covers ISC and applicable Feather MIT notices.
 
@@ -372,7 +373,7 @@ explicit user request). A **program** starts for 3+ outcomes, outcomes with
 cross-owner dependencies or provisional stacks, async multi-turn work the user is
 stepping away from, or an explicit program request; only programs get the record,
 command center, Inbox, grant, and heartbeat. Coordinator threads never edit
-project files directly. The coordinator owns thread messaging, recovery,
+project files directly. The coordinator owns dispatch, recovery,
 supervision, canary-first launch on 3+ homogeneous outcomes, artifact-based
 stall detection, decisions, acceptance, landing releases, and user updates. Each
 program outcome runs through one Implement owner in a worktree. Ensemble owners
@@ -385,7 +386,9 @@ are adopted, never duplicated.
 messages and resumes never start one. The pinned conversation
 and unpinned Operations thread share a group and committed record. Operations
 is the sole writer and receives owner reports, PR watches, inbox replies and
-heartbeats. A local outbox in the record's Git directory batches decisions,
+heartbeats. Operations names related owners who may exchange evidence directly
+when it changes current work. Reports, decisions and landing releases stay with
+Operations. A local outbox in the record's Git directory batches decisions,
 visual reviews, regressions, explicit milestones and risks, and completion.
 The conversation receives completion only for the record checked at turn-end.
 Operations runs a disabled, conversation-bound automation on demand via T3 MCP.
