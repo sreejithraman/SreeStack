@@ -7,6 +7,7 @@ import inbox
 class InboxTest(unittest.TestCase):
     def setUp(self):
         self.db = sqlite3.connect(":memory:")
+        self.addCleanup(self.db.close)
         self.program = dict(title="Library", goal="Browse photos", chief="thread",
                             work=[dict(id="a", title="Gallery", state="landed"),
                                   dict(id="b", title="Search", state="done")],
@@ -15,6 +16,18 @@ class InboxTest(unittest.TestCase):
 
     def sync(self):
         return inbox.exchange(self.db, "project", self.program, [])
+
+    def test_only_one_answer_per_version_across_tabs_and_retries(self):
+        key = inbox.board(self.db)[0]["decisions"][0]["key"]
+        inbox.submit(self.db, "project", "answer", [key], "Grid")
+        [message] = self.sync()
+        inbox.exchange(self.db, "project", self.program, [message["id"]])
+        with self.assertRaises(ValueError):
+            inbox.submit(self.db, "project", "answer", [key], "List")
+        inbox.submit(self.db, "project", "answer", [key], "Grid")
+        self.assertEqual(self.sync(), [])
+        self.assertEqual(inbox.board(self.db)[0]["decisions"][0]["replies"],
+                         [dict(text="Grid", action="answer", sent=True)])
 
     def test_settled_answers_are_read_only_and_do_not_change_open_reply_keys(self):
         import inbox_sync
@@ -26,10 +39,13 @@ class InboxTest(unittest.TestCase):
             record = Program(Path(temp))
             target = inbox.Destination("box.demo.ts.net")
             self.program["hosting"] = target.url
+            self.program["decisions"].append(dict(id="q", question="Color?", status="open"))
             record.write(self.program, "2026-12-26T12:00:00Z")
             data, _ = inbox_sync.snapshot(Path(temp), target)
             inbox.exchange(self.db, "project", data, [])
             key = inbox.board(self.db)[0]["decisions"][0]["key"]
+            old_key = inbox.board(self.db)[0]["decisions"][1]["key"]
+            self.program["decisions"].pop()
             self.program["decisions"].extend([
                 dict(id="b", status="bounced", question="Premature?"),
                 dict(id="q", question="Color?", date="2026-12-26T11:00:00Z", status="answered",
@@ -44,12 +60,14 @@ class InboxTest(unittest.TestCase):
             user, agent = page["history"]
             self.assertEqual((user["answer"], user["applied"]), ("Blue", False))
             self.assertEqual((agent["answer"], agent["applied"]), ("No", True))
+            from render_dashboard import revision
             self.assertIn("Reopen this decision.", agent["reopen"])
+            self.assertIn(f'(revision {revision(self.program["decisions"][-1])})', agent["reopen"])
             self.assertNotIn("answerSource", user)
             self.assertNotIn("basis", agent)
             self.assertNotIn("key", user)
             with self.assertRaises(ValueError):
-                inbox.submit(self.db, "project", "answer", ["q"], "Red")
+                inbox.submit(self.db, "project", "answer", [old_key], "Red")
 
     def test_batch_only_marks_seen_versions(self):
         items = inbox.board(self.db)[0]["work"]

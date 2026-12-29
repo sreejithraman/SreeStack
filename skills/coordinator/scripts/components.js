@@ -19,9 +19,7 @@ const icons = {
   search:'M20 20l-5-5M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0',
   down:'M6 9l6 6 6-6',
   shared:'M3 5h18v12H3zM8 21h8M12 17v4',
-  swap:'M4 8h16l-5-5 M20 16H4l5 5',
   plus:'M12 5v14 M5 12h14',
-  Progress: 'M4 20v-6 M12 20V4 M20 20V9',
   arrow: 'M4 12h16m-6-6 6 6-6 6',
   right: 'M9 5l7 7-7 7', left: 'M15 5l-7 7 7 7',
   check: 'M4 12l5 5L20 6', close:'M6 6l12 12M18 6 6 18',
@@ -127,15 +125,17 @@ function optionMedia(d,option) {
   const file = option.image?.split('/').pop()
   return file && d.media?.find(m=>m.file===file)
 }
+const answerFor = d => d.replies?.findLast(r=>r.action==='answer')
+const decisionTime = value => new Date(/^\d{4}-\d{2}-\d{2}$/.test(value)?value+'T00:00:00':value)
 function choices(box,d,selection,pick) {
   const options = el(box,'div',null,'choices')
   options.setAttribute('role','radiogroup')
   options.setAttribute('aria-label',d.question)
   const actions = el(box,'div',null,'actions')
   if (!d.options?.length) return
-  let selected
-  const send = button(actions,'Choose an option',()=>pick(selected),true)
-  send.disabled = true
+  const saved = answerFor(d)
+  const send = !saved && button(actions,'Choose an option',()=>pick(d.options[selection.index]),true)
+  if (send) send.disabled = true
   for (const [index,o] of d.options.entries()) {
     const choice = el(options,'div',null,'choice')
     const label = el(choice,'label')
@@ -148,9 +148,13 @@ function choices(box,d,selection,pick) {
     if (photo) evidence(choice,{media:[{...photo,caption:photo.caption || o.label}]})
     el(choice,'small',o.effect)
     if (!o.reversible) el(choice,'em','Hard to undo')
+    if (saved) {
+      radio.disabled = true
+      radio.checked = saved.text===o.label
+      continue
+    }
     radio.onchange = ()=>{
       selection.index = index
-      selected = o
       send.textContent = o.label
       send.disabled = false
     }
@@ -166,12 +170,12 @@ function messageRow(parent,p,d,url) {
   const body = el(a,'div')
   heading(body,p.title)
   el(body,'h3',d.question)
-  const pending = d.replies?.findLast(r=>r.action==='answer')
+  const pending = answerFor(d)
   const preview = d.explanation || d.recommendation || d.options?.find(o=>o.recommended)?.label || (!d.context?.length && p.goal)
   if (pending) {
     el(body,'p',pending.text,'preview')
     if (!pending.sent) el(body,'p','Waiting for T3 delivery','pending')
-    else if (!d.escalation) el(body,'p','Sent to T3 · awaiting decision','pending')
+    if (!d.escalation) el(body,'p','Confirm reserved actions in T3','pending')
   } else {
     for (const text of new Set([d.context?.[0],preview])) {
       if (text) el(body,'p',text,'preview')
@@ -180,7 +184,7 @@ function messageRow(parent,p,d,url) {
   if (!d.date && !d.media?.length) return a
   const side = el(a,'div',null,'attachments')
   if (d.date) {
-    const time = el(side,'time',new Date(d.date).toLocaleDateString(undefined,{month:'short',day:'numeric'}))
+    const time = el(side,'time',decisionTime(d.date).toLocaleDateString(undefined,{month:'short',day:'numeric'}))
     time.dateTime = d.date
   }
   if (d.media?.length) {
@@ -271,7 +275,10 @@ function createViews(submit) {
       const note = el(parent,'div',null,'reply')
       el(note,'small',r.sent?'Sent to T3':'Saved · awaiting delivery')
       el(note,'p',r.text)
-      if (item.escalation && r.action==='answer') el(note,'small','Confirm reserved actions in T3')
+    }
+    if (decision && answerFor(item)) {
+      el(parent,'p','To change your answer, reply directly in T3.','pending')
+      return
     }
     const id = p.name + '/' + item.key
     if (!decision) {
@@ -322,11 +329,11 @@ function createViews(submit) {
     const attached = new Set(d.options?.map(o=>optionMedia(d,o)))
     evidence(box,{...d,media:d.media?.filter(m=>!attached.has(m))})
     more(box,d,[...new Set([...background,p.goal])].filter(text=>text!==summary),true)
-    const held = d.blocks?.map(b=>p.work.find(w=>w.id===b.id)?.title).filter(Boolean)
-    if (held?.length) callout(box,'Waiting on this choice',held.join(' · '))
+    const gates = d.blocks?.map(b=>[p.work.find(w=>w.id===b.id)?.title || b.id,b.phase].filter(Boolean).join(' · '))
+    if (gates?.length) callout(box,'What this blocks',gates.join('\n'))
     callout(box,'Recommendation',d.recommendation)
     callout(box,'While you decide',d.meanwhile)
-    if (d.escalation) el(box,'p','Reserved actions need confirmation in T3.','pending')
+    el(box,'p',d.escalation?'Confirm this action in T3.':'Confirm reserved actions in T3.','pending')
     const key = p.name + '/' + d.key
     if (!selections.has(key)) selections.set(key,{})
     choices(box,d,selections.get(key),o=>{

@@ -17,14 +17,14 @@ async function submit(p, action, items, text = '') {
     if (!response.ok) throw Error(response.status === 409 ? 'This item changed. Refresh before replying.' : 'Could not save. Try again.')
     if (action !== 'seen') clearDraft(p,items[0])
     notice.classList.remove('error')
-    notice.textContent = action === 'seen' ? 'Marked reviewed.' : 'Saved · waiting for T3 delivery'
+    notice.textContent = action === 'seen' ? 'Marked reviewed.' : 'Saved · check the inbox for delivery status'
     setTimeout(()=>{ if (notice.textContent.startsWith('Marked') || notice.textContent.startsWith('Saved')) notice.textContent='' },4500)
     if (await load(true) && action==='answer' && location.hash===route) {
       const project = pages.find(p=>p.name===new URLSearchParams(route.split('?')[1]).get('project'))
       const next = queues(project?[project]:pages).Inbox.find(x=>queueName(x)==='open' &&
         !(x.p.name===p.name && x.d.key===items[0].key))
       navigate(next?messageURL(next.id,project):'#inbox'+suffix(project),true)
-      notice.textContent = 'Saved · waiting for T3 delivery'
+      notice.textContent = 'Saved · check the inbox for delivery status'
     }
   } catch(e) {
     notice.classList.add('error')
@@ -57,24 +57,39 @@ function queues(programs) {
 }
 const stamp = document.querySelector('#stamp')
 const tools = document.querySelector('#tools')
-const later = new Set()
+const localLater = new Map()
 let selected, search = '', author = 'All'
-const storageKey = 'coordinator-later'
-try {
-  for (const key of JSON.parse(localStorage.getItem(storageKey) || '[]')) later.add(key)
-} catch {}
+const laterPrefix = 'coordinator-later/'
+function isLater(entry) {
+  const key = laterKey(entry)
+  if (localLater.has(key)) return localLater.get(key)
+  try { return localStorage.getItem(key)==='1' }
+  catch { return false }
+}
 
 function toggleLater(entry,project) {
   const key = laterKey(entry)
-  if (later.has(key)) later.delete(key)
-  else later.add(key)
-  navigate('#inbox'+suffix(project),true)
+  const save = !isLater(entry)
   try {
-    localStorage.setItem(storageKey,JSON.stringify([...later]))
+    if (save) localStorage.setItem(key,'1')
+    else localStorage.removeItem(key)
+    localLater.delete(key)
   } catch {
-    notice.textContent = 'Later is available only until you reload this page.'
+    localLater.set(key,save)
   }
+  navigate('#inbox'+suffix(project),true)
+  if (localLater.has(key)) notice.textContent = 'Later is available only until you reload this page.'
 }
+window.addEventListener('storage',event=>{
+  if (event.key && !event.key.startsWith(laterPrefix)) return
+  if (event.key) localLater.delete(event.key)
+  else localLater.clear()
+  const toggle = content.querySelector('.later')
+  if (toggle) {
+    if (!event.key || toggle.dataset.key===event.key)
+      toggle.textContent = event.newValue?'Bring back':'Later'
+  } else if (content.querySelector('.hero') && !document.querySelector('dialog[open]')) draw()
+})
 const scope = document.querySelector('#scope')
 const suffix = p => p?'?project='+encodeURIComponent(p.name):''
 const messageURL = (id,p) => '#inbox/'+encodeURIComponent(id)+suffix(p)
@@ -162,8 +177,9 @@ function pageThrough(list,index,project,isReview) {
   const article = el(content,'article',null,isReview?'review':'letter')
   entry.render(article)
   if (!isReview && ['open','later'].includes(queueName(entry))) {
-    const buttonRow = article.querySelector('.actions') || article
-    button(buttonRow,later.has(laterKey(entry))?'Bring back':'Later',()=>toggleLater(entry,project)).className='later'
+    const toggle = button(article.querySelector('.actions'),isLater(entry)?'Bring back':'Later',()=>toggleLater(entry,project))
+    toggle.className = 'later'
+    toggle.dataset.key = laterKey(entry)
   }
 }
 
@@ -187,11 +203,11 @@ function showBatches(parent,batches,project) {
 function showProject(parent,p) {
   projectRow(parent,p,()=>navigate('#progress'+suffix(p)))
 }
-const laterKey = ({p,d})=>p.name+'/'+d.key
+const laterKey = ({p,d})=>laterPrefix+p.name+'/'+d.key
 function queueName(entry) {
-  const answer = entry.d.replies?.findLast(r=>r.action==='answer')
+  const answer = answerFor(entry.d)
   if (answer) return answer.sent && entry.d.escalation?'confirm':'sent'
-  return later.has(laterKey(entry))?'later':'open'
+  return isLater(entry)?'later':'open'
 }
 function home(lists,project) {
   const missed = lists.Progress.flatMap(p=>(p.undelivered || []).map(r=>({p,r})))
@@ -203,17 +219,16 @@ function home(lists,project) {
       el(panel,'p',r.text)
     }
   }
-  const open = lists.Inbox.filter(x=>queueName(x)==='open')
-  const saved = lists.Inbox.filter(x=>queueName(x)==='later')
-  const confirmations = lists.Inbox.filter(x=>queueName(x)==='confirm')
-  const sent = lists.Inbox.filter(x=>queueName(x)==='sent')
+  const groups = {open:[],later:[],confirm:[],sent:[]}
+  for (const entry of lists.Inbox) groups[queueName(entry)].push(entry)
+  const {open,later:saved,confirm:confirmations,sent} = groups
   const head = el(content,'div',null,'row hero')
-  el(head,'h2',open.length?'Needs you':confirmations.length?'Confirm in T3':'All caught up')
+  el(head,'h2',open.length?'Needs you':confirmations.length?'Confirm in T3':sent.length?'Waiting for T3':'All caught up')
   if (open.length) {
     const start = button(head,'Review '+open.length,()=>navigate(messageURL(open[0].id,project)),true)
     icon(start,'arrow')
     inbox(content,open,project)
-  } else if (!confirmations.length) el(content,'p',saved.length?'Your saved decisions are still waiting.':'Nothing needs your decision.','summary')
+  } else if (!confirmations.length && !sent.length) el(content,'p',saved.length?'Your saved decisions are still waiting.':'Nothing needs your decision.','summary')
   if (confirmations.length) {
     if (open.length) el(content,'h2','Confirm in T3','group')
     el(content,'p','Your answers reached T3. These actions are still on hold.','summary')
@@ -225,7 +240,7 @@ function home(lists,project) {
     inbox(panel,saved,project)
   }
   if (sent.length) {
-    el(content,'h2','Waiting for T3','group')
+    if (open.length || confirmations.length) el(content,'h2','Waiting for T3','group')
     inbox(content,sent,project)
   }
   const running = lists.Progress.filter(p=>p.work.some(w=>!complete(w) && w.state!=='scrapped'))
@@ -245,16 +260,21 @@ function home(lists,project) {
     el(panel,'summary','Other projects · '+other.length)
     for (const p of other) showProject(panel,p)
   }
-  button(content,'Decision history',()=>navigate('#history'+suffix(project))).className='history-link'
+  button(content,'Decision history',()=>openBrowse('history',project)).className='history-link'
 }
 
+function openBrowse(route,project) {
+  search = ''
+  author = 'All'
+  navigate('#'+route+suffix(project))
+}
 function historyRow(parent,p,d) {
   const row = el(parent,'div',null,'receipt')
   const who = d.status==='answered'?'You':'Coordinator'
   el(row,'small',[p.title,who,d.applied?'Applied':'Awaiting application'].join(' · '))
   el(row,'h3',d.question)
   el(row,'p',d.answer)
-  el(row,'small','Asked '+new Date(d.date).toLocaleDateString())
+  el(row,'small','Asked '+decisionTime(d.date).toLocaleDateString())
   if (!d.reopen) return
   const copy = button(row,'Copy to reopen in T3',async()=>{
     try {
@@ -291,7 +311,7 @@ function browse(lists,project,historyOnly) {
       showBatches(matches,lists.Review.filter(({p,title,items})=>has(p.title,title,...items.map(w=>w.title))),project)
     }
     const records = lists.Progress.flatMap(p=>(p.history || []).map(d=>({p,d})))
-    records.sort((a,b)=>b.d.date.localeCompare(a.d.date))
+    records.sort((a,b)=>decisionTime(b.d.date)-decisionTime(a.d.date))
     for (const {p,d} of records) {
       if (historyOnly && author!=='All' && (author==='You')!==(d.status==='answered')) continue
       if (has(p.title,d.question,d.answer)) historyRow(matches,p,d)
@@ -321,11 +341,7 @@ function draw() {
   for (const container of [scope,nav,content,tools]) container.replaceChildren()
   scopeHeading(project,['#history','#search'].includes(path)?path:'#inbox')
   for (const [route,label] of [['search','Search'],['history','History']]) {
-    const action = control(tools,label,route,()=>{
-      search = ''
-      author = 'All'
-      navigate('#'+route+suffix(project))
-    })
+    const action = control(tools,label,route,()=>openBrowse(route,project))
     el(action,'span',label)
   }
   if (!pages.length) return el(content,'h2','Waiting for the first program')
@@ -353,26 +369,36 @@ function draw() {
   home(lists,project)
 }
 const signature = list => JSON.stringify(list.map(({synced,...p})=>p))
+let latestLoad = 0
 async function load(force=false) {
+  if (busy && !force) return
+  const request = ++latestLoad
   try {
     const res = await fetch('/board')
     if (!res.ok) throw Error()
     const next = await res.json()
+    if (request!==latestLoad || (busy && !force)) return
+    const same = signature(next)===signature(pages)
+    if (!force && !same && (document.querySelector('textarea:focus,input:focus,details[open],dialog[open]') ||
+        [...document.querySelectorAll('video')].some(v=>!v.paused))) {
+      stamp.replaceChildren()
+      button(stamp,'Updates available · Refresh',()=>{ if (!busy) load(true) })
+      return
+    }
     const oldest = Math.min(...next.map(p=>p.synced))
     const age = Math.floor((Date.now()/1000-oldest)/60)
     stamp.textContent = !next.length?'':age<1?'Synced just now':age<60?'Synced '+age+'m ago':age<1440?'Synced '+Math.floor(age/60)+'h ago':'Synced '+new Date(oldest*1000).toLocaleDateString()
     stamp.classList.toggle('stale',age>5)
     if (notice.textContent.startsWith('Offline')) notice.textContent=''
-    if (!force && signature(next)===signature(pages)) {
+    if (!force && same) {
       pages = next
       const time = content.querySelector('time[data-project]')
       if (time) time.textContent = syncTime(pages.find(p=>p.name===time.dataset.project))
       return
     }
-    if (!force && (busy || document.querySelector('textarea:focus,input:focus,details[open],dialog[open]') ||
-        [...document.querySelectorAll('video')].some(v=>!v.paused))) return
     pages=next
   } catch {
+    if (request!==latestLoad) return
     stamp.textContent='Offline'
     stamp.classList.add('stale')
     notice.classList.add('error')

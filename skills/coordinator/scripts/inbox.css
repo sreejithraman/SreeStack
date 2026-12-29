@@ -53,7 +53,6 @@ button{display:inline-flex;align-items:center;justify-content:center;gap:6px;min
 button:disabled{opacity:.32;cursor:default}
 :focus-visible{outline:2px solid var(--ink);outline-offset:3px}
 svg{flex:none;display:block}
-.sr-only{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;white-space:nowrap}
 header,nav,.row,.state,.resource,.callout strong{display:flex;align-items:center;gap:10px}
 header,.row{justify-content:space-between}
 nav{margin-top:var(--space-2);gap:clamp(20px,4vw,44px);flex-wrap:wrap}
@@ -214,9 +213,6 @@ details section{margin:0 0 20px}
 .more a{margin-bottom:10px}
 article>.more{margin-top:18px}
 .eyebrow{margin:32px 0 8px;color:var(--muted)}
-.empty{text-align:center;padding-block:clamp(28px,6vw,80px)}
-.empty h2{margin-inline:auto}
-.empty svg{margin:auto;color:var(--muted);width:44px;height:44px}
 @media(hover:hover){
   .message:hover h3,.drill:hover b,.batch:hover b,nav button:hover,.plain:hover,summary:hover,.actions button:hover,.hero button:hover{text-decoration:underline;text-underline-offset:4px}
   .seen:hover{background:var(--ink);color:var(--canvas)}

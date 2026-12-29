@@ -891,7 +891,7 @@ class PrivateInboxTests(CommandCenterCase):
             self.assertIn(label, page.text())
         self.assertTrue(page.run("document.body.scrollWidth<=innerWidth"))
         page.click('.drill')
-        for label in ("2 completed", "2 active", "Task 2", "Blocked", "Task 5"):
+        for label in ("2 completed", "2 active", "1 blocked", "1 waiting", "Task 2", "Blocked", "Task 5"):
             self.assertIn(label, page.text())
         self.assertNotIn('Task 6', page.text())
         page.click('.back')
@@ -930,6 +930,106 @@ class PrivateInboxTests(CommandCenterCase):
         page.click('[aria-label="Search"]')
         self.assertIn('Publish now?', page.text())
         self.assertIn('Cover?', page.text())
+
+    def test_inbox_gates_name_the_phase_that_waits(self):
+        page = self.open_page(PHONE, """
+          window.fetch=async()=>({ok:true,json:async()=>[{name:'app',title:'Journal',synced:1000,
+            work:[{id:'a',title:'Map',state:'building',active:true},
+                  {id:'b',title:'Sync',state:'planned',held:true}],
+            decisions:[{id:'d',key:'v1',question:'Approve?',replies:[],
+              blocks:[{id:'a',phase:'landing'},{id:'b',phase:'access'}]}]}]})
+        """)
+        self.assertIn('1 active', page.text())
+        page.click('.message')
+        self.assertIn('Map · landing', page.text())
+        self.assertIn('Sync · access', page.text())
+
+    def test_history_keeps_local_days_and_orders_offsets_by_instant(self):
+        page = self.open_page(PHONE, """
+          window.fetch=async()=>({ok:true,json:async()=>[{name:'app',title:'Journal',synced:1000,work:[],
+            decisions:[{id:'d',key:'v1',question:'Publish?',date:'2026-12-27'}],
+            history:[{question:'First?',answer:'No',status:'resolved',date:'2026-12-28T01:00:00+03:00'},
+              {question:'Second?',answer:'Yes',status:'answered',date:'2026-12-27T23:00:00Z'},
+              {question:'Day?',answer:'Today',status:'answered',date:'2026-12-27'}]}]})
+        """)
+        page.send("Emulation.setTimezoneOverride", timezoneId="Pacific/Honolulu")
+        page.reload()
+        self.assertIn('27', page.run("document.querySelector('time').innerText"))
+        page.click('.history-link')
+        self.assertEqual(page.run("[...document.querySelectorAll('.receipt h3')].map(h=>h.innerText)"),
+                         ['Second?', 'First?', 'Day?'])
+        self.assertIn('27', page.run("document.querySelector('.receipt:last-child').innerText"))
+
+    def test_opening_history_resets_search_and_reopen_only_copies(self):
+        page = self.open_page(PHONE, """
+          window.requests=[]
+          window.fetch=async path=>{
+            requests.push(path)
+            return {ok:true,json:async()=>[{name:'app',title:'Journal',synced:1000,work:[],decisions:[],
+              history:[{question:'Cover?',date:'2026-12-27',answer:'Blue',status:'answered',
+                        reopen:'Decision D1 (revision 0123) in Journal'}]}]}
+          }
+        """)
+        page.click('[aria-label="Search"]')
+        page.run("const q=document.querySelector('#content input');q.value='missing';q.oninput()")
+        page.click('.back')
+        page.click('.history-link')
+        self.assertIn('Cover?', page.text())
+        page.run("navigator.clipboard.writeText=async text=>{window.copied=text}")
+        page.click('.receipt button')
+        prompt = 'Decision D1 (revision 0123) in Journal'
+        self.assertEqual(page.run("window.copied"), prompt)
+        page.click('[aria-label="History"]')
+        page.run("navigator.clipboard.writeText=async()=>{throw Error('denied')}")
+        page.click('.receipt button')
+        self.assertEqual(page.run("document.querySelector('.receipt textarea[readonly]').value"), prompt)
+        self.assertEqual(page.run("requests"), ['/board'])
+
+    def test_unclassified_answer_stays_visible_and_cannot_be_resubmitted(self):
+        page = self.open_page(PHONE, """
+          window.fetch=async()=>({ok:true,json:async()=>[{name:'app',title:'Journal',synced:1000,work:[],
+            decisions:[{id:'d',key:'v1',question:'Publish?',options:[{label:'Yes'},{label:'No'}],
+              replies:[{action:'answer',sent:true,text:'No'}]}]}]})
+        """)
+        self.assertNotIn('All caught up', page.text())
+        self.assertIn('Confirm reserved actions in T3', page.text())
+        page.click('.message')
+        self.assertIn('No', page.text())
+        self.assertIn('change your answer', page.text())
+        self.assertFalse(page.run("!!document.querySelector('.actions button,textarea,.choice input:enabled')"))
+        self.assertEqual(page.run("document.querySelector('.choice:has(:checked) b').innerText"), 'No')
+
+    def test_deferred_refresh_does_not_claim_new_content_is_visible(self):
+        page = self.open_page(PHONE, """
+          window.board=[{name:'app',title:'Journal',synced:1000,work:[],decisions:[]}]
+          window.fetch=async()=>({ok:true,json:async()=>structuredClone(board)})
+        """)
+        page.click('details.saved summary')
+        page.run("board[0].decisions=[{id:'new',key:'new',question:'Publish?'}];board[0].synced=Date.now()/1000;load()")
+        self.assertNotIn('Synced just now', page.text())
+        page.click('#stamp button')
+        self.assertIn('Publish?', page.text())
+        self.assertIn('Synced just now', page.text())
+
+    def test_later_in_two_tabs_does_not_overwrite_other_choices(self):
+        script = """
+          window.fetch=async()=>({ok:true,json:async()=>[{name:'app',title:'Journal',synced:1000,work:[],
+            decisions:['First','Second'].map(id=>({id,key:id,question:id}))}]})
+        """
+        a = self.open_page(PHONE, script)
+        b = self.open_page(PHONE, script, context=a.context)
+        a.click('.message')
+        b.click('.message:last-child')
+        a.click('.later')
+        b.click('.later')
+        a.reload()
+        self.assertIn('Later · 2', a.text())
+        a.click('.saved summary')
+        a.click('.saved .message')
+        a.click('.later')
+        b.reload()
+        self.assertIn('Later · 1', b.text())
+        self.assertIn('First', b.text())
 
     def test_sent_reserved_choice_still_needs_confirmation_in_t3(self):
         page = self.open_page(PHONE, """

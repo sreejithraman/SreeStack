@@ -171,6 +171,14 @@ def submit(db, name, action, keys, text):
             if len(keys) != 1 or action not in allowed or not isinstance(text, str) or not text.strip():
                 raise ValueError
             identity = digest([name, key, action, text])
+            if action == "answer":
+                rows = db.execute("SELECT payload FROM messages WHERE name=? AND sent>=0 ORDER BY rowid DESC", (name,))
+                for (payload,) in rows:
+                    prior = json.loads(payload)
+                    if prior["key"] == key and prior["action"] == "answer":
+                        if prior["id"] == identity:
+                            return
+                        raise ValueError("An answer is already saved for this version")
             msg = dict(id=identity, key=key, item=item["id"], action=action, text=text)
             db.execute("INSERT INTO messages VALUES(?,?,?,0) ON CONFLICT(id) DO UPDATE SET sent=0 WHERE sent=-1", (identity, name, json.dumps(msg)))
             return
