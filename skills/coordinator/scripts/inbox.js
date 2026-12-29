@@ -29,11 +29,12 @@ async function submit(p, action, items, text = '') {
     busy = content.inert = false
   }
 
-  if (action!=='seen') clearDraft(p,item)
   const stayed = location.hash===route
-  if (action==='answer') {
-    item.replies = [...item.replies || [],{action,text,sent:false}]
-    if (stayed) {
+  if (action!=='seen') {
+    clearDraft(p,item)
+    if (!item.replies?.some(r=>r.action===action && r.text===text))
+      item.replies = [...item.replies || [],{action,text,sent:false}]
+    if (action==='answer' && stayed) {
       const project = pages.find(p=>p.name===new URLSearchParams(route.split('?')[1]).get('project'))
       const next = queues(project?[project]:pages).Inbox.find(x=>queueName(x)==='open')
       navigate(next?messageURL(next.id,project):'#inbox'+suffix(project),true)
@@ -42,7 +43,7 @@ async function submit(p, action, items, text = '') {
   const message = (action==='seen'?'Marked reviewed · ':'Saved · ')+label
   notice.textContent = stayed?message:''
   setTimeout(()=>{ if (notice.textContent===message) notice.textContent='' },4500)
-  load(action!=='answer' && stayed)
+  load()
 }
 function queues(programs) {
   const lists = {Inbox:[],Review:[],Progress:[]}

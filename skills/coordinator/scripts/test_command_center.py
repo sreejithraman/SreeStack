@@ -1038,6 +1038,36 @@ class PrivateInboxTests(CommandCenterCase):
         a.click('[aria-label=Previous]')
         self.assertEqual(a.run("document.querySelector('textarea').value"), 'Question')
 
+    def test_delayed_refresh_after_ask_protects_follow_up_until_explicit_refresh(self):
+        page = self.open_page(PHONE, """
+          window.card={id:'q',key:'old',question:'Publish?',replies:[]}
+          window.fetch=async path=>{
+            if (path==='/reply') {
+              card.key='new'
+              card.question='Publish the revised version?'
+              return {ok:true}
+            }
+            if (card.key==='new' && !window.resume) await new Promise(resolve=>window.resume=resolve)
+            return {ok:true,json:async()=>[{name:'app',title:'App',work:[],synced:100,
+              decisions:[structuredClone(card)]}]}
+          }
+        """)
+        page.click('.message')
+        page.run("document.querySelector('textarea').value='Why?';document.querySelector('.composer .plain').click()")
+        self.assertEqual(page.run("document.querySelector('textarea').value"), '')
+        page.run("""
+          window.followUp=document.querySelector('textarea')
+          followUp.focus()
+          followUp.value='What about timing?'
+          followUp.dispatchEvent(new Event('input'))
+          resume()
+        """)
+        self.assertTrue(page.run("document.activeElement===followUp && followUp.value==='What about timing?'"))
+        self.assertNotIn('revised version', page.text())
+        page.click('#stamp button')
+        self.assertIn('Publish the revised version?', page.text())
+        self.assertEqual(page.run("document.querySelector('textarea').value"), '')
+
     def test_answer_receipt_survives_failed_refresh_and_recovers(self):
         page = self.open_page(PHONE, """
           window.posts=0
