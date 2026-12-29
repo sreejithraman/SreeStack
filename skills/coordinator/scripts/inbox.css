@@ -194,13 +194,14 @@ section h3{flex:1}
 #picker{width:min(460px,92vw);padding:var(--space-4)}
 #picker input{width:100%;border:0;background:none;border-bottom:1px solid var(--muted);border-radius:0;height:var(--tap);margin:var(--space-3) 0}
 #picker>div:last-child button{width:100%;justify-content:space-between;text-align:start}
-.breakdown{font-size:var(--body);font-weight:700;font-variant-numeric:var(--numbers)}
+.breakdown{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 14px;font-variant-numeric:var(--numbers)}
+.drill .breakdown{margin-top:6px;font-size:var(--label)}
 .drill,.batch{display:flex;gap:12px;width:100%;padding:18px 0;text-align:left;line-height:1.35}
 .drill+.drill,.batch+.batch{border-top:1px solid var(--quiet)}
 .drill>span,.batch>span{flex:1;min-width:0}
 .drill .row{flex-wrap:wrap;gap:4px 10px}
 .drill b,.batch b{display:block;font-size:20px;letter-spacing:-.03em;line-height:1.15}
-.drill small,.summary{display:block;color:var(--muted);margin-top:5px}
+.summary{display:block;color:var(--muted);margin-top:5px}
 .batch small{color:var(--finished);font-weight:700;display:block;margin-bottom:6px}
 .batch img{width:clamp(70px,15vw,124px);aspect-ratio:1.65;object-fit:cover;border-radius:8px}
 .drill>svg,.batch>svg{color:var(--muted)}

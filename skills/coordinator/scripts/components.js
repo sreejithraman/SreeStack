@@ -202,7 +202,7 @@ function messageRow(parent,p,d,url) {
 const roles = {
   decision: {icon:'decision',label:'Needs you'},
   review: {icon:'review',label:'Optional review'},
-  shared: {icon:'shared',label:'Shared'},
+  shared: {icon:'shared',label:'Ready to try'},
   active: {icon:'active',label:'In progress'},
   finished: {icon:'check',label:'Completed'},
   waiting: {icon:'dot',label:'Waiting'},
@@ -240,9 +240,12 @@ function tabs(parent,view,counts,select) {
     tab.setAttribute('aria-pressed',name===view)
   }
 }
-function breakdown(t) {
-  return [[t.done,'completed'],[t.shared,'shared'],[t.active,'active'],[t.blocked,'blocked'],
+function breakdown(parent,t) {
+  const line = el(parent,'span',null,'breakdown')
+  el(line,'strong',t.done+' of '+t.total+' completed')
+  const rest = [[t.shared,'ready to try'],[t.active,'active'],[t.blocked,'blocked'],
     [t.held,'on hold'],[t.waiting,'waiting']].filter(([n])=>n).map(pair=>pair.join(' ')).join(' · ')
+  if (rest) el(line,'small',rest)
 }
 function projectRow(parent,p,open) {
   const row = button(parent,'',open)
@@ -254,10 +257,10 @@ function projectRow(parent,p,open) {
   const role = t.blocked?'blocked':t.held?'decision':t.active?'active':t.shared?'shared':
     t.done && t.done===t.total?'finished':'waiting'
   state(title,role)
+  if (t.total) breakdown(text,t)
   const reason = p.work.find(w=>w.blocked)?.blocked
   el(text,'span',reason || p.next || p.goal,'summary')
   if (reason && p.next && p.next!==reason) el(text,'span',p.next,'summary')
-  if (t.total) el(text,'small',breakdown(t))
   icon(row,'right')
 }
 
@@ -372,11 +375,11 @@ function createViews(submit) {
     const t = totals(p)
     const overview = el(box,'div',null,'overview')
     if (t.total) {
-      el(overview,'p',breakdown(t),'breakdown')
+      breakdown(overview,t)
     } else el(overview,'p','No work items yet','context')
     callout(box,'Next',p.next)
     const groups = {'Needs you':['decision'],Blocked:['blocked'],'In progress':['active'],
-      Waiting:['waiting'],'Shared results':['shared'],Completed:['finished']}
+      Waiting:['waiting'],Previews:['shared'],Completed:['finished']}
     for (const [group,roles] of Object.entries(groups)) {
       const rows = included.filter(w=>roles.includes(workRole(w)))
       if (!rows.length) continue
