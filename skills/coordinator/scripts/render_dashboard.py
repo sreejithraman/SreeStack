@@ -48,7 +48,7 @@ PROGRAM_KEYS = ("title", "goal", "finishLine", "demo", "chief", "hosting", "next
 GRANT = ("date", "source", "start", "resolve", "user")
 APPROVAL_KEYS = ("id", "date", "source", "text", "covers", "picks", "expires", "revoked")
 DECISION_KEYS = ("id", "question", "date", "source", "status", "reopened", "supersedes", "escalation", "context", "pictures", "meanwhile", "recommendation",
-                 "options", "weight", "blocks", "holdsDiscoveries", "links", "answer", "answerSource", "basis", "rationale", "applied", "hold")
+                 "options", "weight", "batchable", "blocks", "holdsDiscoveries", "links", "answer", "answerSource", "basis", "rationale", "applied", "hold")
 OPTION_KEYS = ("label", "effect", "image", "recommended", "reversible")
 PICTURE_SHAPES = {"side-by-side": (2, 3), "before-after": (2, 2), "sequence": (2, 8)}  # shape: (fewest, most) images
 WORK_KEYS = ("id", "title", "repo", "kind", "state", "description", "scope", "sources", "tickets", "finishLine",
@@ -486,6 +486,11 @@ def validate_decision(row, by_id):
         raise ValueError(f"{path}: mark the recommended option to attach its recommendation")
     if row.get("weight") == "quick" and (len(row.get("options", [])) < 2 or not recommended):
         raise ValueError(f"{path}: quick needs at least two options with one recommended")
+    if "batchable" in row and (row["batchable"] is not True or row.get("weight") != "quick"
+                               or status == "untriaged" or "escalation" in row
+                               or row.get("holdsDiscoveries") or any(b["phase"] not in {"start", "proof"} for b in row.get("blocks", []))
+                               or not any(o.get("recommended") and o.get("reversible") for o in row.get("options", []))):
+        raise ValueError(f"{path}.batchable requires an unreserved quick pick with a reversible recommendation")
     if status == "open" and "escalation" in row:
         opts = row.get("options", [])
         if len(opts) < 2:

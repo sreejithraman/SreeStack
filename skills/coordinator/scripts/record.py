@@ -174,6 +174,10 @@ def update_grant(state, at, source=None, start_rule=None, resolve_rule=None, use
     if finish_line is not None:
         put(state, "finishLine", finish_line, PROGRAM_KEYS)
         parts.append("finishLine")
+    if touched_authority or landing_rule is not None:
+        for decision in state.get("decisions", []):
+            if decision["status"] == "open":
+                decision.pop("batchable", None)
     return f"update {', '.join(parts)}", []
 
 
@@ -216,6 +220,7 @@ def reopen_decision(state, at, identity, why, blocks=None):
     archive_decision_history(row, at, f"reopened: {why}")
     row["status"] = "open"
     put(row, "reopened", row.get("reopened", 0) + 1, DECISION_KEYS)
+    row.pop("batchable", None)
     row.pop("applied", None)
     by_id = {item["id"]: item for item in state["work"]}
     notes = []

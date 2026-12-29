@@ -911,12 +911,50 @@ class PrivateInboxTests(CommandCenterCase):
         self.assertNotIn('Publish?', preview)
         self.assertTrue(page.run("document.querySelector('#recommendations').scrollWidth<=innerWidth"))
         self.assertEqual(page.run("picks"), [])
-        page.click('#recommendations label:nth-child(2) input')
+        page.click('#recommendations .pick:nth-child(2) input')
         page.click('#recommendations .primary')
         self.assertEqual(page.run("picks"), [dict(action='accept-recommendations', picks=[['app','a'],['book','c']])])
         self.assertIn('Review 2', page.text())
         self.assertIn('Waiting for T3', page.text())
         self.assertIn('Publish?', page.text())
+
+    def test_asked_question_not_offered_while_board_refresh_pending(self):
+        page = self.recommendation_page()
+        page.click('.message')
+        page.click('.ask')
+        page.run("""
+          window.fetch=async path=>path==='/board'?new Promise(()=>{}):{ok:true}
+          document.querySelector('textarea').value='Wait?'
+          document.querySelector('.composer .plain').click()
+        """)
+        page.click('.accept-all')
+        self.assertNotIn('Grid', page.run("document.querySelector('#recommendations').innerText"))
+
+    def test_retry_preserves_deselection(self):
+        page = self.recommendation_page()
+        page.run("window.fetch=async()=>({ok:false,status:503})")
+        page.click('.accept-all')
+        page.click('#recommendations .pick:nth-child(2) input')
+        page.click('#recommendations .primary')
+        page.run("if (!document.querySelector('#recommendations').open) document.querySelector('.accept-all').click()")
+        self.assertEqual(page.run("document.querySelector('#recommendations .primary').innerText"), 'Accept 2')
+
+    def test_batch_shows_recommended_and_shared_images_without_toggling_choice(self):
+        page = self.recommendation_page()
+        page.run("""
+          const card=projects[0].decisions[0]
+          card.options[0].image='files/other.png'
+          card.options[1].image='files/grid.png'
+          card.media=['both.png','other.png','grid.png'].map(file=>({file,caption:file}))
+          load()
+        """)
+        page.click('.accept-all')
+        self.assertEqual(page.run("[...document.querySelectorAll('#recommendations img')].map(i=>i.getAttribute('src'))"),
+                         ['/media/both.png', '/media/grid.png'])
+        page.click('#recommendations figure button')
+        self.assertEqual(page.run("document.querySelectorAll('dialog[open]').length"), 2)
+        page.click('dialog[aria-label="Image viewer"] button')
+        self.assertEqual(page.run("document.querySelector('#recommendations .primary').innerText"), 'Accept 3')
 
     def test_batch_omits_drafts_and_rechecks_later_before_saving(self):
         page = self.recommendation_page()

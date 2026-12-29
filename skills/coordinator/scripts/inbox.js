@@ -233,7 +233,7 @@ function queueName(entry) {
 }
 function canAccept(entry) {
   const {p,d} = entry
-  return Number.isInteger(d.batchChoice) && queueName(entry)==='open' && !hasOverride(p,d)
+  return Number.isInteger(d.batchChoice) && !d.replies?.length && !isLater(entry) && !hasOverride(p,d)
 }
 
 function offerRecommendations(entries,project) {
@@ -251,6 +251,7 @@ function offerRecommendations(entries,project) {
   icon(open,'right')
 }
 
+const excluded = new Set()
 function showRecommendations(entries,project) {
   const dialog = document.querySelector('#recommendations')
   dialog.replaceChildren()
@@ -259,17 +260,24 @@ function showRecommendations(entries,project) {
   control(header,'Close','close',()=>dialog.close())
   el(dialog,'p','Only reversible quick picks are included. Uncheck any you want to review separately.','summary')
   const list = el(dialog,'div')
-  const checks = entries.map(({p,d})=>{
+  const checks = entries.map(entry=>{
+    const {p,d} = entry
     const option = d.options[d.batchChoice]
-    const row = el(list,'label')
+    const pick = el(list,'div',null,'pick')
+    const row = el(pick,'label')
     const check = el(row,'input')
     check.type = 'checkbox'
-    check.checked = true
+    const key = laterKey(entry)
+    check.checked = !excluded.has(key)
+    check.onchange = ()=>check.checked?excluded.delete(key):excluded.add(key)
     const body = el(row,'span')
     el(body,'small',p.title)
     el(body,'b',d.question)
     el(body,'strong',option.label)
     el(body,'span',option.effect)
+    const otherImages = new Set(d.options.filter(o=>o!==option).map(o=>optionMedia(d,o)))
+    const recommended = optionMedia(d,option)
+    evidence(pick,{media:d.media?.filter(m=>m===recommended || !otherImages.has(m))})
     return check
   })
   const actions = el(dialog,'div',null,'row')

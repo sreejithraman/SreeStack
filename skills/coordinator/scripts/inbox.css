@@ -182,7 +182,10 @@ section h3{flex:1}
 #content:has(.letter) .accept-all{width:min(100%,680px);justify-content:start;margin:0 auto 12px}
 #recommendations{width:min(520px,94vw);border-radius:16px;padding:18px}
 #recommendations h3{font-size:22px}
-#recommendations label{display:flex;align-items:flex-start;gap:12px;padding:16px 0;border-bottom:1px solid var(--quiet);cursor:pointer}
+#recommendations .pick{padding:16px 0;border-bottom:1px solid var(--quiet)}
+#recommendations label{display:flex;align-items:flex-start;gap:12px;cursor:pointer}
+#recommendations .gallery{margin:12px 0 0 32px}
+#recommendations .gallery img{max-height:240px}
 #recommendations input{flex:none;width:20px;height:20px;margin:1px 0;accent-color:var(--decision)}
 #recommendations label span,#recommendations b{display:block}
 #recommendations strong{display:block;color:var(--finished);margin-top:6px}

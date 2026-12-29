@@ -83,10 +83,11 @@ duplicate cards; shared, coordinator-authored, or user-reopened gates stay with 
 
 Fill missing parts from evidence or return the ask to the owner. Mark `weight: "quick"` only when
 the user can answer from the card (2+ options, 1 recommended, bounded effect); otherwise `judgment`.
-Quick picks still wait for the user. The private inbox can offer unreserved quick picks
-with a reversible recommendation for batch acceptance. Keep consequential choices
-on individual review with `judgment` or the applicable escalation, even when the
-recommended option is reversible.
+Quick picks still wait for the user. When writing an open decision, check the current grant
+and reserved classes. Set `batchable: true` only for an unreserved quick pick with a reversible
+recommendation that blocks at most start or proof. The private inbox lets the user review and
+accept these picks together. Leave the flag off consequential choices, even if the default is
+reversible. Reopening or changing authority clears the flag. Recheck it when editing a card.
 
 ## Try choices
 

@@ -129,7 +129,8 @@ def items(data):
 
 
 def batch_choice(item):
-    if (item.get("weight") != "quick" or item["replies"] or "escalation" in item
+    if (item.get("batchable") is not True or item.get("weight") != "quick"
+            or item["replies"] or "escalation" in item
             or item.get("holdsDiscoveries") or item.get("hold")
             or any(b.get("phase") not in {"start", "proof"} for b in item.get("blocks", []))):
         return None

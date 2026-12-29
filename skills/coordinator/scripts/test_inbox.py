@@ -19,7 +19,7 @@ class InboxTest(unittest.TestCase):
         return inbox.exchange(self.db, "project", self.program, [])
 
     def quick(self, label):
-        return dict(id="d", status="open", weight="quick", question="Pick one?",
+        return dict(id="d", status="open", weight="quick", batchable=True, question="Pick one?",
                     options=[dict(label=label, recommended=True, reversible=True, effect="Easy to undo"),
                              dict(label="Other", reversible=False, effect="Permanent")])
 
@@ -46,6 +46,42 @@ class InboxTest(unittest.TestCase):
         for item in decisions[1:]:
             with self.assertRaises(ValueError):
                 inbox.accept_recommendations(self.db, [["project", item["key"]]])
+
+    def test_batch_requires_coordinator_opt_in_for_this_opening_and_grant(self):
+        import record
+        from render_dashboard import validate
+        from test_render_dashboard import example, decision
+
+        state = example()
+        card = decision(state, "W1-D2")
+        card["options"][0]["reversible"] = True
+        validate(state)
+        self.program["decisions"] = [card]
+
+        def latest():
+            self.sync()
+            return inbox.board(self.db)[0]["decisions"][0]
+
+        unclassified = latest()
+        self.assertNotIn("batchChoice", unclassified)
+        with self.assertRaises(ValueError):
+            inbox.accept_recommendations(self.db, [["project", unclassified["key"]]])
+        card["batchable"] = True
+        card["options"][0]["reversible"] = False
+        with self.assertRaisesRegex(ValueError, "batchable"):
+            validate(state)
+        card["options"][0]["reversible"] = True
+        validate(state)
+        eligible = latest()
+        self.assertEqual(eligible["batchChoice"], 0)
+        self.assertNotEqual(eligible["key"], unclassified["key"])
+        record.update_grant(state, "2026-12-28", source="User", user_rule="Require individual review")
+        self.assertNotIn("batchChoice", latest())
+        with self.assertRaises(ValueError):
+            inbox.accept_recommendations(self.db, [["project", eligible["key"]]])
+        card.update(batchable=True, status="answered", answer="Three", answerSource="User")
+        record.reopen_decision(state, "2026-12-29", card["id"], "Reconsider")
+        self.assertNotIn("batchChoice", latest())
 
     def test_batch_is_atomic_across_projects_and_uses_current_recommendations(self):
         picks = []
