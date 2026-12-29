@@ -192,7 +192,8 @@ def parse_blocks(entries):
 
 
 def archive_decision_history(row, at, note):
-    """Move any settled answer and basis/source into rationale with the new note."""
+    """End this opening's batch eligibility and preserve any settled answer in rationale."""
+    row.pop("batchable", None)
     pieces = []
     if row.get("rationale"):
         pieces.append(row["rationale"])
@@ -220,7 +221,6 @@ def reopen_decision(state, at, identity, why, blocks=None):
     archive_decision_history(row, at, f"reopened: {why}")
     row["status"] = "open"
     put(row, "reopened", row.get("reopened", 0) + 1, DECISION_KEYS)
-    row.pop("batchable", None)
     row.pop("applied", None)
     by_id = {item["id"]: item for item in state["work"]}
     notes = []

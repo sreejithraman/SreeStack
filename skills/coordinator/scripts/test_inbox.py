@@ -91,6 +91,30 @@ class InboxTest(unittest.TestCase):
         self.assertNotIn("batchChoice", reopened)
         self.assertNotEqual(reopened["key"], eligible["key"])
 
+    def test_returning_a_batch_pick_for_revision_keeps_the_hold(self):
+        from record import bounce_decision
+        from render_dashboard import blocking_decisions, validate
+        from test_render_dashboard import example, decision
+
+        state = example()
+        card = decision(state, "W1-D2")
+        card.update(batchable=True, blocks=[dict(id="W1", phase="proof")])
+        card["options"][0]["reversible"] = True
+        validate(state)
+        self.program["decisions"] = [card]
+        self.sync()
+        pick = inbox.board(self.db)[0]["decisions"][0]
+        self.assertEqual(pick["batchChoice"], 0)
+
+        bounce_decision(state, "2026-12-29T12:00:00Z", card["id"], "Check the retry limit", hold=True)
+        validate(state)
+        self.assertNotIn("batchable", card)
+        self.assertIn(card["id"], blocking_decisions(state, "W1", {"proof"}))
+        self.sync()
+        self.assertEqual(inbox.board(self.db)[0]["decisions"], [])
+        with self.assertRaises(ValueError):
+            inbox.accept_recommendations(self.db, [["project", pick["key"]]])
+
     def test_batch_classification_preserves_pending_and_delivered_answers(self):
         cards = [self.quick("Blue"), self.quick("Red")]
         for i, card in enumerate(cards):
