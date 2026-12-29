@@ -11,7 +11,7 @@ Delivery: <one PR | a planned stack | your call by reviewability>.
 
 Repository and base: <repo> at <base>. Owned branches: <branches>. Owned paths: <paths>.
 Inputs available at that base: <dependencies>. Uncommitted inputs: <paths, or none>.
-<T3 ensembles only, otherwise omit this whole line: Related owners: each outcome ID, title, thread link or pending, why related and what to flag, or none. Before messaging one, follow “Related owners” in `<coordinator skill folder>/references/owners.md`.>
+<T3 ensembles only, otherwise omit this whole line: Related owners: each outcome ID, title, thread link or pending, why related and what to flag, or none. For sending or receiving peer messages, follow “Related owners” in `<coordinator skill folder>/references/owners.md`.>
 Provisional assumptions: <another owner's unmerged branch/PR, or open decision's reversible recommended option with what clears it, or none>. Your own planned layers are not provisional. Provisional work never merges and never takes destructive or outward-facing actions on its own (Land becomes Try; published PRs keep a `## Provisional` section until the condition clears and proof is refreshed).
 
 Finish line: <Land | Try | review-ready PR | draft PR>, picked because <reason>.
