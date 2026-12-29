@@ -30,16 +30,18 @@ async function submit(p, action, items, text = '') {
   }
 
   const stayed = location.hash===route
-  if (action!=='seen') {
+  if (action==='seen') {
+    for (const work of items) work.seen = true
+  } else {
     clearDraft(p,item)
     if (!item.replies?.some(r=>r.action===action && r.text===text))
       item.replies = [...item.replies || [],{action,text,sent:false}]
-    if (action==='answer' && stayed) {
-      const project = pages.find(p=>p.name===new URLSearchParams(route.split('?')[1]).get('project'))
-      const next = queues(project?[project]:pages).Inbox.find(x=>queueName(x)==='open')
-      navigate(next?messageURL(next.id,project):'#inbox'+suffix(project),true)
-    } else draw()
   }
+  if (action==='answer' && stayed) {
+    const project = pages.find(p=>p.name===new URLSearchParams(route.split('?')[1]).get('project'))
+    const next = queues(project?[project]:pages).Inbox.find(x=>queueName(x)==='open')
+    navigate(next?messageURL(next.id,project):'#inbox'+suffix(project),true)
+  } else draw()
   const message = (action==='seen'?'Marked reviewed · ':'Saved · ')+label
   notice.textContent = stayed?message:''
   setTimeout(()=>{ if (notice.textContent===message) notice.textContent='' },4500)

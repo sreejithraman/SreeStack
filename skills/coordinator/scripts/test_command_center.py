@@ -1038,6 +1038,33 @@ class PrivateInboxTests(CommandCenterCase):
         a.click('[aria-label=Previous]')
         self.assertEqual(a.run("document.querySelector('textarea').value"), 'Question')
 
+    def test_review_dismissal_removes_only_acknowledged_versions_with_details_open(self):
+        page = self.open_page(PHONE, """
+          window.work=['First','Second','Third'].map(title=>({
+            key:title,title,description:'What changed',state:'done',replies:[]}))
+          window.fetch=async(path,request)=>{
+            if (path==='/reply') {
+              const {keys}=JSON.parse(request.body)
+              for (const w of work) if (keys.includes(w.key)) w.seen=true
+              return {ok:true}
+            }
+            return {ok:true,json:async()=>[{name:'app',title:'App',work:structuredClone(work),
+              decisions:[],synced:100}]}
+          }
+        """)
+        page.click('.batch')
+        page.click('details.more summary')
+        page.click('.seen')
+        self.assertEqual(page.run("[...document.querySelectorAll('article h3')].map(h=>h.innerText)"),
+                         ['Second', 'Third'])
+        page.click('details.more summary')
+        page.click('[data-batch]')
+        self.assertFalse(page.run("!!document.querySelector('.batch,.seen,[data-batch]')"))
+        self.assertIn('All caught up', page.text())
+        self.assertTrue(page.run("work.every(w=>w.seen)"))
+        page.run("work[0].key='updated';work[0].seen=false;load()")
+        self.assertEqual(page.run("document.querySelector('.batch b').innerText"), 'First')
+
     def test_delayed_refresh_after_ask_protects_follow_up_until_explicit_refresh(self):
         page = self.open_page(PHONE, """
           window.card={id:'q',key:'old',question:'Publish?',replies:[]}
@@ -1354,7 +1381,8 @@ class PrivateInboxTests(CommandCenterCase):
             return {ok:true,json:async()=>[{
               title:'Photos',name:'photos',goal:'Sync on Wi-Fi',synced:1000,
               decisions:[{question:'Publish?',key:'d',options:[],replies:[]}],
-              work:['Library','Gallery'].map(title=>({key:title,title,state:'done',replies:[]}))
+              work:['Library','Gallery'].map(title=>({key:title,title,state:'done',replies:[],
+                seen:submissions.some(s=>s.action==='seen' && s.keys.includes(title))}))
             }]}
           }
         """)
@@ -1376,7 +1404,7 @@ class PrivateInboxTests(CommandCenterCase):
         self.assertEqual(page.run("submissions[1].action"), "feedback")
         page.run("document.querySelector('[data-batch]').click()")
         self.assertEqual(page.run("submissions[2].keys"), ["Library", "Gallery"])
-        page.click('.back')
+        self.assertFalse(page.run("!!document.querySelector('.batch,.back')"))
         page.click('.drill')
         self.assertIn('2 completed', page.text())
 
