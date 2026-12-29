@@ -887,41 +887,369 @@ class PrivateInboxTests(CommandCenterCase):
                 active:i===2||i===3,seen:i===1,blocked,replies:[]}))
           },{title:'Second',name:'second',decisions:[],work:[],synced:123}]})
         """)
-        page.click('nav button:last-child')
-        self.assertEqual(page.run("[...document.querySelectorAll('.project:first-child .metric')].map(b=>b.innerText)"),
-                         ["1", "1", "2/6"])
-        self.assertFalse(page.run("!!document.querySelector('.project:last-child .metric')"))
-        page.click('.metric.finished')
-        self.assertIn('2 active', page.text())
-        self.assertIn('2 waiting', page.text())
+        for label in ("Needs you", "In flight", "Recently finished", "Publish?", "Task 0"):
+            self.assertIn(label, page.text())
         self.assertTrue(page.run("document.body.scrollWidth<=innerWidth"))
-        page.click('.project .drill')
-        self.assertIn('2 active', page.text())
-        self.assertIn('Task 2', page.text())
+        page.click('.drill')
+        for label in ("2 completed", "2 active", "1 blocked", "1 waiting", "Task 2", "Blocked", "Task 5"):
+            self.assertIn(label, page.text())
         self.assertNotIn('Task 6', page.text())
-        page.click('nav button')
-        self.assertIn('Publish?', page.text())
+        page.click('.back')
         page.click('.message')
         page.click('.back')
-        self.assertEqual(page.run("document.querySelector('#scope h2').innerText"), 'Library')
-        page.click('#scope h2 button')
+        page.click('#scope button')
         page.run("let q=document.querySelector('#picker input');q.value='Sec';q.dispatchEvent(new Event('input'))")
         page.click('#picker div:last-child button')
-        self.assertIn('Nothing needs your decision', page.text())
+        self.assertIn("All caught up", page.text())
+        self.assertNotIn("Library", page.text())
         self.assertTrue(page.run("document.body.scrollWidth<=innerWidth"))
+
+    def test_later_is_local_to_a_version_and_search_finds_settled_decisions(self):
+        page = self.open_page(PHONE, """
+          window.board=[{name:'books',title:'Books',synced:1000,work:[],
+            decisions:[{id:'a',key:'v1',question:'Publish now?',replies:[]}],
+            history:[{status:'answered',date:'2026-12-27',question:'Cover?',answer:'Paper',applied:false},
+              {status:'resolved',date:'2026-12-26',question:'Font?',answer:'Allo',applied:true}]
+          }]
+          window.fetch=async(path)=>({ok:true,json:async()=>structuredClone(board)})
+        """)
+        page.click('.message')
+        page.click('.later')
+        page.reload()
+        self.assertIn('Later', page.text())
+        self.assertIn('All caught up', page.text())
+        page.run("board[0].decisions[0].key='v2'; load()")
+        self.assertIn('Needs you', page.text())
+        page.click('[aria-label="History"]')
+        self.assertIn('Paper', page.text())
+        self.assertIn('Awaiting application', page.text())
+        self.assertIn('Allo', page.text())
+        page.run("const input=document.querySelector('#content input');input.value='font';input.dispatchEvent(new Event('input'))")
+        self.assertIn('Allo', page.text())
+        self.assertNotIn('Paper', page.text())
+        page.click('[aria-label="Search"]')
+        self.assertIn('Publish now?', page.text())
+        self.assertIn('Cover?', page.text())
+
+    def test_inbox_gates_name_the_phase_that_waits(self):
+        page = self.open_page(PHONE, """
+          window.fetch=async()=>({ok:true,json:async()=>[{name:'app',title:'Journal',synced:1000,
+            work:[{id:'a',title:'Map',state:'building',active:true},
+                  {id:'b',title:'Sync',state:'planned',held:true}],
+            decisions:[{id:'d',key:'v1',question:'Approve?',replies:[],
+              blocks:[{id:'a',phase:'landing'},{id:'b',phase:'access'}]}]}]})
+        """)
+        self.assertIn('1 active', page.text())
+        page.click('.message')
+        self.assertIn('Map · landing', page.text())
+        self.assertIn('Sync · access', page.text())
+
+    def test_history_keeps_local_days_and_orders_offsets_by_instant(self):
+        page = self.open_page(PHONE, """
+          window.fetch=async()=>({ok:true,json:async()=>[{name:'app',title:'Journal',synced:1000,work:[],
+            decisions:[{id:'d',key:'v1',question:'Publish?',date:'2026-12-27'}],
+            history:[{question:'First?',answer:'No',status:'resolved',date:'2026-12-28T01:00:00+03:00'},
+              {question:'Second?',answer:'Yes',status:'answered',date:'2026-12-27T23:00:00Z'},
+              {question:'Day?',answer:'Today',status:'answered',date:'2026-12-27'}]}]})
+        """)
+        page.send("Emulation.setTimezoneOverride", timezoneId="Pacific/Honolulu")
+        page.reload()
+        self.assertIn('27', page.run("document.querySelector('time').innerText"))
+        page.click('.history-link')
+        self.assertEqual(page.run("[...document.querySelectorAll('.receipt h3')].map(h=>h.innerText)"),
+                         ['Second?', 'First?', 'Day?'])
+        self.assertIn('27', page.run("document.querySelector('.receipt:last-child').innerText"))
+
+    def test_opening_history_resets_search_and_reopen_only_copies(self):
+        page = self.open_page(PHONE, """
+          window.requests=[]
+          window.fetch=async path=>{
+            requests.push(path)
+            return {ok:true,json:async()=>[{name:'app',title:'Journal',synced:1000,work:[],decisions:[],
+              history:[{question:'Cover?',date:'2026-12-27',answer:'Blue',status:'answered',
+                        reopen:'Decision D1 (revision 0123) in Journal'}]}]}
+          }
+        """)
+        page.click('[aria-label="Search"]')
+        page.run("const q=document.querySelector('#content input');q.value='missing';q.oninput()")
+        page.click('.back')
+        page.click('.history-link')
+        self.assertIn('Cover?', page.text())
+        page.run("navigator.clipboard.writeText=async text=>{window.copied=text}")
+        page.click('.receipt button')
+        prompt = 'Decision D1 (revision 0123) in Journal'
+        self.assertEqual(page.run("window.copied"), prompt)
+        page.click('[aria-label="History"]')
+        page.run("navigator.clipboard.writeText=async()=>{throw Error('denied')}")
+        page.click('.receipt button')
+        self.assertEqual(page.run("document.querySelector('.receipt textarea[readonly]').value"), prompt)
+        self.assertEqual(page.run("requests"), ['/board'])
+
+    def test_unclassified_answer_stays_visible_and_cannot_be_resubmitted(self):
+        page = self.open_page(PHONE, """
+          window.fetch=async()=>({ok:true,json:async()=>[{name:'app',title:'Journal',synced:1000,work:[],
+            decisions:[{id:'d',key:'v1',question:'Publish?',options:[{label:'Yes'},{label:'No'}],
+              replies:[{action:'answer',sent:true,text:'No'}]}]}]})
+        """)
+        self.assertNotIn('All caught up', page.text())
+        self.assertIn('Confirm reserved actions in T3', page.text())
+        page.click('.message')
+        self.assertIn('No', page.text())
+        self.assertIn('change your answer', page.text())
+        self.assertFalse(page.run("!!document.querySelector('.actions button,textarea,.choice input:enabled')"))
+        self.assertEqual(page.run("document.querySelector('.choice:has(:checked) b').innerText"), 'No')
+
+    def test_deferred_refresh_does_not_claim_new_content_is_visible(self):
+        page = self.open_page(PHONE, """
+          window.board=[{name:'app',title:'Journal',synced:1000,work:[],decisions:[]}]
+          window.fetch=async()=>({ok:true,json:async()=>structuredClone(board)})
+        """)
+        page.click('details.saved summary')
+        page.run("board[0].decisions=[{id:'new',key:'new',question:'Publish?'}];board[0].synced=Date.now()/1000;load()")
+        self.assertNotIn('Synced just now', page.text())
+        page.click('#stamp button')
+        self.assertIn('Publish?', page.text())
+        self.assertIn('Synced just now', page.text())
+
+    def test_pager_follows_changes_in_another_tab_without_replacing_the_draft(self):
+        script = """
+          window.fetch=async()=>({ok:true,json:async()=>[{name:'app',title:'Journal',synced:1000,work:[],
+            decisions:['First','Second','Third'].map(id=>({id,key:id,question:id}))}]})
+        """
+        a = self.open_page(PHONE, script)
+        b = self.open_page(PHONE, script, context=a.context)
+        a.click('.message')
+        b.click('.message:nth-child(2)')
+        self.assertIn('1 / 3', a.text())
+        a.run("""
+          window.field=document.querySelector('textarea')
+          field.focus()
+          field.value='Question'
+          field.dispatchEvent(new Event('input'))
+          window.changed=new Promise(resolve=>window.addEventListener('storage',()=>resolve(true),{once:true}))
+          true
+        """)
+        b.click('.later')
+        self.assertTrue(a.run("changed"))
+        self.assertIn('1 / 2', a.text())
+        self.assertTrue(a.run("document.activeElement===field && field.value==='Question'"))
+        a.click('[aria-label=Next]')
+        self.assertEqual(a.run("document.querySelector('article h2').innerText"), 'Third')
+        a.click('[aria-label=Previous]')
+        self.assertEqual(a.run("document.querySelector('textarea').value"), 'Question')
+
+    def test_review_dismissal_removes_only_acknowledged_versions_with_details_open(self):
+        page = self.open_page(PHONE, """
+          window.work=['First','Second','Third'].map(title=>({
+            key:title,title,description:'What changed',state:'done',replies:[]}))
+          window.fetch=async(path,request)=>{
+            if (path==='/reply') {
+              const {keys}=JSON.parse(request.body)
+              for (const w of work) if (keys.includes(w.key)) w.seen=true
+              return {ok:true}
+            }
+            return {ok:true,json:async()=>[{name:'app',title:'App',work:structuredClone(work),
+              decisions:[],synced:100}]}
+          }
+        """)
+        page.click('.batch')
+        page.click('details.more summary')
+        page.click('.seen')
+        self.assertEqual(page.run("[...document.querySelectorAll('article h3')].map(h=>h.innerText)"),
+                         ['Second', 'Third'])
+        page.click('details.more summary')
+        page.click('[data-batch]')
+        self.assertFalse(page.run("!!document.querySelector('.batch,.seen,[data-batch]')"))
+        self.assertIn('All caught up', page.text())
+        self.assertTrue(page.run("work.every(w=>w.seen)"))
+        page.run("work[0].key='updated';work[0].seen=false;load()")
+        self.assertEqual(page.run("document.querySelector('.batch b').innerText"), 'First')
+
+    def test_delayed_refresh_after_ask_protects_follow_up_until_explicit_refresh(self):
+        page = self.open_page(PHONE, """
+          window.card={id:'q',key:'old',question:'Publish?',replies:[]}
+          window.fetch=async path=>{
+            if (path==='/reply') {
+              card.key='new'
+              card.question='Publish the revised version?'
+              return {ok:true}
+            }
+            if (card.key==='new' && !window.resume) await new Promise(resolve=>window.resume=resolve)
+            return {ok:true,json:async()=>[{name:'app',title:'App',work:[],synced:100,
+              decisions:[structuredClone(card)]}]}
+          }
+        """)
+        page.click('.message')
+        page.run("document.querySelector('textarea').value='Why?';document.querySelector('.composer .plain').click()")
+        self.assertEqual(page.run("document.querySelector('textarea').value"), '')
+        page.run("""
+          window.followUp=document.querySelector('textarea')
+          followUp.focus()
+          followUp.value='What about timing?'
+          followUp.dispatchEvent(new Event('input'))
+          resume()
+        """)
+        self.assertTrue(page.run("document.activeElement===followUp && followUp.value==='What about timing?'"))
+        self.assertNotIn('revised version', page.text())
+        page.click('#stamp button')
+        self.assertIn('Publish the revised version?', page.text())
+        self.assertEqual(page.run("document.querySelector('textarea').value"), '')
+
+    def test_answer_receipt_survives_failed_refresh_and_recovers(self):
+        page = self.open_page(PHONE, """
+          window.posts=0
+          window.offline=false
+          window.card={id:'a',key:'v1',question:'Publish?',replies:[],
+            options:[{label:'Wait',recommended:true,reversible:true}]}
+          window.fetch=async path=>{
+            if (path==='/reply') {
+              posts++
+              offline=true
+              card.replies.push({action:'answer',text:'Wait',sent:true})
+              return {ok:true}
+            }
+            if (offline) throw Error('offline')
+            return {ok:true,json:async()=>[{title:'App',name:'app',decisions:[structuredClone(card)],work:[],synced:100}]}
+          }
+        """)
+        page.click('.message')
+        page.run("load()")
+        page.click('.actions .primary')
+        self.assertIn('Offline', page.text())
+        self.assertIn('Saved', page.text())
+        page.click('.message')
+        self.assertIn('Wait', page.run("document.querySelector('.reply').innerText"))
+        self.assertFalse(page.run("!!document.querySelector('.actions button,textarea,.choice input:enabled')"))
+        page.run("window.offline=false;load()")
+        self.assertIn('Sent to T3', page.text())
+        self.assertNotIn('Offline', page.text())
+        self.assertEqual(page.run("posts"), 1)
+
+    def test_slow_polls_finish_and_forced_refresh_supersedes_an_older_poll(self):
+        page = self.open_page(PHONE, """
+          window.requests=[]
+          window.fetch=()=>new Promise(resolve=>requests.push(title=>resolve({
+            ok:true,json:async()=>[{name:'app',title,synced:100,work:[],decisions:[{key:'a',question:title}]}]
+          })))
+        """)
+        page.run("load();requests[0]('First');true")
+        self.assertIn('First', page.text())
+        self.assertEqual(page.run('requests.length'), 1)
+        page.run("load();load();requests[1]('Second');true")
+        self.assertIn('Second', page.text())
+        page.run("load();load(true);requests[3]('Newest');true")
+        page.run("requests[2]('Older');true")
+        self.assertIn('Newest', page.text())
+        self.assertNotIn('Older', page.text())
+
+    def test_navigation_during_save_cannot_misattribute_the_receipt(self):
+        page = self.open_page(PHONE, """
+          window.cards=['First','Second'].map(id=>({id,key:id,question:id,replies:[]}))
+          window.fetch=async path=>path==='/reply'?new Promise(resolve=>window.finish=()=>{
+            cards[0].replies.push({text:'Yes',action:'answer',sent:false})
+            resolve({ok:true})
+          }):{ok:true,json:async()=>[{name:'app',title:'App',synced:100,work:[],decisions:structuredClone(cards)}]}
+        """)
+        page.click('.message')
+        page.run("document.querySelector('textarea').value='Yes';document.querySelector('.composer .primary').click()")
+        page.click('[aria-label=Next]')
+        self.assertIn('Second', page.text())
+        self.assertTrue(page.run("document.querySelector('#content').inert"))
+        page.run("finish()")
+        self.assertFalse(page.run("document.querySelector('#content').inert"))
+        self.assertIn('Second', page.text())
+        self.assertNotIn('Saved', page.text())
+        page.click('.back')
+        self.assertIn('Yes', page.text())
+
+    def test_later_in_two_tabs_does_not_overwrite_other_choices(self):
+        script = """
+          window.fetch=async()=>({ok:true,json:async()=>[{name:'app',title:'Journal',synced:1000,work:[],
+            decisions:['First','Second'].map(id=>({id,key:id,question:id}))}]})
+        """
+        a = self.open_page(PHONE, script)
+        b = self.open_page(PHONE, script, context=a.context)
+        a.click('.message')
+        b.click('.message:last-child')
+        a.click('.later')
+        b.click('.later')
+        a.reload()
+        self.assertIn('Later · 2', a.text())
+        a.click('.saved summary')
+        a.click('.saved .message')
+        a.click('.later')
+        b.reload()
+        self.assertIn('Later · 1', b.text())
+        self.assertIn('First', b.text())
+
+    def test_sent_reserved_choice_still_needs_confirmation_in_t3(self):
+        page = self.open_page(PHONE, """
+          window.fetch=async()=>({ok:true,json:async()=>[{name:'One',title:'Notes',work:[],synced:1000,
+            decisions:[{id:'q',key:'v1',question:'Publish?',escalation:{class:'outward'},
+              replies:[{action:'answer',sent:true,text:'Publish the sample'}]}]}]})
+        """)
+        self.assertNotIn('All caught up', page.text())
+        self.assertIn('Confirm in T3', page.text())
+        self.assertIn('Publish the sample', page.text())
+        self.assertFalse(page.run("!!document.querySelector('.hero button')"))
+
+    def test_same_choice_in_two_projects_can_be_deferred_and_drafted_independently(self):
+        page = self.open_page(PHONE, """
+          window.board=['One','Two'].map(name=>({name,title:name,work:[],synced:1000,
+            decisions:[{id:'q',key:'same',question:'Layout?',replies:[],options:[
+              {label:'Grid',recommended:true,reversible:true},{label:'List',reversible:true}]}]}))
+          window.fetch=async()=>({ok:true,json:async()=>structuredClone(board)})
+        """)
+        page.click('.message')
+        page.click('.choice:last-child label')
+        page.run("board[1].next='Build';document.activeElement.blur();load()")
+        self.assertEqual(page.run("document.querySelector('.actions .primary').innerText"), 'List')
+        page.click('.later')
+        self.assertIn("Review 1", page.text())
+        page.click('.hero button')
+        self.assertEqual(page.run("document.querySelector('.kicker').innerText"), 'Two')
+        self.assertEqual(page.run("document.querySelector('.actions .primary').innerText"), 'Grid')
+
+    def test_shared_results_are_neither_busy_nor_merged(self):
+        page = self.open_page(PHONE, """
+          window.fetch = async () => ({ok:true,json:async()=>[{
+            title:'Library',name:'photos',goal:'One release',synced:window.lastSync||1000,
+            decisions:[],next:'Compare keyboard input.',work:[
+              ...Array.from({length:6},(_,i)=>({id:String(i),title:'Change '+i,state:'shown',active:true,
+                media:[{file:'preview.png'},{file:'demo.mp4'}]})),
+              {id:'final',title:'Integration',state:'building',blocked:'Keyboard test failed.'}
+            ]
+          }]})
+        """)
+        self.assertIn("All caught up", page.text())
+        self.assertIn("6 shared", page.text())
+        self.assertIn("Keyboard test failed.", page.text())
+        self.assertNotIn("6 active", page.text())
+        page.click('.drill')
+        self.assertIn("Shared results", page.text())
+        self.assertIn("Compare keyboard input.", page.text())
+        self.assertNotIn("6 completed", page.text())
+        self.assertEqual(page.run("document.querySelector('details img').loading"), 'lazy')
+        self.assertEqual(page.run("document.querySelector('details video').preload"), 'none')
+        page.click('details.more summary')
+        self.assertIn('Synced', page.run("document.querySelector('details.more').innerText"))
+        page.run("window.lastSync=Date.UTC(2026,2,4)/1000;load()")
+        self.assertIn('2026', page.run("document.querySelector('details.more').innerText"))
 
     def test_component_gallery_exercises_real_controls_without_sending(self):
         page = self.open_page((320, 740), """
           window.requests = []
           window.fetch = async path => {requests.push(path);return {ok:true,json:async()=>[]}}
         """)
-        page.navigate(page.run("document.querySelector('footer a').href"))
+        self.assertIn("Waiting for the first program", page.text())
+        self.assertNotIn("Components", page.text())
+        page.navigate(page.run("new URL('components.html', location.href).href"))
         self.assertIn("Components", page.text())
-        page.click('.metric.finished')
         self.assertIn('1 active', page.text())
         page.click('nav button')
         page.click('.message')
-        page.click('.choice')
+        page.click('.choice label')
+        page.click('.actions .primary')
         self.assertIn('Sample', page.text())
         page.click('nav button:nth-child(2)')
         page.click('[data-batch]')
@@ -949,18 +1277,56 @@ class PrivateInboxTests(CommandCenterCase):
               recommendation:'Verify the backup first',replies:[]}]}]})
         """)
         self.assertIn('Restore untested', page.text())
-        self.assertNotIn('Verify the backup first', page.text())
-        self.assertFalse(page.run("!!document.querySelector('article,select,details')"))
+        self.assertIn('Verify the backup first', page.text())
+        self.assertFalse(page.run("!!document.querySelector('article,select,details[open]')"))
         page.click('.message')
         visible = page.run("document.querySelector('article').innerText").lower()
         for text in ('restore untested', 'hard to undo', 'removes local copies',
                      'save space', 'all uploads finished', 'verify the backup first'):
             self.assertIn(text, visible)
-        self.assertFalse(page.run("!!document.querySelector('aside,select,details')"))
+        self.assertFalse(page.run("!!document.querySelector('aside,select,details[open]')"))
+        self.assertFalse(page.run("document.querySelector('textarea').offsetHeight>0"))
+        page.click('.actions .ask')
         self.assertTrue(page.run("document.querySelector('textarea').offsetHeight>0"))
         page.run("window.confirm=()=>{window.warned=true;return false}")
-        page.click('.choice')
+        page.click('.choice label')
+        page.click('.actions .primary')
         self.assertTrue(page.run('window.warned && !busy'))
+
+    def test_visual_choice_has_its_own_evidence_and_submit_advances_without_claiming_application(self):
+        page = self.open_page(PHONE, """
+          window.submissions=[]
+          const first={id:'one',key:'v1',question:'Which layout?',recommendation:'Show every photo.',
+            meanwhile:'Testing continues.',replies:[],media:[{file:'map.png'},{file:'grid.png'}],
+            options:[{label:'Photos',effect:'Show all',recommended:true,reversible:true,image:'files/grid.png'},
+                     {label:'Map',effect:'Show locations',reversible:true,image:'files/map.png'}]}
+          window.fetch=async (path,request)=>{
+            if (path==='/reply') {
+              const action=JSON.parse(request.body)
+              submissions.push(action)
+              first.replies.push(action)
+            }
+            return {ok:true,json:async()=>[{name:'app',title:'Journal',synced:123,work:[],
+              decisions:[structuredClone(first),{id:'two',key:'v2',question:'Which font?',replies:[]}]}]}
+          }
+        """)
+        page.click('.hero button')
+        self.assertIn('Testing continues.', page.text())
+        self.assertIn('Recommended', page.text())
+        self.assertEqual(page.run("[...document.querySelectorAll('.choice img')].map(img=>img.getAttribute('src'))"),
+                         ['/media/grid.png', '/media/map.png'])
+        page.click('.choice button')
+        self.assertTrue(page.run("!!document.querySelector('dialog[open]')"))
+        page.click('dialog button')
+        page.click('.choice:last-child label')
+        self.assertEqual(page.run('submissions.length'), 0)
+        page.click('.actions .primary')
+        self.assertEqual(page.run("submissions[0]"),
+                         dict(name="app", action="answer", keys=["v1"], text="Map"))
+        self.assertIn('Which font?', page.text())
+        page.click('.back')
+        self.assertIn('Waiting for T3', page.text())
+        self.assertNotIn('Applied', page.text())
 
     def test_allo_throughout_on_small_phones(self):
         page = self.open_page((320, 720), """
@@ -1001,9 +1367,9 @@ class PrivateInboxTests(CommandCenterCase):
             work:['App','Server'].map(repo=>({repo,key:repo,title:repo,state:'done',replies:[]}))
           }]})
         """)
-        page.click('nav button:nth-child(2)')
+        page.click('.batch')
         self.assertEqual(page.run("document.querySelector('article h3').innerText"), "App")
-        page.click('.pager [aria-label="Next"]')
+        page.click('nav [aria-label="Next"]')
         self.assertEqual(page.run("document.querySelector('article h3').innerText"), "Server")
         self.assertTrue(page.run("document.body.scrollWidth<=innerWidth"))
 
@@ -1011,11 +1377,12 @@ class PrivateInboxTests(CommandCenterCase):
         page = self.open_page(PHONE, """
           window.submissions = []
           window.fetch = async (path, request) => {
-            if (request) submissions.push(JSON.parse(request.body))
+            if (path==='/reply') submissions.push(JSON.parse(request.body))
             return {ok:true,json:async()=>[{
               title:'Photos',name:'photos',goal:'Sync on Wi-Fi',synced:1000,
               decisions:[{question:'Publish?',key:'d',options:[],replies:[]}],
-              work:['Library','Gallery'].map(title=>({key:title,title,state:'done',replies:[]}))
+              work:['Library','Gallery'].map(title=>({key:title,title,state:'done',replies:[],
+                seen:submissions.some(s=>s.action==='seen' && s.keys.includes(title))}))
             }]}
           }
         """)
@@ -1027,7 +1394,7 @@ class PrivateInboxTests(CommandCenterCase):
         page.run("document.querySelector('textarea').value='Why?'; document.querySelector('.composer button').click()")
         self.assertEqual(page.run("submissions[0].action"), "question")
         page.click('.back')
-        page.run("document.querySelectorAll('nav button')[1].click()")
+        page.click('.batch')
         self.assertTrue(page.run("document.body.innerText.includes('Mark all reviewed')"))
         self.assertTrue(page.run("document.body.scrollWidth<=innerWidth"))
         self.assertFalse(page.run("document.querySelector('details.feedback').open"))
@@ -1037,8 +1404,9 @@ class PrivateInboxTests(CommandCenterCase):
         self.assertEqual(page.run("submissions[1].action"), "feedback")
         page.run("document.querySelector('[data-batch]').click()")
         self.assertEqual(page.run("submissions[2].keys"), ["Library", "Gallery"])
-        page.run("document.querySelectorAll('nav button')[2].click()")
-        self.assertEqual(page.run("document.querySelector('progress').value"), 2)
+        self.assertFalse(page.run("!!document.querySelector('.batch,.back')"))
+        page.click('.drill')
+        self.assertIn('2 completed', page.text())
 
     def test_private_queue_keeps_drafts_and_opens_evidence(self):
         page = self.open_page(DESKTOP, """

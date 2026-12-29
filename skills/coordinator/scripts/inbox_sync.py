@@ -12,7 +12,7 @@ import time
 
 import inbox
 from record import chief_thread_id, programs_root, t3_thread
-from render_dashboard import ACTIVE, blocking_decisions, gate_phases, open_blocks, unsatisfied
+from render_dashboard import ACTIVE, blocking_decisions, decision_prompt, gate_phases, open_blocks, unsatisfied
 
 ROOT = programs_root()
 REMOTE = ".local/state/sreestack-inbox"
@@ -41,6 +41,12 @@ def snapshot(folder, target):
         "id", "title", "repo", "description", "state", "results", "evidence", "blocked", "blockedBy")}
         for row in state["work"]]
     data["decisions"] = [d for d in state["decisions"] if d["status"] == "open"]
+    data["history"] = [
+        dict(id=d["id"], question=d["question"], answer=d["answer"], date=d["date"],
+             status=d["status"], applied=d.get("applied", True),
+             reopen=decision_prompt(d, state, "Reopen this decision."))
+        for d in state["decisions"] if d["status"] in {"answered", "resolved"}
+    ]
     data["held"], data["active"] = [], []
     for row in data["work"]:
         if "blockedBy" in row:
