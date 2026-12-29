@@ -41,7 +41,7 @@ DISCOVERY_STATUSES = ("open", "routed")
 DISCOVERY_IMPACTS = ("unrelated", "shared-contract", "requested-scope")
 DISCOVERY_REPLIES = ("pending", "sent")
 MAX_OPEN_DECISIONS = 5
-HISTORY = {"date", "source", "answerSource", "rationale", "applied", "escalation", "supersedes"}  # Decision fields a copied answer never depends on.
+HISTORY = {"date", "source", "answerSource", "rationale", "applied", "escalation", "supersedes", "batchable"}  # Decision fields a copied answer never depends on.
 PROGRAM_KEYS = ("title", "goal", "finishLine", "demo", "chief", "hosting", "next", "request", "grant", "corrections",
                 "requirements", "approvals", "directions", "landingAuthority", "decisions", "work", "revisits",
                 "discoveries", "landings", "waits")
@@ -486,11 +486,10 @@ def validate_decision(row, by_id):
         raise ValueError(f"{path}: mark the recommended option to attach its recommendation")
     if row.get("weight") == "quick" and (len(row.get("options", [])) < 2 or not recommended):
         raise ValueError(f"{path}: quick needs at least two options with one recommended")
-    if "batchable" in row and (row["batchable"] is not True or row.get("weight") != "quick"
-                               or status == "untriaged" or "escalation" in row
-                               or row.get("holdsDiscoveries") or any(b["phase"] not in {"start", "proof"} for b in row.get("blocks", []))
-                               or not any(o.get("recommended") and o.get("reversible") for o in row.get("options", []))):
-        raise ValueError(f"{path}.batchable requires an unreserved quick pick with a reversible recommendation")
+    if "batchable" in row:
+        from inbox import batch_choice
+        if status == "untriaged" or batch_choice(row) is None:
+            raise ValueError(f"{path}.batchable requires an unreserved quick pick with a uniquely labeled reversible recommendation")
     if status == "open" and "escalation" in row:
         opts = row.get("options", [])
         if len(opts) < 2:

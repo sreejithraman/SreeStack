@@ -146,11 +146,11 @@ def update_grant(state, at, source=None, start_rule=None, resolve_rule=None, use
     """Set or update program grant, landing authority, hosting URL, or program finish line."""
     authority_values = (("start", start_rule), ("resolve", resolve_rule), ("user", user_rule))
     grant_values = (*authority_values, ("heartbeat", heartbeat_rule))
-    touched_authority = any(value is not None for _, value in authority_values) or finish_line is not None
+    touched_authority = any(value is not None for _, value in authority_values) or finish_line is not None or landing_rule is not None
     touched_grant = any(value is not None for _, value in grant_values) or (source is not None and landing_rule is None)
     if not (touched_grant or landing_rule is not None or hosting is not None or finish_line is not None):
         raise Refused("grant needs at least one field to set (--start, --resolve, --user, --heartbeat, --landing, --hosting, or --finish-line)")
-    if (touched_authority or landing_rule is not None) and not source:
+    if touched_authority and not source:
         raise Refused("changing grant authority (--start, --resolve, --user, --landing, or --finish-line) needs --source: the user's message that authorized it")
     parts = []
     if touched_grant:
@@ -174,7 +174,7 @@ def update_grant(state, at, source=None, start_rule=None, resolve_rule=None, use
     if finish_line is not None:
         put(state, "finishLine", finish_line, PROGRAM_KEYS)
         parts.append("finishLine")
-    if touched_authority or landing_rule is not None:
+    if touched_authority:
         for decision in state.get("decisions", []):
             if decision["status"] == "open":
                 decision.pop("batchable", None)

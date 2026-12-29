@@ -956,6 +956,39 @@ class PrivateInboxTests(CommandCenterCase):
         page.click('dialog[aria-label="Image viewer"] button')
         self.assertEqual(page.run("document.querySelector('#recommendations .primary').innerText"), 'Accept 3')
 
+    def test_cancel_batch_stops_playback_and_allows_refresh(self):
+        page = self.recommendation_page()
+        page.run("projects[0].decisions[0].media=[{file:'demo.mp4'}];load()")
+        page.click('.accept-all')
+        page.run("""
+          const video = document.querySelector('#recommendations video')
+          const canvas = document.createElement('canvas')
+          video.muted = true
+          video.srcObject = canvas.captureStream()
+          canvas.getContext('2d').fillRect(0,0,10,10)
+          video.play()
+        """)
+        self.assertFalse(page.run("video.paused"))
+        page.run("""
+          new Promise(resolve=>{
+            document.querySelector('#recommendations').addEventListener('close',()=>resolve(),{once:true})
+            document.querySelector('#recommendations .cancel').click()
+          })
+        """)
+        page.run("projects[0].decisions[0].question='Refreshed?';load()")
+        self.assertTrue(page.run("video.paused"))
+        self.assertIn('Refreshed?', page.text())
+
+    def test_later_survives_enabling_batch_review(self):
+        page = self.recommendation_page()
+        page.run("delete projects[0].decisions[0].batchChoice;load()")
+        page.click('.message')
+        page.click('.later')
+        page.run("projects[0].decisions[0].batchChoice=1;load()")
+        page.click('.accept-all')
+        self.assertNotIn('Grid', page.run("document.querySelector('#recommendations').innerText"))
+        self.assertIn('Accept 2', page.run("document.querySelector('#recommendations').innerText"))
+
     def test_batch_omits_drafts_and_rechecks_later_before_saving(self):
         page = self.recommendation_page()
         page.click('.message')

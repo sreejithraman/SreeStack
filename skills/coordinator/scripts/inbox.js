@@ -255,6 +255,7 @@ const excluded = new Set()
 function showRecommendations(entries,project) {
   const dialog = document.querySelector('#recommendations')
   dialog.replaceChildren()
+  dialog.onclose = ()=>{ if (!dialog.open) dialog.replaceChildren() }
   const header = el(dialog,'div',null,'row')
   el(header,'h3','Accept recommendations?').id = 'recommendation-title'
   control(header,'Close','close',()=>dialog.close())
@@ -275,9 +276,8 @@ function showRecommendations(entries,project) {
     el(body,'b',d.question)
     el(body,'strong',option.label)
     el(body,'span',option.effect)
-    const otherImages = new Set(d.options.filter(o=>o!==option).map(o=>optionMedia(d,o)))
-    const recommended = optionMedia(d,option)
-    evidence(pick,{media:d.media?.filter(m=>m===recommended || !otherImages.has(m))})
+    const attached = d.options.map(o=>optionMedia(d,o))
+    evidence(pick,{media:d.media?.filter(m=>m===attached[d.batchChoice] || !attached.includes(m))})
     return check
   })
   const actions = el(dialog,'div',null,'row')

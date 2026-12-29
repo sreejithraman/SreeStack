@@ -124,13 +124,13 @@ def items(data):
         for item in data[group]:
             if group == "decisions" and item["status"] != "open":
                 continue
-            key = digest([group, {k: v for k, v in item.items() if k not in ("checkedAt", "explanation")}])
+            key = digest([group, {k: v for k, v in item.items() if k not in ("checkedAt", "explanation", "batchable")}])
             yield group, item, key
 
 
 def batch_choice(item):
     if (item.get("batchable") is not True or item.get("weight") != "quick"
-            or item["replies"] or "escalation" in item
+            or item.get("replies") or "escalation" in item
             or item.get("holdsDiscoveries") or item.get("hold")
             or any(b.get("phase") not in {"start", "proof"} for b in item.get("blocks", []))):
         return None
