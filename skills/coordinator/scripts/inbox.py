@@ -133,7 +133,8 @@ def board(db):
     for name, raw, synced in db.execute("SELECT * FROM programs ORDER BY name DESC"):
         data = json.loads(raw)
         page = dict(name=name, synced=synced, work=[], decisions=[], undelivered=[],
-                    title=data["title"], goal=data["goal"], next=data.get("next"))
+                    title=data["title"], goal=data["goal"], next=data.get("next"),
+                    history=data.get("history", []))
         seen = {r[0] for r in db.execute("SELECT key FROM seen WHERE name=?", (name,))}
         replies = {}
         for payload, sent in db.execute("SELECT payload,sent FROM messages WHERE name=? ORDER BY rowid", (name,)):

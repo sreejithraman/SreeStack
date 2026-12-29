@@ -16,6 +16,41 @@ class InboxTest(unittest.TestCase):
     def sync(self):
         return inbox.exchange(self.db, "project", self.program, [])
 
+    def test_settled_answers_are_read_only_and_do_not_change_open_reply_keys(self):
+        import inbox_sync
+        from pathlib import Path
+        import tempfile
+        from test_render_dashboard import Program
+
+        with tempfile.TemporaryDirectory() as temp:
+            record = Program(Path(temp))
+            target = inbox.Destination("box.demo.ts.net")
+            self.program["hosting"] = target.url
+            record.write(self.program, "2026-12-26T12:00:00Z")
+            data, _ = inbox_sync.snapshot(Path(temp), target)
+            inbox.exchange(self.db, "project", data, [])
+            key = inbox.board(self.db)[0]["decisions"][0]["key"]
+            self.program["decisions"].extend([
+                dict(id="b", status="bounced", question="Premature?"),
+                dict(id="q", question="Color?", date="2026-12-26T11:00:00Z", status="answered",
+                     answer="Blue", applied=False, answerSource="private thread"),
+                dict(id="r", question="Delay?", date="2026-12-26T12:00:00Z", status="resolved",
+                     answer="No", basis="internal notes")])
+            record.write(self.program, "2026-12-26T12:00:00Z")
+            data, _ = inbox_sync.snapshot(Path(temp), target)
+            inbox.exchange(self.db, "project", data, [])
+            page = inbox.board(self.db)[0]
+            self.assertEqual([d["key"] for d in page["decisions"]], [key])
+            user, agent = page["history"]
+            self.assertEqual((user["answer"], user["applied"]), ("Blue", False))
+            self.assertEqual((agent["answer"], agent["applied"]), ("No", True))
+            self.assertIn("Reopen this decision.", agent["reopen"])
+            self.assertNotIn("answerSource", user)
+            self.assertNotIn("basis", agent)
+            self.assertNotIn("key", user)
+            with self.assertRaises(ValueError):
+                inbox.submit(self.db, "project", "answer", ["q"], "Red")
+
     def test_batch_only_marks_seen_versions(self):
         items = inbox.board(self.db)[0]["work"]
         self.program["work"][0]["title"] = "New gallery"

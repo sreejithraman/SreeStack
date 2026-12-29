@@ -887,41 +887,117 @@ class PrivateInboxTests(CommandCenterCase):
                 active:i===2||i===3,seen:i===1,blocked,replies:[]}))
           },{title:'Second',name:'second',decisions:[],work:[],synced:123}]})
         """)
-        page.click('nav button:last-child')
-        self.assertEqual(page.run("[...document.querySelectorAll('.project:first-child .metric')].map(b=>b.innerText)"),
-                         ["1", "1", "2/6"])
-        self.assertFalse(page.run("!!document.querySelector('.project:last-child .metric')"))
-        page.click('.metric.finished')
-        self.assertIn('2 active', page.text())
-        self.assertIn('2 waiting', page.text())
+        for label in ("Needs you", "In flight", "Recently finished", "Publish?", "Task 0"):
+            self.assertIn(label, page.text())
         self.assertTrue(page.run("document.body.scrollWidth<=innerWidth"))
-        page.click('.project .drill')
-        self.assertIn('2 active', page.text())
-        self.assertIn('Task 2', page.text())
+        page.click('.drill')
+        for label in ("2 completed", "2 active", "Task 2", "Blocked", "Task 5"):
+            self.assertIn(label, page.text())
         self.assertNotIn('Task 6', page.text())
-        page.click('nav button')
-        self.assertIn('Publish?', page.text())
+        page.click('.back')
         page.click('.message')
         page.click('.back')
-        self.assertEqual(page.run("document.querySelector('#scope h2').innerText"), 'Library')
-        page.click('#scope h2 button')
+        page.click('#scope button')
         page.run("let q=document.querySelector('#picker input');q.value='Sec';q.dispatchEvent(new Event('input'))")
         page.click('#picker div:last-child button')
-        self.assertIn('Nothing needs your decision', page.text())
+        self.assertIn("All caught up", page.text())
+        self.assertNotIn("Library", page.text())
         self.assertTrue(page.run("document.body.scrollWidth<=innerWidth"))
+
+    def test_later_is_local_to_a_version_and_search_finds_settled_decisions(self):
+        page = self.open_page(PHONE, """
+          window.board=[{name:'books',title:'Books',synced:1000,work:[],
+            decisions:[{id:'a',key:'v1',question:'Publish now?',replies:[]}],
+            history:[{status:'answered',date:'2026-12-27',question:'Cover?',answer:'Paper',applied:false},
+              {status:'resolved',date:'2026-12-26',question:'Font?',answer:'Allo',applied:true}]
+          }]
+          window.fetch=async(path)=>({ok:true,json:async()=>structuredClone(board)})
+        """)
+        page.click('.message')
+        page.click('.later')
+        page.reload()
+        self.assertIn('Later', page.text())
+        self.assertIn('All caught up', page.text())
+        page.run("board[0].decisions[0].key='v2'; load()")
+        self.assertIn('Needs you', page.text())
+        page.click('[aria-label="History"]')
+        self.assertIn('Paper', page.text())
+        self.assertIn('Awaiting application', page.text())
+        self.assertIn('Allo', page.text())
+        page.run("const input=document.querySelector('#content input');input.value='font';input.dispatchEvent(new Event('input'))")
+        self.assertIn('Allo', page.text())
+        self.assertNotIn('Paper', page.text())
+        page.click('[aria-label="Search"]')
+        self.assertIn('Publish now?', page.text())
+        self.assertIn('Cover?', page.text())
+
+    def test_sent_reserved_choice_still_needs_confirmation_in_t3(self):
+        page = self.open_page(PHONE, """
+          window.fetch=async()=>({ok:true,json:async()=>[{name:'One',title:'Notes',work:[],synced:1000,
+            decisions:[{id:'q',key:'v1',question:'Publish?',escalation:{class:'outward'},
+              replies:[{action:'answer',sent:true,text:'Publish the sample'}]}]}]})
+        """)
+        self.assertNotIn('All caught up', page.text())
+        self.assertIn('Confirm in T3', page.text())
+        self.assertIn('Publish the sample', page.text())
+        self.assertFalse(page.run("!!document.querySelector('.hero button')"))
+
+    def test_same_choice_in_two_projects_can_be_deferred_and_drafted_independently(self):
+        page = self.open_page(PHONE, """
+          window.board=['One','Two'].map(name=>({name,title:name,work:[],synced:1000,
+            decisions:[{id:'q',key:'same',question:'Layout?',replies:[],options:[
+              {label:'Grid',recommended:true,reversible:true},{label:'List',reversible:true}]}]}))
+          window.fetch=async()=>({ok:true,json:async()=>structuredClone(board)})
+        """)
+        page.click('.message')
+        page.click('.choice:last-child label')
+        page.run("board[1].next='Build';document.activeElement.blur();load()")
+        self.assertEqual(page.run("document.querySelector('.actions .primary').innerText"), 'List')
+        page.click('.later')
+        self.assertIn("Review 1", page.text())
+        page.click('.hero button')
+        self.assertEqual(page.run("document.querySelector('.kicker').innerText"), 'Two')
+        self.assertEqual(page.run("document.querySelector('.actions .primary').innerText"), 'Grid')
+
+    def test_shared_results_are_neither_busy_nor_merged(self):
+        page = self.open_page(PHONE, """
+          window.fetch = async () => ({ok:true,json:async()=>[{
+            title:'Library',name:'photos',goal:'One release',synced:window.lastSync||1000,
+            decisions:[],next:'Compare keyboard input.',work:[
+              ...Array.from({length:6},(_,i)=>({id:String(i),title:'Change '+i,state:'shown',active:true,
+                media:[{file:'preview.png'},{file:'demo.mp4'}]})),
+              {id:'final',title:'Integration',state:'building',blocked:'Keyboard test failed.'}
+            ]
+          }]})
+        """)
+        self.assertIn("All caught up", page.text())
+        self.assertIn("6 shared", page.text())
+        self.assertIn("Keyboard test failed.", page.text())
+        self.assertNotIn("6 active", page.text())
+        page.click('.drill')
+        self.assertIn("Shared results", page.text())
+        self.assertIn("Compare keyboard input.", page.text())
+        self.assertNotIn("6 completed", page.text())
+        self.assertEqual(page.run("document.querySelector('details img').loading"), 'lazy')
+        self.assertEqual(page.run("document.querySelector('details video').preload"), 'none')
+        page.click('details.more summary')
+        self.assertIn('Synced', page.run("document.querySelector('details.more').innerText"))
+        page.run("window.lastSync=Date.UTC(2026,2,4)/1000;load()")
+        self.assertIn('2026', page.run("document.querySelector('details.more').innerText"))
 
     def test_component_gallery_exercises_real_controls_without_sending(self):
         page = self.open_page((320, 740), """
           window.requests = []
           window.fetch = async path => {requests.push(path);return {ok:true,json:async()=>[]}}
         """)
-        page.navigate(page.run("document.querySelector('footer a').href"))
+        self.assertNotIn("Components", page.text())
+        page.navigate(page.run("new URL('components.html', location.href).href"))
         self.assertIn("Components", page.text())
-        page.click('.metric.finished')
         self.assertIn('1 active', page.text())
         page.click('nav button')
         page.click('.message')
-        page.click('.choice')
+        page.click('.choice label')
+        page.click('.actions .primary')
         self.assertIn('Sample', page.text())
         page.click('nav button:nth-child(2)')
         page.click('[data-batch]')
@@ -949,18 +1025,56 @@ class PrivateInboxTests(CommandCenterCase):
               recommendation:'Verify the backup first',replies:[]}]}]})
         """)
         self.assertIn('Restore untested', page.text())
-        self.assertNotIn('Verify the backup first', page.text())
-        self.assertFalse(page.run("!!document.querySelector('article,select,details')"))
+        self.assertIn('Verify the backup first', page.text())
+        self.assertFalse(page.run("!!document.querySelector('article,select,details[open]')"))
         page.click('.message')
         visible = page.run("document.querySelector('article').innerText").lower()
         for text in ('restore untested', 'hard to undo', 'removes local copies',
                      'save space', 'all uploads finished', 'verify the backup first'):
             self.assertIn(text, visible)
-        self.assertFalse(page.run("!!document.querySelector('aside,select,details')"))
+        self.assertFalse(page.run("!!document.querySelector('aside,select,details[open]')"))
+        self.assertFalse(page.run("document.querySelector('textarea').offsetHeight>0"))
+        page.click('.actions .ask')
         self.assertTrue(page.run("document.querySelector('textarea').offsetHeight>0"))
         page.run("window.confirm=()=>{window.warned=true;return false}")
-        page.click('.choice')
+        page.click('.choice label')
+        page.click('.actions .primary')
         self.assertTrue(page.run('window.warned && !busy'))
+
+    def test_visual_choice_has_its_own_evidence_and_submit_advances_without_claiming_application(self):
+        page = self.open_page(PHONE, """
+          window.submissions=[]
+          const first={id:'one',key:'v1',question:'Which layout?',recommendation:'Show every photo.',
+            meanwhile:'Testing continues.',replies:[],media:[{file:'map.png'},{file:'grid.png'}],
+            options:[{label:'Photos',effect:'Show all',recommended:true,reversible:true,image:'files/grid.png'},
+                     {label:'Map',effect:'Show locations',reversible:true,image:'files/map.png'}]}
+          window.fetch=async (path,request)=>{
+            if (request) {
+              const action=JSON.parse(request.body)
+              submissions.push(action)
+              first.replies.push(action)
+            }
+            return {ok:true,json:async()=>[{name:'app',title:'Journal',synced:123,work:[],
+              decisions:[structuredClone(first),{id:'two',key:'v2',question:'Which font?',replies:[]}]}]}
+          }
+        """)
+        page.click('.hero button')
+        self.assertIn('Testing continues.', page.text())
+        self.assertIn('Recommended', page.text())
+        self.assertEqual(page.run("[...document.querySelectorAll('.choice img')].map(img=>img.getAttribute('src'))"),
+                         ['/media/grid.png', '/media/map.png'])
+        page.click('.choice button')
+        self.assertTrue(page.run("!!document.querySelector('dialog[open]')"))
+        page.click('dialog button')
+        page.click('.choice:last-child label')
+        self.assertEqual(page.run('submissions.length'), 0)
+        page.click('.actions .primary')
+        self.assertEqual(page.run("submissions[0]"),
+                         dict(name="app", action="answer", keys=["v1"], text="Map"))
+        self.assertIn('Which font?', page.text())
+        page.click('.back')
+        self.assertIn('Waiting for T3', page.text())
+        self.assertNotIn('Applied', page.text())
 
     def test_allo_throughout_on_small_phones(self):
         page = self.open_page((320, 720), """
@@ -1001,9 +1115,9 @@ class PrivateInboxTests(CommandCenterCase):
             work:['App','Server'].map(repo=>({repo,key:repo,title:repo,state:'done',replies:[]}))
           }]})
         """)
-        page.click('nav button:nth-child(2)')
+        page.click('.batch')
         self.assertEqual(page.run("document.querySelector('article h3').innerText"), "App")
-        page.click('.pager [aria-label="Next"]')
+        page.click('nav [aria-label="Next"]')
         self.assertEqual(page.run("document.querySelector('article h3').innerText"), "Server")
         self.assertTrue(page.run("document.body.scrollWidth<=innerWidth"))
 
@@ -1027,7 +1141,7 @@ class PrivateInboxTests(CommandCenterCase):
         page.run("document.querySelector('textarea').value='Why?'; document.querySelector('.composer button').click()")
         self.assertEqual(page.run("submissions[0].action"), "question")
         page.click('.back')
-        page.run("document.querySelectorAll('nav button')[1].click()")
+        page.click('.batch')
         self.assertTrue(page.run("document.body.innerText.includes('Mark all reviewed')"))
         self.assertTrue(page.run("document.body.scrollWidth<=innerWidth"))
         self.assertFalse(page.run("document.querySelector('details.feedback').open"))
@@ -1037,8 +1151,9 @@ class PrivateInboxTests(CommandCenterCase):
         self.assertEqual(page.run("submissions[1].action"), "feedback")
         page.run("document.querySelector('[data-batch]').click()")
         self.assertEqual(page.run("submissions[2].keys"), ["Library", "Gallery"])
-        page.run("document.querySelectorAll('nav button')[2].click()")
-        self.assertEqual(page.run("document.querySelector('progress').value"), 2)
+        page.click('.back')
+        page.click('.drill')
+        self.assertIn('2 completed', page.text())
 
     def test_private_queue_keeps_drafts_and_opens_evidence(self):
         page = self.open_page(DESKTOP, """

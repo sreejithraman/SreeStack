@@ -467,12 +467,13 @@ a configured Tailscale peer over SSH, or directly when the peer is the machine
 that owns the records. macOS syncs with launchd and Linux with a systemd user timer. The private DNS name lives outside the repo. Tailscale Serve restricts phone access, and a local bridge
 routes replies to the current T3 coordinator. Forward-fixable UI choices stay
 within the grant and completed work gets optional batch feedback. The private
-inbox previews each question and opens it on a dedicated page with full-width
-evidence, context, consequences, links and direct replies. The app and sample
-gallery share Allo, status colors and components. Project summaries combine
-completed and active counts in a single meter. Active work excludes holds and
-blockers, and optional review never reduces completion. Existing static publication
-tools remain for legacy records.
+inbox groups decisions, pending confirmations, project updates and optional
+reviews. Each decision shows context, consequences, evidence and direct replies.
+Later is local to the device and decision version. Search includes read-only
+history of user and coordinator decisions. Project summaries count shared results,
+holds, blockers and completions separately from active work. The app and sample
+gallery share Allo, status colors and components. Existing static publication tools
+remain for legacy records.
 
 ## implement
 

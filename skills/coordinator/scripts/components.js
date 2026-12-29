@@ -15,6 +15,10 @@ const icons = {
   review:'M2 12Q12 -3 22 12Q12 27 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
   active:'M3 12h4l3-8 4 16 3-8h4',
   blocked:'M5 5l14 14 M12 2a10 10 0 1 1 0 20 10 10 0 1 1 0-20',
+  history:'M3 10a9 9 0 1 1 2 8M3 4v6h6M12 7v5l4 2',
+  search:'M20 20l-5-5M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0',
+  down:'M6 9l6 6 6-6',
+  shared:'M3 5h18v12H3zM8 21h8M12 17v4',
   swap:'M4 8h16l-5-5 M20 16H4l5 5',
   plus:'M12 5v14 M5 12h14',
   Progress: 'M4 20v-6 M12 20V4 M20 20V9',
@@ -72,13 +76,14 @@ function evidence(parent,item) {
       if (recording(m.file)) {
         const video = el(f,'video')
         video.controls = video.playsInline = true
-        video.preload = 'metadata'
+        video.preload = f.closest('details')?'none':'metadata'
         video.src = url
         video.setAttribute('aria-label',m.caption || 'Recording')
       } else {
         const b = button(f,'',()=>zoom(url,m.caption || 'Evidence'))
         b.setAttribute('aria-label','Expand '+(m.caption || 'image'))
         const img = el(b,'img')
+        img.loading = 'lazy'
         img.src = url
         img.alt = m.caption || 'Evidence'
       }
@@ -92,7 +97,7 @@ function more(parent,item,notes=[],inline=false) {
   if (!notes.some(Boolean) && !links.length) return
   const panel = el(parent,inline?'div':'details',null,'more')
   if (!inline) icon(el(panel,'summary','Details'),'right')
-  for (const note of notes) if (note) el(panel,'p',note)
+  for (const note of notes) if (note) el(panel,'p').append(note)
   for (const link of links) {
     const a = el(panel,'a',link.label || link.url,'resource')
     a.href = link.url
@@ -118,19 +123,41 @@ function composer(parent,decision,draft,save,send) {
 function heading(parent,title) {
   el(parent,'p',title,'kicker')
 }
-function choices(box,items,pick) {
+function optionMedia(d,option) {
+  const file = option.image?.split('/').pop()
+  return file && d.media?.find(m=>m.file===file)
+}
+function choices(box,d,selection,pick) {
   const options = el(box,'div',null,'choices')
-  for (const o of items) {
-    const choice = button(options,'',()=>pick(o))
-    choice.className = o.recommended?'choice best':'choice'
-    const label = el(choice,'b',o.label)
-    if (o.recommended) {
-      el(label,'span','Recommended','sr-only')
-      choice.title = 'Recommended'
-    }
+  options.setAttribute('role','radiogroup')
+  options.setAttribute('aria-label',d.question)
+  const actions = el(box,'div',null,'actions')
+  if (!d.options?.length) return
+  let selected
+  const send = button(actions,'Choose an option',()=>pick(selected),true)
+  send.disabled = true
+  for (const [index,o] of d.options.entries()) {
+    const choice = el(options,'div',null,'choice')
+    const label = el(choice,'label')
+    const radio = el(label,'input')
+    radio.type = 'radio'
+    radio.name = 'choice'
+    const name = el(label,'b',o.label)
+    if (o.recommended) el(name,'span','Recommended','recommended')
+    const photo = optionMedia(d,o)
+    if (photo) evidence(choice,{media:[{...photo,caption:photo.caption || o.label}]})
     el(choice,'small',o.effect)
     if (!o.reversible) el(choice,'em','Hard to undo')
-    icon(choice,'arrow')
+    radio.onchange = ()=>{
+      selection.index = index
+      selected = o
+      send.textContent = o.label
+      send.disabled = false
+    }
+    if (selection.index===index || (selection.index==null && o.recommended && o.reversible)) {
+      radio.checked = true
+      radio.onchange()
+    }
   }
 }
 function messageRow(parent,p,d,url) {
@@ -139,8 +166,17 @@ function messageRow(parent,p,d,url) {
   const body = el(a,'div')
   heading(body,p.title)
   el(body,'h3',d.question)
-  const preview = d.explanation || d.context?.[0] || p.goal
-  if (preview) el(body,'p',preview,'preview')
+  const pending = d.replies?.findLast(r=>r.action==='answer')
+  const preview = d.explanation || d.recommendation || d.options?.find(o=>o.recommended)?.label || (!d.context?.length && p.goal)
+  if (pending) {
+    el(body,'p',pending.text,'preview')
+    if (!pending.sent) el(body,'p','Waiting for T3 delivery','pending')
+    else if (!d.escalation) el(body,'p','Sent to T3 · awaiting decision','pending')
+  } else {
+    for (const text of new Set([d.context?.[0],preview])) {
+      if (text) el(body,'p',text,'preview')
+    }
+  }
   if (!d.date && !d.media?.length) return a
   const side = el(a,'div',null,'attachments')
   if (d.date) {
@@ -162,6 +198,7 @@ function messageRow(parent,p,d,url) {
 const roles = {
   decision: {icon:'decision',label:'Needs you'},
   review: {icon:'review',label:'Optional review'},
+  shared: {icon:'shared',label:'Shared'},
   active: {icon:'active',label:'In progress'},
   finished: {icon:'check',label:'Completed'},
   waiting: {icon:'dot',label:'Waiting'},
@@ -173,7 +210,8 @@ function workRole(w) {
   if (w.held) return 'decision'
   if (w.blocked) return 'blocked'
   if (w.blockedBy?.length) return 'waiting'
-  if (w.active ?? ['building','shown','in-review','ready'].includes(w.state)) return 'active'
+  if (w.state==='shown') return 'shared'
+  if (w.active ?? ['building','in-review','ready'].includes(w.state)) return 'active'
   return 'waiting'
 }
 function state(parent,role,text=roles[role].label) {
@@ -183,10 +221,11 @@ function state(parent,role,text=roles[role].label) {
 }
 function totals(p) {
   const rows = p.work.filter(w=>w.state!=='scrapped')
-  const done = rows.filter(complete)
+  const count = role=>rows.filter(w=>workRole(w)===role).length
   return {
-    total:rows.length, done:done.length, active:rows.filter(w=>workRole(w)==='active').length,
-    decisions:p.decisions.length, reviews:done.filter(w=>!w.seen).length
+    total:rows.length, done:count('finished'), active:count('active'), shared:count('shared'),
+    blocked:count('blocked'), held:count('decision'), waiting:count('waiting'),
+    decisions:p.decisions.length, reviews:rows.filter(w=>complete(w) && !w.seen).length
   }
 }
 function tabs(parent,view,counts,select) {
@@ -197,64 +236,50 @@ function tabs(parent,view,counts,select) {
     tab.setAttribute('aria-pressed',name===view)
   }
 }
-function breakdown({total,done,active}) {
-  return done+' done · '+active+' active · '+(total-done-active)+' waiting'
-}
-function metric(parent,role,value,description) {
-  const b = control(parent,description,roles[role].icon,event=>event.currentTarget.focus())
-  b.className = 'metric '+role
-  b.append(value)
-  el(b,'span',description,'hint').setAttribute('aria-hidden','true')
-  b.onkeydown = event=>{ if (event.key==='Escape') b.blur() }
-}
-function metrics(parent,t) {
-  const list = el(parent,'div',null,'metrics')
-  if (t.decisions) metric(list,'decision',String(t.decisions),t.decisions===1?'1 decision':t.decisions+' decisions')
-  if (t.reviews) metric(list,'review',String(t.reviews),t.reviews+' to review')
-  if (t.total) metric(list,'finished',t.done+'/'+t.total,breakdown(t))
-}
-function meter(parent,t) {
-  if (!t.total) return
-  const track = el(parent,'div',null,'track')
-  const progress = el(track,'progress')
-  progress.max = t.total
-  progress.value = t.done
-  progress.setAttribute('aria-label','Completed outcomes')
-  progress.setAttribute('aria-valuetext',breakdown(t))
-  if (t.active) {
-    const segment = el(track,'span',null,'active')
-    segment.style.left = 100*t.done/t.total+'%'
-    segment.style.width = 100*t.active/t.total+'%'
-  }
+function breakdown(t) {
+  return [[t.done,'completed'],[t.shared,'shared'],[t.active,'active'],[t.blocked,'blocked'],
+    [t.held,'on hold'],[t.waiting,'waiting']].filter(([n])=>n).map(pair=>pair.join(' ')).join(' · ')
 }
 function projectRow(parent,p,open) {
-  const row = el(parent,'div',null,'project')
-  const drill = button(row,'',open)
-  drill.className = 'drill'
-  el(drill,'span',p.title)
-  icon(drill,'right')
+  const row = button(parent,'',open)
+  row.className = 'drill'
+  const text = el(row,'span')
+  const title = el(text,'span',null,'row')
+  el(title,'b',p.title)
   const t = totals(p)
-  metrics(row,t)
-  meter(row,t)
+  const role = t.blocked?'blocked':t.held?'decision':t.active?'active':t.shared?'shared':
+    t.done && t.done===t.total?'finished':'waiting'
+  state(title,role)
+  const reason = p.work.find(w=>w.blocked)?.blocked
+  el(text,'span',reason || p.next || p.goal,'summary')
+  if (reason && p.next && p.next!==reason) el(text,'span',p.next,'summary')
+  if (t.total) el(text,'small',breakdown(t))
+  icon(row,'right')
 }
 
+const syncTime = p => 'Synced '+new Date(p.synced*1000).toLocaleString()
 function createViews(submit) {
   const drafts = new Map()
-  function clearDraft(p,item) { drafts.delete(p.name + '/' + item.key) }
+  const selections = new Map()
+  function clearDraft(p,item) {
+    const key = p.name + '/' + item.key
+    drafts.delete(key)
+    selections.delete(key)
+  }
   function respond(parent,p,item,decision) {
     for (const r of item.replies || []) {
       const note = el(parent,'div',null,'reply')
       el(note,'small',r.sent?'Sent to T3':'Saved · awaiting delivery')
       el(note,'p',r.text)
-      if (r.action==='answer') el(note,'small','Confirm reserved actions in T3')
+      if (item.escalation && r.action==='answer') el(note,'small','Confirm reserved actions in T3')
     }
     const id = p.name + '/' + item.key
     if (!decision) {
       const feedback = el(parent,'details',null,'feedback')
       feedback.open = Boolean(drafts.get(id))
-      const toggle = el(feedback,'summary')
-      icon(toggle,'plus')
-      toggle.append('Feedback')
+      const summary = el(feedback,'summary')
+      icon(summary,'plus')
+      summary.append('Feedback')
       feedback.addEventListener('toggle',()=>{
         if (feedback.open && feedback.matches(':focus-within')) field.focus()
       })
@@ -267,6 +292,7 @@ function createViews(submit) {
       el(note,'p',reply.text)
       button(note,'Edit reply',()=>{
         if (field.value && !confirm('Replace this draft?')) return
+        if (toggle && field.parentElement.hidden) toggle.click()
         field.value = reply.text
         drafts.set(id,reply.text)
         field.focus()
@@ -274,6 +300,18 @@ function createViews(submit) {
     }
     const field = composer(parent,decision,drafts.get(id),text=>drafts.set(id,text),
       (action,text)=>submit(p,action,[item],text))
+    let toggle
+    if (decision && item.options?.length) {
+      const form = field.parentElement
+      form.hidden = !field.value
+      toggle = button(parent.querySelector('.actions'),'Ask or reply',()=>{
+        form.hidden = !form.hidden
+        toggle.setAttribute('aria-expanded',!form.hidden)
+        if (!form.hidden) field.focus()
+      })
+      toggle.className = 'ask'
+      toggle.setAttribute('aria-expanded',!form.hidden)
+    }
   }
   function decision(box,p,d) {
     heading(box,p.title)
@@ -281,10 +319,17 @@ function createViews(submit) {
     const [lead,...background] = d.context || []
     const summary = lead || (!d.media?.length && p.goal)
     if (summary) el(box,'p',summary,'context')
-    evidence(box,d)
-    const notes = [...new Set([...background,p.goal,d.meanwhile,d.recommendation])]
-    more(box,d,notes.filter(text=>text!==summary),true)
-    choices(box,d.options || [],o=>{
+    const attached = new Set(d.options?.map(o=>optionMedia(d,o)))
+    evidence(box,{...d,media:d.media?.filter(m=>!attached.has(m))})
+    more(box,d,[...new Set([...background,p.goal])].filter(text=>text!==summary),true)
+    const held = d.blocks?.map(b=>p.work.find(w=>w.id===b.id)?.title).filter(Boolean)
+    if (held?.length) callout(box,'Waiting on this choice',held.join(' · '))
+    callout(box,'Recommendation',d.recommendation)
+    callout(box,'While you decide',d.meanwhile)
+    if (d.escalation) el(box,'p','Reserved actions need confirmation in T3.','pending')
+    const key = p.name + '/' + d.key
+    if (!selections.has(key)) selections.set(key,{})
+    choices(box,d,selections.get(key),o=>{
       if (o.reversible || confirm('Confirm this choice? '+o.label+' — '+o.effect))
         submit(p,'answer',[d],o.label)
     })
@@ -317,15 +362,16 @@ function createViews(submit) {
   }
   function progress(box,p) {
     const included = p.work.filter(w=>w.state!=='scrapped')
-    const done = included.filter(complete)
     const t = totals(p)
     const overview = el(box,'div',null,'overview')
     if (t.total) {
       el(overview,'p',breakdown(t),'breakdown')
-      meter(overview,t)
     } else el(overview,'p','No work items yet','context')
     callout(box,'Next',p.next)
-    for (const [group,rows] of [['Remaining',included.filter(w=>!complete(w))],['Completed',done]]) {
+    const groups = {'Needs you':['decision'],Blocked:['blocked'],'In progress':['active'],
+      Waiting:['waiting'],'Shared results':['shared'],Completed:['finished']}
+    for (const [group,roles] of Object.entries(groups)) {
+      const rows = included.filter(w=>roles.includes(workRole(w)))
       if (!rows.length) continue
       el(box,'p',group,'eyebrow')
       for (const w of rows) {
@@ -340,7 +386,10 @@ function createViews(submit) {
         work(detail,p,w,false)
       }
     }
-    more(box,p,[p.goal,'Synced '+new Date(p.synced*1000).toLocaleString()])
+    const synced = document.createElement('time')
+    synced.dataset.project = p.name
+    synced.textContent = syncTime(p)
+    more(box,p,[p.goal,synced])
   }
   return {decision,review,progress,clearDraft}
 }

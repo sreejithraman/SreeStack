@@ -9,7 +9,8 @@ private records to another backend on a configuration or delivery failure.
 ## Sync and replies
 
 A sync job on each machine that owns records reads committed snapshots every minute.
-Only programs with this hosting URL sync. Check the program's synced time in Progress before claiming delivery.
+Only programs with this hosting URL sync. Before claiming delivery, open the project
+and check the sync time under Details.
 If that machine sleeps, the server keeps the last snapshot and queues submissions. If the
 server is unavailable, continue authorized work and handle urgent decisions in chat.
 A current local source does not prove remote delivery.
@@ -21,7 +22,7 @@ A current local source does not prove remote delivery.
   `<program>/visuals/work/<outcome ID>/`. Use short descriptive filenames in display
   order. Prefer PNG and mobile-compatible MP4. Exclude secrets and unrelated content.
   Capture actual before/after states and interactions for UI changes. On completion,
-  Review groups done and landed outcomes by program and repository. Marking reviewed
+  Recently finished groups done and landed outcomes by program and repository. Marking reviewed
   only dismisses those versions. It never gates work or changes a grant.
 - On a T3 notification compare the submission with
   `<program>/inbox-receipts/<submission ID>.json`, current chief and current item.
