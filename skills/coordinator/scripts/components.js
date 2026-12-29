@@ -398,5 +398,10 @@ function createViews(submit) {
     synced.textContent = syncTime(p)
     more(box,p,[p.goal,synced])
   }
-  return {decision,review,progress,clearDraft}
+  function hasOverride(p,d) {
+    const key = p.name + '/' + d.key
+    const index = selections.get(key)?.index
+    return Boolean(drafts.get(key)) || (index!=null && index!==d.batchChoice)
+  }
+  return {decision,review,progress,clearDraft,hasOverride}
 }

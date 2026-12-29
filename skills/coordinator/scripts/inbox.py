@@ -128,6 +128,23 @@ def items(data):
             yield group, item, key
 
 
+def batch_choice(item):
+    if (item.get("weight") != "quick" or item["replies"] or "escalation" in item
+            or item.get("holdsDiscoveries") or item.get("hold")
+            or any(b.get("phase") not in {"start", "proof"} for b in item.get("blocks", []))):
+        return None
+    options = item.get("options", [])
+    recommended = [i for i, opt in enumerate(options) if opt.get("recommended") is True]
+    if len(options) < 2 or len(recommended) != 1:
+        return None
+    index = recommended[0]
+    choice = options[index]
+    if (choice.get("reversible") is True and choice.get("label") and choice.get("effect")
+            and sum(opt.get("label") == choice["label"] for opt in options) == 1):
+        return index
+    return None
+
+
 def board(db):
     result = []
     for name, raw, synced in db.execute("SELECT * FROM programs ORDER BY name DESC"):
@@ -147,9 +164,39 @@ def board(db):
         for group, item, key in items(data):
             if group == "work" and "active" in data:
                 item = dict(item, active=item["id"] in active, held=item["id"] in held)
-            page[group].append(dict(item, key=key, seen=key in seen, replies=replies.get(key, [])))
+            entry = dict(item, key=key, seen=key in seen, replies=replies.get(key, []))
+            if group == "decisions":
+                entry.pop("batchChoice", None)
+                index = batch_choice(entry)
+                if index is not None:
+                    entry["batchChoice"] = index
+            page[group].append(entry)
         result.append(page)
     return result
+
+
+def enqueue(db, name, key, item, action, text):
+    identity = digest([name, key, action, text])
+    msg = dict(id=identity, key=key, item=item["id"], action=action, text=text)
+    db.execute("INSERT INTO messages VALUES(?,?,?,0) ON CONFLICT(id) DO UPDATE SET sent=0 WHERE sent=-1",
+               (identity, name, json.dumps(msg)))
+
+
+def accept_recommendations(db, picks):
+    if not isinstance(picks, list) or not picks:
+        raise ValueError
+    with db:
+        db.execute("BEGIN IMMEDIATE")
+        eligible = {(p["name"], d["key"]): d for p in board(db)
+                    for d in p["decisions"] if "batchChoice" in d}
+        for pick in picks:
+            if not isinstance(pick, list) or len(pick) != 2 or not all(isinstance(x, str) for x in pick):
+                raise ValueError
+            name, key = pick
+            item = eligible.pop((name, key), None)
+            if item is None:
+                raise ValueError("Recommendation changed or requires individual review")
+            enqueue(db, name, key, item, "answer", item["options"][item["batchChoice"]]["label"])
 
 
 def submit(db, name, action, keys, text):
@@ -170,17 +217,15 @@ def submit(db, name, action, keys, text):
             allowed = ("answer", "question") if group == "decisions" else ("feedback",)
             if len(keys) != 1 or action not in allowed or not isinstance(text, str) or not text.strip():
                 raise ValueError
-            identity = digest([name, key, action, text])
             if action == "answer":
                 rows = db.execute("SELECT payload FROM messages WHERE name=? AND sent>=0 ORDER BY rowid DESC", (name,))
                 for (payload,) in rows:
                     prior = json.loads(payload)
                     if prior["key"] == key and prior["action"] == "answer":
-                        if prior["id"] == identity:
+                        if prior["text"] == text:
                             return
                         raise ValueError("An answer is already saved for this version")
-            msg = dict(id=identity, key=key, item=item["id"], action=action, text=text)
-            db.execute("INSERT INTO messages VALUES(?,?,?,0) ON CONFLICT(id) DO UPDATE SET sent=0 WHERE sent=-1", (identity, name, json.dumps(msg)))
+            enqueue(db, name, key, item, action, text)
             return
         if action != "seen":
             raise ValueError
@@ -265,7 +310,10 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError
             req = json.loads(self.rfile.read(size))
             with closing(database()) as db:
-                submit(db, req["name"], req["action"], req["keys"], req["text"])
+                if req["action"] == "accept-recommendations":
+                    accept_recommendations(db, req["picks"])
+                else:
+                    submit(db, req["name"], req["action"], req["keys"], req["text"])
         except sqlite3.OperationalError:
             return self.send_error(503)
         except (ValueError, KeyError, TypeError):

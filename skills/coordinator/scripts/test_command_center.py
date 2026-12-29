@@ -877,6 +877,80 @@ class PrivateInboxTests(CommandCenterCase):
         html = (scripts / "inbox.html").read_text()
         self.page_file.write_text(html)
 
+    def recommendation_page(self):
+        return self.open_page((320, 720), """
+          window.picks=[]
+          const quick=(key,label)=>({id:key,key,question:'Choose '+key+'?',replies:[],batchChoice:1,
+            options:[{label:'Other',effect:'Another way',reversible:true},
+              {label,effect:'Easy to change',reversible:true,recommended:true}]})
+          window.projects=[
+            {name:'app',title:'App',work:[],synced:100,decisions:[quick('a','Grid'),quick('b','List'),
+              {id:'hold',key:'hold',question:'Publish?',replies:[],escalation:{class:'outward'}}]},
+            {name:'book',title:'Book',work:[],synced:100,decisions:[quick('c','Cover')]}]
+          window.fetch=async(path,req)=>{
+            if (path==='/board') return {ok:true,json:async()=>structuredClone(projects)}
+            const body=JSON.parse(req.body)
+            picks.push(body)
+            if (window.rejectBatch) return {ok:false,status:409}
+            for(const [name,key] of body.picks) {
+              const card=projects.find(p=>p.name===name).decisions.find(d=>d.key===key)
+              card.replies.push({action:'answer',text:card.options[1].label,sent:false})
+              delete card.batchChoice
+            }
+            return {ok:true}
+          }
+        """)
+
+    def test_review_accepts_only_previewed_recommendations_across_projects(self):
+        page = self.recommendation_page()
+        page.click('.hero button')
+        page.click('.accept-all')
+        preview = page.run("document.querySelector('#recommendations').innerText")
+        for expected in ('Grid', 'List', 'Cover', 'Easy to change', 'Accept 3'):
+            self.assertIn(expected, preview)
+        self.assertNotIn('Publish?', preview)
+        self.assertTrue(page.run("document.querySelector('#recommendations').scrollWidth<=innerWidth"))
+        self.assertEqual(page.run("picks"), [])
+        page.click('#recommendations label:nth-child(2) input')
+        page.click('#recommendations .primary')
+        self.assertEqual(page.run("picks"), [dict(action='accept-recommendations', picks=[['app','a'],['book','c']])])
+        self.assertIn('Review 2', page.text())
+        self.assertIn('Waiting for T3', page.text())
+        self.assertIn('Publish?', page.text())
+
+    def test_batch_omits_drafts_and_rechecks_later_before_saving(self):
+        page = self.recommendation_page()
+        page.click('.message')
+        page.click('.ask')
+        page.run("const t=document.querySelector('textarea');t.value='Draft';t.dispatchEvent(new Event('input'))")
+        page.click('.accept-all')
+        self.assertNotIn('Grid', page.run("document.querySelector('#recommendations').innerText"))
+        page.run("localStorage.setItem('coordinator-later/app/b','1')")
+        page.click('#recommendations .primary')
+        self.assertEqual(page.run("picks"), [])
+        self.assertIn('Nothing saved', page.text())
+        self.assertEqual(page.run("document.querySelector('textarea').value"), 'Draft')
+
+    def test_batch_respects_scope_later_unsent_choices_and_stale_conflict(self):
+        page = self.recommendation_page()
+        page.run("navigate('#inbox?project=app')")
+        page.click('.message')
+        page.click('.later')
+        page.click('.accept-all')
+        self.assertIn('Accept 1', page.run("document.querySelector('#recommendations').innerText"))
+        page.click('#recommendations .cancel')
+        self.assertEqual(page.run('picks.length'), 0)
+        page.click('.message')
+        page.click('.choice label')
+        page.click('.back')
+        self.assertFalse(page.run("!!document.querySelector('.accept-all')"))
+        page.run("navigate('#inbox');window.rejectBatch=true")
+        page.click('.accept-all')
+        page.click('#recommendations .primary')
+        self.assertEqual(page.run("picks[0].picks"), [['book','c']])
+        self.assertIn('Nothing saved', page.text())
+        self.assertNotIn('Waiting for T3', page.text())
+
     def test_progress_groups_counts_and_exposes_exact_active_work(self):
         page = self.open_page((320, 720), """
           window.fetch = async () => ({ok:true,json:async()=>[{

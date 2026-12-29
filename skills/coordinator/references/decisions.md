@@ -83,7 +83,10 @@ duplicate cards; shared, coordinator-authored, or user-reopened gates stay with 
 
 Fill missing parts from evidence or return the ask to the owner. Mark `weight: "quick"` only when
 the user can answer from the card (2+ options, 1 recommended, bounded effect); otherwise `judgment`.
-Weight orders attention only — quick picks still wait for the user.
+Quick picks still wait for the user. The private inbox can offer unreserved quick picks
+with a reversible recommendation for batch acceptance. Keep consequential choices
+on individual review with `judgment` or the applicable escalation, even when the
+recommended option is reversible.
 
 ## Try choices
 
