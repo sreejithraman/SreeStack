@@ -1032,11 +1032,11 @@ class PrivateInboxTests(CommandCenterCase):
                 active:i===2||i===3,seen:i===1,blocked,replies:[]}))
           },{title:'Second',name:'second',decisions:[],work:[],synced:123}]})
         """)
-        for label in ("Needs you", "In flight", "Recently finished", "Publish?", "Task 0"):
+        for label in ("Needs you", "Project progress", "Recently finished", "Publish?", "Task 0"):
             self.assertIn(label, page.text())
         self.assertTrue(page.run("document.body.scrollWidth<=innerWidth"))
         page.click('.drill')
-        for label in ("2 completed", "2 active", "1 blocked", "1 waiting", "Task 2", "Blocked", "Task 5"):
+        for label in ("2 of 6 completed", "2 active", "1 blocked", "1 waiting", "Task 2", "Blocked", "Task 5"):
             self.assertIn(label, page.text())
         self.assertNotIn('Task 6', page.text())
         page.click('.back')
@@ -1045,7 +1045,7 @@ class PrivateInboxTests(CommandCenterCase):
         page.click('#scope button')
         page.run("let q=document.querySelector('#picker input');q.value='Sec';q.dispatchEvent(new Event('input'))")
         page.click('#picker div:last-child button')
-        self.assertIn("All caught up", page.text())
+        self.assertIn("No decisions waiting", page.text())
         self.assertNotIn("Library", page.text())
         self.assertTrue(page.run("document.body.scrollWidth<=innerWidth"))
 
@@ -1062,7 +1062,7 @@ class PrivateInboxTests(CommandCenterCase):
         page.click('.later')
         page.reload()
         self.assertIn('Later', page.text())
-        self.assertIn('All caught up', page.text())
+        self.assertIn('No new decisions', page.text())
         page.run("board[0].decisions[0].key='v2'; load()")
         self.assertIn('Needs you', page.text())
         page.click('[aria-label="History"]')
@@ -1136,7 +1136,7 @@ class PrivateInboxTests(CommandCenterCase):
             decisions:[{id:'d',key:'v1',question:'Publish?',options:[{label:'Yes'},{label:'No'}],
               replies:[{action:'answer',sent:true,text:'No'}]}]}]})
         """)
-        self.assertNotIn('All caught up', page.text())
+        self.assertNotIn('No decisions waiting', page.text())
         self.assertIn('Confirm reserved actions in T3', page.text())
         page.click('.message')
         self.assertIn('No', page.text())
@@ -1205,7 +1205,7 @@ class PrivateInboxTests(CommandCenterCase):
         page.click('details.more summary')
         page.click('[data-batch]')
         self.assertFalse(page.run("!!document.querySelector('.batch,.seen,[data-batch]')"))
-        self.assertIn('All caught up', page.text())
+        self.assertIn('No decisions waiting', page.text())
         self.assertTrue(page.run("work.every(w=>w.seen)"))
         page.run("work[0].key='updated';work[0].seen=false;load()")
         self.assertEqual(page.run("document.querySelector('.batch b').innerText"), 'First')
@@ -1333,7 +1333,7 @@ class PrivateInboxTests(CommandCenterCase):
             decisions:[{id:'q',key:'v1',question:'Publish?',escalation:{class:'outward'},
               replies:[{action:'answer',sent:true,text:'Publish the sample'}]}]}]})
         """)
-        self.assertNotIn('All caught up', page.text())
+        self.assertNotIn('No decisions waiting', page.text())
         self.assertIn('Confirm in T3', page.text())
         self.assertIn('Publish the sample', page.text())
         self.assertFalse(page.run("!!document.querySelector('.hero button')"))
@@ -1355,7 +1355,7 @@ class PrivateInboxTests(CommandCenterCase):
         self.assertEqual(page.run("document.querySelector('.kicker').innerText"), 'Two')
         self.assertEqual(page.run("document.querySelector('.actions .primary').innerText"), 'Grid')
 
-    def test_shared_results_are_neither_busy_nor_merged(self):
+    def test_previews_are_separate_from_completed_and_active_work(self):
         page = self.open_page(PHONE, """
           window.fetch = async () => ({ok:true,json:async()=>[{
             title:'Library',name:'photos',goal:'One release',synced:window.lastSync||1000,
@@ -1366,12 +1366,17 @@ class PrivateInboxTests(CommandCenterCase):
             ]
           }]})
         """)
-        self.assertIn("All caught up", page.text())
-        self.assertIn("6 shared", page.text())
+        self.assertIn("No decisions waiting", page.text())
+        self.assertIn("0 of 7 completed", page.text())
+        self.assertIn("6 ready to try", page.text())
+        self.assertNotIn("shared", page.text().lower())
         self.assertIn("Keyboard test failed.", page.text())
         self.assertNotIn("6 active", page.text())
         page.click('.drill')
-        self.assertIn("Shared results", page.text())
+        self.assertIn("0 of 7 completed", page.text())
+        self.assertIn("6 ready to try", page.text())
+        self.assertEqual(page.run("[...document.querySelectorAll('summary .state')].filter(s=>s.innerText==='Ready to try').length"), 6)
+        self.assertNotIn("Shared", page.text())
         self.assertIn("Compare keyboard input.", page.text())
         self.assertNotIn("6 completed", page.text())
         self.assertEqual(page.run("document.querySelector('details img').loading"), 'lazy')
@@ -1380,6 +1385,22 @@ class PrivateInboxTests(CommandCenterCase):
         self.assertIn('Synced', page.run("document.querySelector('details.more').innerText"))
         page.run("window.lastSync=Date.UTC(2026,2,4)/1000;load()")
         self.assertIn('2026', page.run("document.querySelector('details.more').innerText"))
+
+    def test_progress_distinguishes_preview_and_completed_projects_at_a_glance(self):
+        page = self.open_page((320, 720), """
+          window.fetch = async () => ({ok:true,json:async()=>[
+            {name:'preview',title:'Gallery',work:[{title:'Grid',state:'shown'}],decisions:[]},
+            {name:'done',title:'Export',work:[{title:'Save',state:'landed',seen:true}],decisions:[]}
+          ]})
+        """)
+        self.assertIn('Ready to try', page.text())
+        self.assertIn('0 of 1 completed', page.text())
+        self.assertIn('1 of 1 completed', page.text())
+        self.assertEqual(page.run("[...document.querySelectorAll('.drill .state')].map(s=>s.innerText)"),
+                         ['Ready to try', 'Completed'])
+        self.assertTrue(page.run("document.body.scrollWidth<=innerWidth"))
+        page.click('.drill')
+        self.assertTrue(page.run("document.body.scrollWidth<=innerWidth"))
 
     def test_component_gallery_exercises_real_controls_without_sending(self):
         page = self.open_page((320, 740), """
@@ -1551,7 +1572,7 @@ class PrivateInboxTests(CommandCenterCase):
         self.assertEqual(page.run("submissions[2].keys"), ["Library", "Gallery"])
         self.assertFalse(page.run("!!document.querySelector('.batch,.back')"))
         page.click('.drill')
-        self.assertIn('2 completed', page.text())
+        self.assertIn('2 of 2 completed', page.text())
 
     def test_private_queue_keeps_drafts_and_opens_evidence(self):
         page = self.open_page(DESKTOP, """

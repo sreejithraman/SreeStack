@@ -326,13 +326,14 @@ function home(lists,project) {
   for (const entry of lists.Inbox) groups[queueName(entry)].push(entry)
   const {open,later:saved,confirm:confirmations,sent} = groups
   const head = el(content,'div',null,'row hero')
-  el(head,'h2',open.length?'Needs you':confirmations.length?'Confirm in T3':sent.length?'Waiting for T3':'All caught up')
+  el(head,'h2',open.length?'Needs you':confirmations.length?'Confirm in T3':sent.length?'Waiting for T3':
+    saved.length?'No new decisions':'No decisions waiting')
   if (open.length) {
     const start = button(head,'Review '+open.length,()=>navigate(messageURL(open[0].id,project)),true)
     icon(start,'arrow')
     offerRecommendations(open,project)
     inbox(content,open,project)
-  } else if (!confirmations.length && !sent.length) el(content,'p',saved.length?'Your saved decisions are still waiting.':'Nothing needs your decision.','summary')
+  }
   if (confirmations.length) {
     if (open.length) el(content,'h2','Confirm in T3','group')
     el(content,'p','Your answers reached T3. These actions are still on hold.','summary')
@@ -347,11 +348,11 @@ function home(lists,project) {
     if (open.length || confirmations.length) el(content,'h2','Waiting for T3','group')
     inbox(content,sent,project)
   }
-  const running = lists.Progress.filter(p=>p.work.some(w=>!complete(w) && w.state!=='scrapped'))
-  const other = lists.Progress.filter(p=>!running.includes(p))
-  if (running.length) {
-    el(content,'h2','In flight','group')
-    for (const p of running) showProject(content,p)
+  const projects = lists.Progress.filter(p=>p.work.some(w=>w.state!=='scrapped'))
+  const other = lists.Progress.filter(p=>!projects.includes(p))
+  if (projects.length) {
+    el(content,'h2','Project progress','group')
+    for (const p of projects) showProject(content,p)
   }
   if (lists.Review.length) {
     const head = el(content,'div',null,'row group')

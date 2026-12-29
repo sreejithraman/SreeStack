@@ -473,10 +473,10 @@ Users can preview and accept reversible recommendations together on quick picks 
 coordinator explicitly marks as eligible. The server checks all selected versions
 and queues their answers atomically.
 Later is local to the device and decision version. Search includes read-only
-history of user and coordinator decisions. Project summaries count shared results,
-holds, blockers and completions separately from active work. The app and sample
-gallery share Allo, status colors and components. Existing static publication tools
-remain for legacy records.
+history of user and coordinator decisions. Project summaries show how many items
+are complete and count previews, holds, blockers and active work separately.
+The app and sample gallery share Allo, status colors and components. Existing
+static publication tools remain for legacy records.
 
 ## implement
 
