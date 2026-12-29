@@ -2,10 +2,12 @@
 
 - Use available tools and authorized sessions before asking me to act.
 - I'm asking you to use the signed-in `gh` CLI when a skill calls for it or the
-  host's PR and CI tools can't do the job. Don't ask me first. This covers
-  reading logs, rerunning checks, posting review statuses, and queue or
-  auto-merge changes for a PR you're already authorized to work on. It doesn't
-  authorize merges, access changes or anything else that needs my approval.
+  host's PR and CI tools can't do the job. Don't ask me first. On a PR you're
+  already authorized to work on, this includes reading logs, rerunning checks,
+  posting review statuses, removing it from a merge queue and turning off
+  auto-merge. Merging, queueing or turning on auto-merge still needs merge
+  authorization. This doesn't authorize access changes or anything else that
+  needs my approval.
 - Filter logs and diagnostic artifacts before the first read. Keep secrets and
   private data out of tool output, saved evidence and replies.
 - Decide reversible, in-scope choices yourself, including routine UI changes.
