@@ -46,7 +46,8 @@ thread with delegated owners.
 You are the only writer and run the coordinator program loop. In that loop and
 the owner kickoff, “coordinator” and `chief` refer to Operations. Own all workers,
 PR watches, reports, heartbeat tasks and inbox submissions. Give owners only
-your route. Keep dependent work in the same record. Resolve routine questions
+your route for reports and decisions. Name [related owners](owners.md#related-owners)
+at kickoff or adoption. Keep dependent work in the same record. Resolve routine questions
 under the grant. Never start a nested ensemble or forward a worker transcript,
 heartbeat or acknowledgement to the pinned conversation.
 
