@@ -93,7 +93,7 @@ requirements and holds in the record. Saved snips stay Not Done under
 [Snip Snap](../snip-snap/SKILL.md#complete-saved-work) until verified.
 
 Plan one PR or stack per owner. Adopt any Implement session already carrying an outcome by sending
-the kickoff's program, grant, landing, report, and route lines (recording any armed landing). Pick
+the kickoff's program, related-owner, grant, landing, report, and route lines (recording any armed landing). Pick
 each finish line from [Implement's finish-line policy](../implement/SKILL.md#2-state-the-finish-line-and-prepare).
 Initialize the record (`init`, `grant`, `work --add`) before starting owners, using
 [private hosting](references/hosting.md). Your first message
@@ -140,6 +140,7 @@ findings in closing messages or delegated results.
 
 - Return required fixes to the owner with requirements and evidence. Give that owner related
   follow-up outcomes with their own finish lines. Sequence separate program work.
+- In an ensemble, keep [related owners](references/owners.md#related-owners) current as work changes.
 - Combine shared environment, tooling or cross-repo blockers in one support task.
   Repo code changes get a work outcome.
 - Outside the program, reuse issues or accepted handoffs first. File only with evidence
