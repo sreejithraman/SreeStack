@@ -877,6 +877,151 @@ class PrivateInboxTests(CommandCenterCase):
         html = (scripts / "inbox.html").read_text()
         self.page_file.write_text(html)
 
+    def recommendation_page(self):
+        return self.open_page((320, 720), """
+          window.picks=[]
+          const quick=(key,label)=>({id:key,key,question:'Choose '+key+'?',replies:[],batchChoice:1,
+            options:[{label:'Other',effect:'Another way',reversible:true},
+              {label,effect:'Easy to change',reversible:true,recommended:true}]})
+          window.projects=[
+            {name:'app',title:'App',work:[],synced:100,decisions:[quick('a','Grid'),quick('b','List'),
+              {id:'hold',key:'hold',question:'Publish?',replies:[],escalation:{class:'outward'}}]},
+            {name:'book',title:'Book',work:[],synced:100,decisions:[quick('c','Cover')]}]
+          window.fetch=async(path,req)=>{
+            if (path==='/board') return {ok:true,json:async()=>structuredClone(projects)}
+            const body=JSON.parse(req.body)
+            picks.push(body)
+            if (window.rejectBatch) return {ok:false,status:409}
+            for(const [name,key] of body.picks) {
+              const card=projects.find(p=>p.name===name).decisions.find(d=>d.key===key)
+              card.replies.push({action:'answer',text:card.options[1].label,sent:false})
+              delete card.batchChoice
+            }
+            return {ok:true}
+          }
+        """)
+
+    def test_review_accepts_only_previewed_recommendations_across_projects(self):
+        page = self.recommendation_page()
+        page.click('.hero button')
+        page.click('.accept-all')
+        preview = page.run("document.querySelector('#recommendations').innerText")
+        for expected in ('Grid', 'List', 'Cover', 'Easy to change', 'Accept 3'):
+            self.assertIn(expected, preview)
+        self.assertNotIn('Publish?', preview)
+        self.assertTrue(page.run("document.querySelector('#recommendations').scrollWidth<=innerWidth"))
+        self.assertEqual(page.run("picks"), [])
+        page.click('#recommendations .pick:nth-child(2) input')
+        page.click('#recommendations .primary')
+        self.assertEqual(page.run("picks"), [dict(action='accept-recommendations', picks=[['app','a'],['book','c']])])
+        self.assertIn('Review 2', page.text())
+        self.assertIn('Waiting for T3', page.text())
+        self.assertIn('Publish?', page.text())
+
+    def test_asked_question_not_offered_while_board_refresh_pending(self):
+        page = self.recommendation_page()
+        page.click('.message')
+        page.click('.ask')
+        page.run("""
+          window.fetch=async path=>path==='/board'?new Promise(()=>{}):{ok:true}
+          document.querySelector('textarea').value='Wait?'
+          document.querySelector('.composer .plain').click()
+        """)
+        page.click('.accept-all')
+        self.assertNotIn('Grid', page.run("document.querySelector('#recommendations').innerText"))
+
+    def test_retry_preserves_deselection(self):
+        page = self.recommendation_page()
+        page.run("window.fetch=async()=>({ok:false,status:503})")
+        page.click('.accept-all')
+        page.click('#recommendations .pick:nth-child(2) input')
+        page.click('#recommendations .primary')
+        page.run("if (!document.querySelector('#recommendations').open) document.querySelector('.accept-all').click()")
+        self.assertEqual(page.run("document.querySelector('#recommendations .primary').innerText"), 'Accept 2')
+
+    def test_batch_shows_recommended_and_shared_images_without_toggling_choice(self):
+        page = self.recommendation_page()
+        page.run("""
+          const card=projects[0].decisions[0]
+          card.options[0].image='files/other.png'
+          card.options[1].image='files/grid.png'
+          card.media=['both.png','other.png','grid.png'].map(file=>({file,caption:file}))
+          load()
+        """)
+        page.click('.accept-all')
+        self.assertEqual(page.run("[...document.querySelectorAll('#recommendations img')].map(i=>i.getAttribute('src'))"),
+                         ['/media/both.png', '/media/grid.png'])
+        page.click('#recommendations figure button')
+        self.assertEqual(page.run("document.querySelectorAll('dialog[open]').length"), 2)
+        page.click('dialog[aria-label="Image viewer"] button')
+        self.assertEqual(page.run("document.querySelector('#recommendations .primary').innerText"), 'Accept 3')
+
+    def test_cancel_batch_stops_playback_and_allows_refresh(self):
+        page = self.recommendation_page()
+        page.run("projects[0].decisions[0].media=[{file:'demo.mp4'}];load()")
+        page.click('.accept-all')
+        page.run("""
+          const video = document.querySelector('#recommendations video')
+          const canvas = document.createElement('canvas')
+          video.muted = true
+          video.srcObject = canvas.captureStream()
+          canvas.getContext('2d').fillRect(0,0,10,10)
+          video.play()
+        """)
+        self.assertFalse(page.run("video.paused"))
+        page.run("""
+          new Promise(resolve=>{
+            document.querySelector('#recommendations').addEventListener('close',()=>resolve(),{once:true})
+            document.querySelector('#recommendations .cancel').click()
+          })
+        """)
+        page.run("projects[0].decisions[0].question='Refreshed?';load()")
+        self.assertTrue(page.run("video.paused"))
+        self.assertIn('Refreshed?', page.text())
+
+    def test_later_survives_enabling_batch_review(self):
+        page = self.recommendation_page()
+        page.run("delete projects[0].decisions[0].batchChoice;load()")
+        page.click('.message')
+        page.click('.later')
+        page.run("projects[0].decisions[0].batchChoice=1;load()")
+        page.click('.accept-all')
+        self.assertNotIn('Grid', page.run("document.querySelector('#recommendations').innerText"))
+        self.assertIn('Accept 2', page.run("document.querySelector('#recommendations').innerText"))
+
+    def test_batch_omits_drafts_and_rechecks_later_before_saving(self):
+        page = self.recommendation_page()
+        page.click('.message')
+        page.click('.ask')
+        page.run("const t=document.querySelector('textarea');t.value='Draft';t.dispatchEvent(new Event('input'))")
+        page.click('.accept-all')
+        self.assertNotIn('Grid', page.run("document.querySelector('#recommendations').innerText"))
+        page.run("localStorage.setItem('coordinator-later/app/b','1')")
+        page.click('#recommendations .primary')
+        self.assertEqual(page.run("picks"), [])
+        self.assertIn('Nothing saved', page.text())
+        self.assertEqual(page.run("document.querySelector('textarea').value"), 'Draft')
+
+    def test_batch_respects_scope_later_unsent_choices_and_stale_conflict(self):
+        page = self.recommendation_page()
+        page.run("navigate('#inbox?project=app')")
+        page.click('.message')
+        page.click('.later')
+        page.click('.accept-all')
+        self.assertIn('Accept 1', page.run("document.querySelector('#recommendations').innerText"))
+        page.click('#recommendations .cancel')
+        self.assertEqual(page.run('picks.length'), 0)
+        page.click('.message')
+        page.click('.choice label')
+        page.click('.back')
+        self.assertFalse(page.run("!!document.querySelector('.accept-all')"))
+        page.run("navigate('#inbox');window.rejectBatch=true")
+        page.click('.accept-all')
+        page.click('#recommendations .primary')
+        self.assertEqual(page.run("picks[0].picks"), [['book','c']])
+        self.assertIn('Nothing saved', page.text())
+        self.assertNotIn('Waiting for T3', page.text())
+
     def test_progress_groups_counts_and_exposes_exact_active_work(self):
         page = self.open_page((320, 720), """
           window.fetch = async () => ({ok:true,json:async()=>[{

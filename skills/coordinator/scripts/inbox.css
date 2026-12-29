@@ -178,6 +178,19 @@ section h3{flex:1}
 .seen svg{width:22px;height:22px}
 .state{font-size:var(--label);color:var(--tone);gap:6px;font-weight:700}
 /* Project scope and progress */
+.accept-all{color:var(--active);font-weight:700;font-size:15px;justify-self:start;max-width:100%;text-align:left}
+#content:has(.letter) .accept-all{width:min(100%,680px);justify-content:start;margin:0 auto 12px}
+#recommendations{width:min(520px,94vw);border-radius:16px;padding:18px}
+#recommendations h3{font-size:22px}
+#recommendations .pick{padding:16px 0;border-bottom:1px solid var(--quiet)}
+#recommendations label{display:flex;align-items:flex-start;gap:12px;cursor:pointer}
+#recommendations .gallery{margin:12px 0 0 32px}
+#recommendations .gallery img{max-height:240px}
+#recommendations input{flex:none;width:20px;height:20px;margin:1px 0;accent-color:var(--decision)}
+#recommendations label span,#recommendations b{display:block}
+#recommendations strong{display:block;color:var(--finished);margin-top:6px}
+#recommendations .row:last-child{position:sticky;bottom:-18px;background:var(--canvas);padding:14px 0;margin:0}
+#recommendations .primary{background:var(--decision-fill);color:#191913;border-radius:10px}
 #picker{width:min(460px,92vw);padding:var(--space-4)}
 #picker input{width:100%;border:0;background:none;border-bottom:1px solid var(--muted);border-radius:0;height:var(--tap);margin:var(--space-3) 0}
 #picker>div:last-child button{width:100%;justify-content:space-between;text-align:start}

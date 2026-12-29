@@ -1,13 +1,10 @@
 const nav = document.querySelector('nav')
 const content = document.querySelector('#content')
 const notice = document.querySelector('#status')
-const {decision,review,progress,clearDraft} = createViews(submit)
+const {decision,review,progress,clearDraft,hasOverride} = createViews(submit)
 let pages = [], busy = false, refresh
-async function submit(p, action, items, text = '') {
-  if (busy) return
-  const route = location.hash
-  const [item] = items
-  const label = item.question || item.title
+async function save(payload,label) {
+  if (busy) return false
   busy = content.inert = true
   refresh?.abort()
   refresh = null
@@ -15,20 +12,33 @@ async function submit(p, action, items, text = '') {
   notice.textContent = 'Saving · '+label
   try {
     const response = await fetch('/reply', {method:'POST', headers:{'Content-Type':'application/json'},
-      signal:AbortSignal.timeout(45000),body:JSON.stringify({name:p.name,action,keys:items.map(i=>i.key),text})})
+      signal:AbortSignal.timeout(45000),body:JSON.stringify(payload)})
     if (!response.ok) {
       notice.classList.add('error')
-      notice.textContent = (response.status===409?'Item changed. Refresh before replying.':'Could not save. Try again.')+' · '+label
-      return
+      notice.textContent = (response.status===409?'Item changed. Nothing saved. Refresh and review again.':'Could not save. Try again.')+' · '+label
+      return false
     }
+    return true
   } catch {
     notice.classList.add('error')
     notice.textContent = 'Save unconfirmed. Refresh to check · '+label
-    return
+    return false
   } finally {
     busy = content.inert = false
   }
+}
 
+function acknowledge(message) {
+  notice.textContent = message
+  setTimeout(()=>{ if (notice.textContent===message) notice.textContent='' },4500)
+  load()
+}
+
+async function submit(p, action, items, text = '') {
+  const route = location.hash
+  const [item] = items
+  const label = item.question || item.title
+  if (!await save({name:p.name,action,keys:items.map(i=>i.key),text},label)) return
   const stayed = location.hash===route
   if (action==='seen') {
     for (const work of items) work.seen = true
@@ -43,9 +53,7 @@ async function submit(p, action, items, text = '') {
     navigate(next?messageURL(next.id,project):'#inbox'+suffix(project),true)
   } else draw()
   const message = (action==='seen'?'Marked reviewed · ':'Saved · ')+label
-  notice.textContent = stayed?message:''
-  setTimeout(()=>{ if (notice.textContent===message) notice.textContent='' },4500)
-  load()
+  acknowledge(stayed?message:'')
 }
 function queues(programs) {
   const lists = {Inbox:[],Review:[],Progress:[]}
@@ -175,6 +183,7 @@ let refreshPager
 function pageThrough(entries,entry,project,isReview) {
   if (!isReview) selected = entry.id
   document.title = (entry.title || entry.d.question)+' · Coordinator'
+  if (!isReview && queueName(entry)==='open') offerRecommendations(entries,project)
   const article = el(content,'article',null,isReview?'review':'letter')
   entry.render(article)
   const toggle = !isReview && !answerFor(entry.d) && button(article.querySelector('.actions'),'',()=>toggleLater(entry,project))
@@ -222,6 +231,87 @@ function queueName(entry) {
   if (answer) return answer.sent && entry.d.escalation?'confirm':'sent'
   return isLater(entry)?'later':'open'
 }
+function canAccept(entry) {
+  const {p,d} = entry
+  return Number.isInteger(d.batchChoice) && !d.replies?.length && !isLater(entry) && !hasOverride(p,d)
+}
+
+function offerRecommendations(entries,project) {
+  if (!entries.some(canAccept)) return
+  const open = button(content,'Accept all recommendations',()=>{
+    const eligible = entries.filter(canAccept)
+    if (!eligible.length) {
+      notice.textContent = 'No reversible recommendations left without a draft or another choice.'
+      return
+    }
+    showRecommendations(eligible,project)
+  })
+  open.className = 'accept-all'
+  open.setAttribute('aria-haspopup','dialog')
+  icon(open,'right')
+}
+
+const excluded = new Set()
+function showRecommendations(entries,project) {
+  const dialog = document.querySelector('#recommendations')
+  dialog.replaceChildren()
+  dialog.onclose = ()=>{ if (!dialog.open) dialog.replaceChildren() }
+  const header = el(dialog,'div',null,'row')
+  el(header,'h3','Accept recommendations?').id = 'recommendation-title'
+  control(header,'Close','close',()=>dialog.close())
+  el(dialog,'p','Only reversible quick picks are included. Uncheck any you want to review separately.','summary')
+  const list = el(dialog,'div')
+  const checks = entries.map(entry=>{
+    const {p,d} = entry
+    const option = d.options[d.batchChoice]
+    const pick = el(list,'div',null,'pick')
+    const row = el(pick,'label')
+    const check = el(row,'input')
+    check.type = 'checkbox'
+    const key = laterKey(entry)
+    check.checked = !excluded.has(key)
+    check.onchange = ()=>check.checked?excluded.delete(key):excluded.add(key)
+    const body = el(row,'span')
+    el(body,'small',p.title)
+    el(body,'b',d.question)
+    el(body,'strong',option.label)
+    el(body,'span',option.effect)
+    const attached = d.options.map(o=>optionMedia(d,o))
+    evidence(pick,{media:d.media?.filter(m=>m===attached[d.batchChoice] || !attached.includes(m))})
+    return check
+  })
+  const actions = el(dialog,'div',null,'row')
+  button(actions,'Cancel',()=>dialog.close()).className = 'cancel'
+  const selected = ()=>entries.filter((_,i)=>checks[i].checked)
+  const accept = button(actions,'',async()=>{
+    const batch = selected()
+    dialog.close()
+    if (!batch.length || !batch.every(canAccept)) {
+      draw()
+      notice.textContent = 'Selection changed. Nothing saved. Review again.'
+      return
+    }
+    const route = location.hash
+    const picks = batch.map(({p,d})=>[p.name,d.key])
+    const label = batch.length===1?'1 recommendation':batch.length+' recommendations'
+    if (!await save({action:'accept-recommendations',picks},label)) return
+    for (const {p,d} of batch) {
+      clearDraft(p,d)
+      d.replies = [{action:'answer',text:d.options[d.batchChoice].label,sent:false}]
+    }
+    if (location.hash===route) navigate('#inbox'+suffix(project),true)
+    else draw()
+    acknowledge('Saved · '+label)
+  },true)
+  list.onchange = ()=>{
+    const count = selected().length
+    accept.disabled = !count
+    accept.textContent = 'Accept '+count
+  }
+  list.onchange()
+  dialog.showModal()
+}
+
 function home(lists,project) {
   const missed = lists.Progress.flatMap(p=>(p.undelivered || []).map(r=>({p,r})))
   if (missed.length) {
@@ -240,6 +330,7 @@ function home(lists,project) {
   if (open.length) {
     const start = button(head,'Review '+open.length,()=>navigate(messageURL(open[0].id,project)),true)
     icon(start,'arrow')
+    offerRecommendations(open,project)
     inbox(content,open,project)
   } else if (!confirmations.length && !sent.length) el(content,'p',saved.length?'Your saved decisions are still waiting.':'Nothing needs your decision.','summary')
   if (confirmations.length) {

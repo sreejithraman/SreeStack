@@ -1,3 +1,4 @@
+import json
 import sqlite3
 import unittest
 
@@ -16,6 +17,145 @@ class InboxTest(unittest.TestCase):
 
     def sync(self):
         return inbox.exchange(self.db, "project", self.program, [])
+
+    def quick(self, label):
+        return dict(id="d", status="open", weight="quick", batchable=True, question="Pick one?",
+                    options=[dict(label=label, recommended=True, reversible=True, effect="Easy to undo"),
+                             dict(label="Other", reversible=False, effect="Permanent")])
+
+    def test_batch_eligibility_requires_unreserved_reversible_quick_choices(self):
+        cards = [self.quick("Blue") for _ in range(11)]
+        for i, card in enumerate(cards):
+            card["id"] = str(i)
+        cards[1]["weight"] = "judgment"
+        cards[2].pop("weight")
+        cards[3]["escalation"] = {"class": "grant"}
+        cards[4]["options"][0]["reversible"] = False
+        cards[5]["options"][0].pop("reversible")
+        cards[6]["blocks"] = [dict(id="a", phase="access")]
+        cards[7]["blocks"] = [dict(id="b", phase="landing")]
+        cards[8]["holdsDiscoveries"] = ["finding"]
+        cards[9]["options"][1]["label"] = "Blue"
+        self.program["decisions"] = cards
+        self.sync()
+        last = inbox.board(self.db)[0]["decisions"][-1]
+        inbox.submit(self.db, "project", "question", [last["key"]], "Why?")
+        decisions = inbox.board(self.db)[0]["decisions"]
+        self.assertEqual([d["id"] for d in decisions if "batchChoice" in d], ["0"])
+        self.assertEqual(decisions[0]["batchChoice"], 0)
+        for item in decisions[1:]:
+            with self.assertRaises(ValueError):
+                inbox.accept_recommendations(self.db, [["project", item["key"]]])
+
+    def test_batch_requires_coordinator_opt_in_for_this_opening_and_grant(self):
+        import record
+        from render_dashboard import revision, validate
+        from test_render_dashboard import example, decision
+
+        state = example()
+        card = decision(state, "W1-D2")
+        card["options"][0]["reversible"] = True
+        validate(state)
+        self.program["decisions"] = [card]
+
+        def latest():
+            self.sync()
+            return inbox.board(self.db)[0]["decisions"][0]
+
+        unclassified = latest()
+        version = revision(card)
+        self.assertNotIn("batchChoice", unclassified)
+        with self.assertRaises(ValueError):
+            inbox.accept_recommendations(self.db, [["project", unclassified["key"]]])
+        card["batchable"] = True
+        card["options"][0]["reversible"] = False
+        with self.assertRaisesRegex(ValueError, "batchable"):
+            validate(state)
+        card["options"][0]["reversible"] = True
+        card["options"][1]["label"] = "Three attempts"
+        with self.assertRaisesRegex(ValueError, "batchable"):
+            validate(state)
+        card["options"][1]["label"] = "Five attempts"
+        validate(state)
+        eligible = latest()
+        self.assertEqual(eligible["batchChoice"], 0)
+        self.assertEqual(eligible["key"], unclassified["key"])
+        self.assertEqual(revision(card), version)
+        record.update_grant(state, "2026-12-28", source="User", user_rule="Require individual review")
+        self.assertNotIn("batchChoice", latest())
+        with self.assertRaises(ValueError):
+            inbox.accept_recommendations(self.db, [["project", eligible["key"]]])
+        card.update(batchable=True, status="answered", answer="Three", answerSource="User")
+        record.reopen_decision(state, "2026-12-29", card["id"], "Reconsider")
+        reopened = latest()
+        self.assertNotIn("batchChoice", reopened)
+        self.assertNotEqual(reopened["key"], eligible["key"])
+
+    def test_returning_a_batch_pick_for_revision_keeps_the_hold(self):
+        from record import bounce_decision
+        from render_dashboard import blocking_decisions, validate
+        from test_render_dashboard import example, decision
+
+        state = example()
+        card = decision(state, "W1-D2")
+        card.update(batchable=True, blocks=[dict(id="W1", phase="proof")])
+        card["options"][0]["reversible"] = True
+        validate(state)
+        self.program["decisions"] = [card]
+        self.sync()
+        pick = inbox.board(self.db)[0]["decisions"][0]
+        self.assertEqual(pick["batchChoice"], 0)
+
+        bounce_decision(state, "2026-12-29T12:00:00Z", card["id"], "Check the retry limit", hold=True)
+        validate(state)
+        self.assertNotIn("batchable", card)
+        self.assertIn(card["id"], blocking_decisions(state, "W1", {"proof"}))
+        self.sync()
+        self.assertEqual(inbox.board(self.db)[0]["decisions"], [])
+        with self.assertRaises(ValueError):
+            inbox.accept_recommendations(self.db, [["project", pick["key"]]])
+
+    def test_batch_classification_preserves_pending_and_delivered_answers(self):
+        cards = [self.quick("Blue"), self.quick("Red")]
+        for i, card in enumerate(cards):
+            card["id"] = str(i)
+            del card["batchable"]
+        self.program["decisions"] = cards
+        self.sync()
+        for d in inbox.board(self.db)[0]["decisions"]:
+            inbox.submit(self.db, "project", "answer", [d["key"]], "Other")
+        pending, sent = self.sync()
+        inbox.exchange(self.db, "project", self.program, [sent["id"]])
+        for card in cards:
+            card["batchable"] = True
+        self.assertEqual(self.sync(), [pending])
+        for d in inbox.board(self.db)[0]["decisions"]:
+            self.assertEqual(d["replies"], [dict(text="Other", action="answer", sent=d["id"] == "1")])
+            self.assertNotIn("batchChoice", d)
+            with self.assertRaises(ValueError):
+                inbox.accept_recommendations(self.db, [["project", d["key"]]])
+
+    def test_batch_is_atomic_across_projects_and_uses_current_recommendations(self):
+        picks = []
+        for name, label in (("project", "Blue"), ("other", "Red")):
+            self.program["decisions"] = [self.quick(label)]
+            inbox.exchange(self.db, name, self.program, [])
+            page = next(p for p in inbox.board(self.db) if p["name"] == name)
+            picks.append([name, page["decisions"][0]["key"]])
+        for invalid in ([], [picks[0], picks[0]], [picks[0], ["other", "obsolete"]],
+                        [picks[0], ["project", picks[1][1]]], [["bad"]]):
+            with self.assertRaises(ValueError):
+                inbox.accept_recommendations(self.db, invalid)
+            self.assertEqual(self.db.execute("SELECT count(*) FROM messages").fetchone()[0], 0)
+        inbox.accept_recommendations(self.db, picks)
+        with self.assertRaises(ValueError):
+            inbox.accept_recommendations(self.db, picks)
+        for page in inbox.board(self.db):
+            d = page["decisions"][0]
+            self.assertNotIn("batchChoice", d)
+            self.assertEqual(d["replies"], [dict(action="answer", sent=False,
+                text="Blue" if page["name"] == "project" else "Red")])
+        self.assertEqual(self.db.execute("SELECT count(*) FROM messages").fetchone()[0], 2)
 
     def test_only_one_answer_per_version_across_tabs_and_retries(self):
         key = inbox.board(self.db)[0]["decisions"][0]["key"]
@@ -163,6 +303,22 @@ class InboxTest(unittest.TestCase):
                 conn.request("GET", "/media/0123456789abcdef.mp4", headers=dict(headers, Range="bytes=1-2"))
                 res = conn.getresponse()
                 self.assertEqual((res.status, res.read()), (206, b"ov"))
+                db = inbox.database()
+                self.addCleanup(db.close)
+                self.program["decisions"] = [self.quick("Blue")]
+                inbox.exchange(db, "project", self.program, [])
+                conn.request("GET", "/board", headers=headers)
+                decision = json.loads(conn.getresponse().read())[0]["decisions"][0]
+                self.assertEqual(decision["batchChoice"], 0)
+                payload = json.dumps(dict(action="accept-recommendations", picks=[["project", decision["key"]]]))
+                for status in (200, 409):
+                    conn.request("POST", "/reply", payload, headers | {
+                        "Origin": server.destination.url, "Content-Type": "application/json"})
+                    response = conn.getresponse()
+                    self.assertEqual(response.status, status)
+                    response.read()
+                [queued] = inbox.exchange(db, "project", self.program, [])
+                self.assertEqual((queued["action"], queued["text"]), ("answer", "Blue"))
                 with patch.object(inbox, "database", side_effect=sqlite3.OperationalError("busy")):
                     conn.request("GET", "/board", headers=headers)
                     self.assertEqual(conn.getresponse().status, 503)
