@@ -638,6 +638,14 @@ class LandingTests(RecordCase):
 
 
 class StatusTests(RecordCase):
+    @unittest.skipUnless(shutil.which("blood"), "Blood compiler required")
+    def test_brief_has_no_baseline_before_a_passing_turn(self):
+        result = self.run_record("status", "--brief", "--json")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        data = json.loads(result.stdout)
+        self.assertIsNone(data["changed"])
+        self.assertTrue(data["shadow"]["matches"])
+
     def test_the_page_shows_the_verdict_and_counts_status_prints(self):
         self.serve(threads={"w1": {"status": "idle"}, "w2": {"status": "running"}, "w5": {"status": "idle"},
                             "w6": {"status": "idle"}})

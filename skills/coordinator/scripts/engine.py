@@ -1,4 +1,5 @@
 """Translate observed program facts for the optional Blood assessment."""
+import hashlib
 import json
 from pathlib import Path
 import subprocess
@@ -17,7 +18,17 @@ def run_engine(facts):
     return json.loads(process.stdout)
 
 
-def shadow(state, threads, result):
+def snapshot(state, result):
+    facts = {row["id"]: [row["state"], row["title"], row.get("layers")] for row in state["work"]}
+    for group in ("runnable", "working", "waiting", "attention"):
+        for entry in result[group]:
+            if entry["kind"] != "stale":
+                facts.setdefault(entry["id"], []).append((group, entry["kind"], entry["text"]))
+    return {key: hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
+            for key, value in facts.items()}
+
+
+def shadow(state, threads, result, baseline=None):
     waits = {entry.get("work") for entry in state.get("waits", [])}
     rows = []
     for row in state["work"]:
@@ -35,7 +46,11 @@ def shadow(state, threads, result):
             waiting=key in waits or bool(dashboard.waits_on_need(state, row))))
     actions = [f"{entry['kind']} {entry['id']}" for entry in result["runnable"]
                if entry["kind"] in {"start", "release", "idle owner"}]
-    actual = run_engine(dict(work=rows, other_actions=len(actions) != len(result["runnable"]),
+    current = snapshot(state, result)
+    prior = baseline or {}
+    changes = [dict(id=key, before=prior.get(key, ""), after=current.get(key, ""))
+               for key in sorted(prior.keys() | current.keys())]
+    actual = run_engine(dict(work=rows, snapshots=changes, other_actions=len(actions) != len(result["runnable"]),
                              waiting=bool(result["waiting"]),
                              held=any(map(dashboard.is_held_bounce, state["decisions"]))))
-    return {"matches": actual == dict(actions=actions, verdict=result["verdict"]), "blood": actual}
+    return {"changed": actual.pop("changed"), "matches": actual == dict(actions=actions, verdict=result["verdict"]), "blood": actual}

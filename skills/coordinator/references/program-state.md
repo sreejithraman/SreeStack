@@ -1,5 +1,7 @@
 # Program record and CLI
 
+With Blood 0.0.26 on PATH, `status --brief` groups actions by ID and shows changes since the last passing `status --turn-end`. Heartbeats preserve this baseline. Use ordinary status for details or if Blood is unavailable. `status --shadow` compares Blood work actions and the verdict against Python on the same refresh. Python remains authoritative on disagreement.
+
 Specs, tickets, snips, PRs, and user decisions stay in their existing tools. `program.json` is the
 program's single coordination record, kept in its own git repo at
 `${XDG_STATE_HOME:-~/.local/state}/coordinator/programs/<YYYY-MM-DD>-<slug>/record/program.json`

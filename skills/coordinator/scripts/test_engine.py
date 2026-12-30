@@ -50,3 +50,15 @@ class EngineTests(unittest.TestCase):
             self.assertTrue(shadow(state, {}, result)["matches"], phase)
         result["verdict"] = "runnable"
         self.assertFalse(shadow(state, {}, result)["matches"])
+
+    def test_changes_include_new_and_removed_work_and_ignore_age(self):
+        from engine import snapshot
+
+        state = example()
+        result = assess(state, now(), {})
+        before = snapshot(state, result)
+        self.assertEqual(shadow(state, {}, result, before)["changed"], [])
+        key = state["work"][0]["id"]
+        del before[key]
+        before["removed"] = "old"
+        self.assertEqual(set(shadow(state, {}, result, before)["changed"]), {key, "removed"})
