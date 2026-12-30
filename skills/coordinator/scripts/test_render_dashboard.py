@@ -508,6 +508,13 @@ class PageTests(unittest.TestCase):
                 need.update(status="withdrawn", rationale="Superseded.")
         self.assertIn("Inbox Empty", text_of(health(render(self.state))))
 
+    def test_static_thread_links_use_https_and_leave_other_hosts_alone(self):
+        work(self.state, "W1")["owner"]["session"] = "<t3-thread://v2/env/thread:task/a%253Ab?view=1#extra>"
+        html = render(self.state)
+        self.assertIn('href="https://app.t3.codes/threads/env/thread%3Atask%2Fa%253Ab"', html)
+        self.assertNotIn('href="t3-thread:', html)
+        self.assertIn('href="https://example.com/threads/w2"', html)
+
     def test_each_card_says_what_happens_now_and_how_its_owner_was_seen(self):
         html = render(self.state)
         self.assertEqual(now_line(html, "W1"), "Waits on PR 44 checks until Required checks finish. Owner idle · seen 2026-11-02T16:55:00Z")
