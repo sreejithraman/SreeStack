@@ -503,10 +503,77 @@ function reviewsView({Progress}) {
   }
 }
 
+function topologyView({Progress}) {
+  el(content,'h2','Topology')
+  for (const p of Progress) {
+    const work = p.work.filter(w=>w.state!=='scrapped')
+    if (!work.length) continue
+    const byId = new Map(work.map(w=>[w.id,w]))
+    const nodes = new Map()
+    const layers = new Map()
+    const agents = new Map()
+    for (const w of work) {
+      for (const layer of w.layers || []) layers.set(layer.id,w)
+      const agent = w.activity?.agent
+      if (agent) {
+        if (!agents.has(agent)) agents.set(agent,[])
+        agents.get(agent).push(w)
+      }
+    }
+    const diagram = el(content,'section',null,'diagram')
+    el(diagram,'p',p.title+' · '+work.length+(work.length===1?' outcome':' outcomes')+' · '+agents.size+(agents.size===1?' agent':' agents'),'eyebrow')
+    function connect(parent,label,target) {
+      if (!target) return el(parent,'small',label)
+      const jump = button(parent,label,()=>{
+        const node = nodes.get(target)
+        node.focus({preventScroll:true})
+        node.scrollIntoView({block:'center'})
+      })
+      jump.className = 'relation'
+    }
+    for (const w of work) {
+      const node = el(diagram,'section',null,'outcome node')
+      nodes.set(w,node)
+      node.tabIndex = -1
+      const agent = w.activity?.agent
+      const head = el(node,'div',null,'row')
+      el(head,'small',[w.id,agent].filter(Boolean).join(' · '))
+      state(head,workRole(w),w.state)
+      el(node,'h3',w.title)
+      for (const [label,ids] of [['Waiting on ',w.blockedBy],['Provisional on ',w.provisionalOn]]) {
+        for (const id of ids || []) {
+          const dep = byId.get(id)
+          connect(node,label+(dep?.title || id),dep)
+        }
+      }
+      if (w.blocked) el(node,'p',w.blocked,'reply')
+      gates(node,p,w)
+      for (const layer of w.layers || []) {
+        const branch = el(node,'div',null,'branch')
+        el(branch,'b',layer.id+' · '+layer.status)
+        if (layer.head) el(branch,'code',layer.head.slice(0,8))
+        if (layer.stackedOn) {
+          const base = layers.get(layer.stackedOn)
+          connect(branch,'Stacked on '+layer.stackedOn+(base && base!==w?' · '+base.title:''),base===w?null:base)
+        }
+        changeLink(branch,layer)
+      }
+      const peers = agents.get(agent) || []
+      if (peers.length>1) {
+        const panel = el(node,'details')
+        el(panel,'summary','Also with '+agent+' · '+(peers.length-1))
+        for (const peer of peers) if (peer!==w) connect(panel,peer.title,peer)
+      }
+    }
+  }
+  if (!content.querySelector('.diagram')) el(content,'p','No work recorded yet.','context')
+}
+
 const views = new Map([
   ['#inbox', ['Inbox',home]],
   ['#work', ['Work',workView]],
   ['#reviews', ['Reviews',reviewsView]],
+  ['#topology', ['Topology',topologyView]],
 ])
 
 function draw() {
@@ -517,7 +584,9 @@ function draw() {
   const lists = queues(project?[project]:pages)
   document.title = 'Coordinator'
   for (const container of [scope,nav,content,tools]) container.replaceChildren()
-  const active = views.has(path)?path:'#inbox'
+  const reviewRoute = path==='#review' || path.startsWith('#review/')
+  const active = path==='#progress' && project?'#work':reviewRoute?'#reviews':
+    views.has(path)?path:'#inbox'
   const bar = document.querySelector('#views')
   bar.replaceChildren()
   for (const [route,[label]] of views) {
@@ -546,7 +615,6 @@ function draw() {
     el(box,'h2',project.title)
     return progress(box,project)
   }
-  const reviewRoute = path==='#review' || path.startsWith('#review/')
   if (reviewRoute || path.startsWith(inboxRoute()+'/')) {
     const list = reviewRoute?lists.Review:lists.Inbox
     const index = path==='#review'?0:list.findIndex(x=>path.split('/')[1]===encodeURIComponent(x.id))
@@ -555,6 +623,7 @@ function draw() {
       return pageThrough(list,list[index],project,reviewRoute)
     }
     history.replaceState(null,'','#inbox'+suffix(project))
+    return draw()
   }
   if (active==='#inbox') {
     const reserved = lists.Inbox.filter(({d})=>d.escalation)

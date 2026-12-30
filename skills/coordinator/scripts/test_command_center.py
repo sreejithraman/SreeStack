@@ -879,6 +879,23 @@ class PrivateInboxTests(CommandCenterCase):
         self.assertEqual(page.run("[...document.querySelectorAll('.resource')].map(a=>a.href)"),
                          ['https://example.org/demo', 'https://example.org/proof'])
 
+    def test_view_topology_follows_dependencies_and_stacked_prs(self):
+        page = self.open_page((320,720), """
+          window.fetch=async()=>({ok:true,json:async()=>[{name:'app',title:'App',decisions:[],work:[
+            {id:'A',title:'Library',state:'building',activity:{agent:'Agent 1'},layers:[{id:'base',status:'open'}]},
+            {id:"X",title:"Obsolete",state:"scrapped"},
+            {id:"C",title:"Preview",state:"building",provisionalOn:["A"]},
+            {id:'B',title:'Reader',state:'planned',blockedBy:['A'],layers:[{id:'feature',stackedOn:'base',status:'open'}]}]}]})
+        """)
+        page.click('#views a[href="#topology"]')
+        self.assertIn('Stacked on base', page.text())
+        self.assertIn("Provisional on Library", page.text())
+        self.assertNotIn("Obsolete", page.text())
+        self.assertIn('Waiting on Library', page.text())
+        page.click('.relation')
+        self.assertEqual(page.run("document.activeElement.querySelector('h3').textContent"), 'Library')
+        self.assertTrue(page.run("document.body.scrollWidth<=innerWidth"))
+
     def test_view_reviews_shows_evidence_and_routes_approval(self):
         page = self.open_page((320,720), r"""
           window.fetch=async(path,request)=>path==='/reply'?(window.sent=JSON.parse(request.body),{ok:true}):({ok:true,json:async()=>[{name:'app',title:'App',
