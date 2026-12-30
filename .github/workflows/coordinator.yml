@@ -12,17 +12,36 @@ permissions:
   contents: read
 
 jobs:
+  platforms:
+    runs-on: ubuntu-latest
+    outputs:
+      include: ${{ steps.select.outputs.include }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: select
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
+          LINUX: '{"os":"ubuntu-latest","platform":"linux-x86_64","sha":"48d8559540831112ae35d5699db990eec5176566eee8e3ac29505fd34e62c1e6"}'
+          MAC: '{"os":"macos-15","platform":"macos-arm64","sha":"d057a989731a975d68da322a5cee546b72dff5a0553ae9a7df0bf3cdbe2bf028"}'
+        run: |
+          if git diff --quiet "$BASE" HEAD -- \
+            .github/workflows/coordinator.yml \
+            skills/coordinator/{src,build.sh,assets/example-state.json} \
+            skills/coordinator/scripts/{install_inbox.sh,test_inbox.py,record_fixture.py}; then
+            echo "include=[$LINUX]" >> "$GITHUB_OUTPUT"
+          else
+            echo "include=[$LINUX,$MAC]" >> "$GITHUB_OUTPUT"
+          fi
+
   native:
+    needs: platforms
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: ubuntu-latest
-            platform: linux-x86_64
-            sha: 48d8559540831112ae35d5699db990eec5176566eee8e3ac29505fd34e62c1e6
-          - os: macos-15
-            platform: macos-arm64
-            sha: d057a989731a975d68da322a5cee546b72dff5a0553ae9a7df0bf3cdbe2bf028
+        include: ${{ fromJSON(needs.platforms.outputs.include) }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
