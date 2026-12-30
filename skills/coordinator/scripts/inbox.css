@@ -52,6 +52,7 @@ button,select,summary{cursor:pointer}
 button{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:var(--tap);border:0;background:none;padding:0;line-height:1.25}
 button:disabled{opacity:.32;cursor:default}
 :focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+.inbox #content :is(h2,h3)[tabindex="-1"]:focus{outline:none}
 svg{flex:none;display:block}
 header,nav,.row,.state,.resource,.callout strong{display:flex;align-items:center;gap:10px}
 header,.row{justify-content:space-between}

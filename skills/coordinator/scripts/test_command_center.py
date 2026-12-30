@@ -1254,6 +1254,21 @@ class PrivateInboxTests(CommandCenterCase):
         self.assertEqual(page.run("[...document.querySelectorAll('.resource')].map(a=>a.href)"),
                          ['https://example.org/demo', 'https://example.org/proof'])
 
+    def test_navigation_focus_skips_heading_outline_but_keeps_keyboard_ring(self):
+        page = self.review_workspace_page((320,720))
+        page.click('#views a[href="#topology"]')
+        self.assertTrue(page.run("document.activeElement.matches('#content h2')"))
+        self.assertEqual(page.run("getComputedStyle(document.activeElement).outlineStyle"), "none")
+        page.click('#views a[href="#reviews"]')
+        page.click('.review-focus')
+        page.click('.review-steps [aria-label="Next change"]')
+        self.assertTrue(page.run("document.activeElement.matches('.review-sheet h3')"))
+        self.assertEqual(page.run("getComputedStyle(document.activeElement).outlineStyle"), "none")
+        page.send('Input.dispatchKeyEvent', type='rawKeyDown', key='Tab', code='Tab', windowsVirtualKeyCode=9)
+        page.send('Input.dispatchKeyEvent', type='keyUp', key='Tab', code='Tab', windowsVirtualKeyCode=9)
+        self.assertTrue(page.run("document.activeElement.matches('a,button,summary')"))
+        self.assertEqual(page.run("getComputedStyle(document.activeElement).outlineStyle"), "solid")
+
     def test_view_topology_follows_dependencies_and_stacked_prs(self):
         page = self.open_page((320,720), """
           window.fetch=async()=>({ok:true,json:async()=>[{name:'app',title:'App',decisions:[],work:[
