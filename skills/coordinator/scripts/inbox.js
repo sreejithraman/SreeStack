@@ -458,6 +458,8 @@ function elapsed(ms) {
 }
 
 function recordActivity(before,after) {
+  const names = new Set(after.map(p=>p.name))
+  for (let i=activityLog.length-1;i>=0;i--) if (!names.has(activityLog[i].name)) activityLog.splice(i,1)
   for (const p of after) {
     const previous = before.find(x=>x.name===p.name)
     for (const w of p.work) {
@@ -695,7 +697,7 @@ function shell({Progress},project,active) {
   const priced = agents.filter(a=>Number.isFinite(a.costUsd))
   const total = priced.reduce((sum,a)=>sum+a.costUsd,0)
   const cost = metric('cost','Agent cost',!priced.length?'Unavailable':Progress.length>1?'By project':
-    usd.format(total)+(priced.length<agents.length?' + ?':''),'#work',project)
+    usd.format(total)+(priced.length<agents.length?' partial':''),'#work',project)
   cost.title = 'Reported costs for active threads only. Select one project to see its subtotal.'
   el(inspector,'h2',project?.title || 'Across projects')
   for (const p of Progress) {
