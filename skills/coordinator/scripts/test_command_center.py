@@ -973,6 +973,19 @@ class PrivateInboxTests(CommandCenterCase):
           window.fetch=async()=>({ok:true,json:async()=>[{name:'one',title:'One',decisions:[],work}]})
         """)
         page.click('#views a[href="#topology"]')
+        self.assert_clear_routes(page)
+
+    def test_parallel_stack_and_provisional_routes_clear_cards(self):
+        page = self.open_page((1080,800), """
+          const work=[[],[],[],['0','2'],['0','1']].map((provisionalOn,i)=>({
+            id:String(i), title:String(i), state:'planned', provisionalOn,
+            layers:[{id:'L'+i, stackedOn:i>=3?'L0':undefined}]}))
+          window.fetch=async()=>({ok:true,json:async()=>[{name:'one',title:'One',decisions:[],work}]})
+        """)
+        page.click('#views a[href="#topology"]')
+        self.assert_clear_routes(page)
+
+    def assert_clear_routes(self, page):
         self.assertEqual(page.run("document.querySelectorAll('.graph-edge').length"), 6)
         self.assertTrue(page.run("""
           const cards=[...document.querySelectorAll('.graph-node')]

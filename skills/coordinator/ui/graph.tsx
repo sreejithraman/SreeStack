@@ -84,7 +84,9 @@ function dependencies(cards: Card[], edges: Edge[], top: number) {
     .nodeSize([cardHeight, cardWidth])
     .gap([40, 60])
     .tweaks([tweakDirection('LR')] as const)(dag)
+  const columns = new Set<number>()
   for (const node of dag.nodes()) {
+    columns.add(node.x)
     node.data.x = node.x - cardWidth / 2 + 20
     node.data.y = node.y - cardHeight / 2 + top + 20
   }
@@ -93,6 +95,7 @@ function dependencies(cards: Card[], edges: Edge[], top: number) {
     const half = (direction * cardWidth) / 2
     // Cross each intermediate column at the free row D3 reserved for this edge.
     const points = link.points.flatMap(([x, y], i) => {
+      if (!columns.has(x)) return [[x + 20, y + top + 20]]
       const enter = [x + 20 - half, y + top + 20]
       const exit = [x + 20 + half, y + top + 20]
       if (i === 0) return [exit]
