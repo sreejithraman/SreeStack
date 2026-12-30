@@ -1269,6 +1269,40 @@ class PrivateInboxTests(CommandCenterCase):
         self.assertTrue(page.run("document.activeElement.matches('a,button,summary')"))
         self.assertEqual(page.run("getComputedStyle(document.activeElement).outlineStyle"), "solid")
 
+    def test_mobile_graph_keeps_camera_and_relation_focus(self):
+        page = self.open_page((390,820), """
+          window.fetch=async()=>({ok:true,json:async()=>[{name:'app',title:'Atlas',decisions:[],work:
+            Array.from({length:8},(_,i)=>({id:String(i),title:'Task '+i,state:'building',
+              blockedBy:i?[String(i-1)]:[]}))}]})
+        """)
+        page.click('#views a[href="#topology"]')
+        def settle():
+            page.run("new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(true))))")
+        for full in (False, True):
+            if full:
+                page.click('[aria-label="Full screen"]')
+                settle()
+            page.click('[aria-label="Zoom in"]')
+            camera="document.querySelector('.graph-window').__zoom"
+            midpoint="document.querySelector('.graph-window').clientHeight/2-"+camera+".y"
+            before=page.run(camera)
+            y=page.run(midpoint)
+            page.run("document.querySelector('.graph-node').focus()")
+            page.send("Input.dispatchKeyEvent",type="keyDown",key="Enter",code="Enter",windowsVirtualKeyCode=13,text="\r")
+            page.send("Input.dispatchKeyEvent",type="keyUp",key="Enter",code="Enter",windowsVirtualKeyCode=13)
+            self.assertTrue(page.run("!!document.querySelector('.graph-sheet[open]')"))
+            page.set_viewport((390,820 if full else 760))
+            settle()
+            with self.subTest(full=full, check='camera'):
+                self.assertEqual(page.run(camera+'.k'),before['k'])
+                self.assertAlmostEqual(page.run(midpoint),y)
+            page.click('.graph-sheet .relation')
+            page.send('Input.dispatchKeyEvent',type='rawKeyDown',key='Escape',code='Escape',windowsVirtualKeyCode=27)
+            page.send('Input.dispatchKeyEvent',type='keyUp',key='Escape',code='Escape',windowsVirtualKeyCode=27)
+            settle()
+            with self.subTest(full=full, check='focus'):
+                self.assertEqual(page.run("document.activeElement.dataset.work"),'1')
+
     def test_mobile_graph_touch_sheet_layout_and_fullscreen(self):
         page = self.open_page((390,820), """
           window.fetch=async()=>({ok:true,json:async()=>[{name:'app',title:'Atlas',decisions:[],work:[

@@ -1,7 +1,14 @@
 import { graph, sugiyama, layeringLongestPath, coordGreedy, tweakDirection } from 'd3-dag'
 import { hierarchy, tree } from 'd3-hierarchy'
 import { select } from 'd3-selection'
-import { zoom, zoomIdentity, type D3ZoomEvent, type ZoomBehavior, type ZoomTransform } from 'd3-zoom'
+import {
+  zoom,
+  zoomIdentity,
+  zoomTransform,
+  type D3ZoomEvent,
+  type ZoomBehavior,
+  type ZoomTransform,
+} from 'd3-zoom'
 import { Fragment, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ModelIcon, ProjectIcon, ThreadLink } from './identity'
@@ -400,9 +407,19 @@ function GraphView({
       lastHeight = box.clientHeight
     const observer = new ResizeObserver(() => {
       if (lastWidth === box.clientWidth && lastHeight === box.clientHeight) return
+      const current = zoomTransform(box)
+      const [x, y] = current.invert([lastWidth / 2, lastHeight / 2])
       lastWidth = box.clientWidth
       lastHeight = box.clientHeight
-      controller.scaleExtent([fit(), 2]).transform(target, center(fit()))
+      const minimum = fit()
+      const next =
+        mobile && current.k >= minimum
+          ? zoomIdentity
+              .translate(lastWidth / 2, lastHeight / 2)
+              .scale(current.k)
+              .translate(-x, -y)
+          : center(minimum)
+      controller.scaleExtent([minimum, 2]).transform(target, next)
     })
     observer.observe(box)
     return () => observer.disconnect()
@@ -561,6 +578,11 @@ function GraphView({
         <dialog
           ref={sheet}
           className="graph-sheet"
+          onClose={() => {
+            scene.current
+              ?.querySelector<HTMLButtonElement>('[aria-pressed="true"]')
+              ?.focus({ preventScroll: true })
+          }}
           aria-labelledby="graph-title"
           onClick={(e) => {
             if (e.target === e.currentTarget) e.currentTarget.close()
