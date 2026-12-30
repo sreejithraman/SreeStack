@@ -2,7 +2,7 @@ namespace coord
 
 pub fn revision(row: str) -> str {
     let snapshot = row.clone()
-    for key in ["date", "source", "answerSource", "rationale", "applied", "escalation", "supersedes", "batchable"] {
+    for key in ["date", "source", "sourceThread", "answerSource", "rationale", "applied", "escalation", "supersedes", "batchable"] {
         put(mut snapshot, key, "")
     }
     sha256(sorted_dump(snapshot))[0..10].clone()

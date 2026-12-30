@@ -220,8 +220,12 @@ export function DecisionView({ p, d, submit, later }: Context & { d: Decision; l
     <>
       <Heading title={p.title} project={p} />
       <h2>{d.question}</h2>
-      {threadLink(d.source) ? <ThreadLink source={d.source} label="Open original conversation" /> :
-        <ThreadLink source={p.thread} label="Open coordinator" />}
+      {d.dueAt && <p className="meta">Due {new Date(d.dueAt).toLocaleString()}</p>}
+      {threadLink(d.sourceThread ?? d.source) ? (
+        <ThreadLink source={d.sourceThread ?? d.source} label="Open original conversation" />
+      ) : (
+        <ThreadLink source={p.thread} label="Open coordinator" />
+      )}
       {summary && <p className="context">{summary}</p>}
       <Evidence item={{ ...d, media: d.media?.filter((m) => !attached.has(m)) }} />
       <More item={d} notes={notes} inline />
@@ -293,11 +297,7 @@ const groups = {
 
 export function Progress({ p, submit }: Context) {
   const included = p.work.filter((w) => w.state !== 'scrapped')
-  const synced = (
-    <time key="synced">
-      {syncTime(p)}
-    </time>
-  )
+  const synced = <time key="synced">{syncTime(p)}</time>
   return (
     <>
       <div className="overview">

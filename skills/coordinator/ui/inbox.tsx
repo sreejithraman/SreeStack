@@ -1,7 +1,17 @@
 import { Fragment, useLayoutEffect, useState, type ReactNode } from 'react'
 import { ProjectIcon } from './identity'
 import { messageURL, navigate, queueName, suffix } from './routes'
-import { decisionTime, Icon, MessageRow, ProjectRow, recording } from './shared'
+import {
+  workRole,
+  complete,
+  Evidence,
+  More,
+  decisionTime,
+  Icon,
+  MessageRow,
+  ProjectRow,
+  recording,
+} from './shared'
 import type { Batch, Entry, Lists, Project } from './types'
 
 type Scope = { project?: Project; selected?: string }
@@ -55,7 +65,11 @@ function Projects({ projects }: { projects: Project[] }) {
   return projects.map((p) => <ProjectRow key={p.name} p={p} open={() => navigate('#progress' + suffix(p))} />)
 }
 
+const inboxFilters = new Map<string, string>()
+
 export function Home({ lists, project, selected, offer }: Scope & { lists: Lists; offer: ReactNode }) {
+  const scope = location.hash || '#inbox'
+  const [filter, setFilter] = useState(inboxFilters.get(scope) ?? 'All')
   const missed = lists.Progress.flatMap((p) => (p.undelivered || []).map((r) => ({ p, r })))
   const groups: Record<ReturnType<typeof queueName>, Entry[]> = { open: [], later: [], confirm: [], sent: [] }
   for (const entry of lists.Inbox) groups[queueName(entry)].push(entry)
@@ -76,8 +90,68 @@ export function Home({ lists, project, selected, offer }: Scope & { lists: Lists
     const group = p.work.some((w) => w.state !== 'scrapped') ? projects : other
     group.push(p)
   }
+  const history = lists.Progress.flatMap((p) => (p.history ?? []).map((d) => ({ p, d }))).sort(
+    (a, b) => decisionTime(b.d.date).getTime() - decisionTime(a.d.date).getTime()
+  )
+  const active = lists.Progress.flatMap((p) =>
+    p.work.filter((w) => workRole(w) === 'active').map((w) => ({ p, w }))
+  )
+  const visible = history.filter(({ d }) => Boolean(d.applied) === (filter === 'Handled'))
+  const filters = (
+    <div className="filters triage" role="group" aria-label="Inbox filters">
+      {['All', 'To decide', 'To read', 'Working', 'Handled'].map((label) => (
+        <button
+          key={label}
+          data-queue={label}
+          aria-pressed={label === filter}
+          onClick={() => {
+            inboxFilters.set(scope, label)
+            setFilter(label)
+          }}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  )
+  if (filter === 'To read')
+    return (
+      <>
+        {filters}
+        <h2>To read</h2>
+        {lists.Review.length ? (
+          <Batches batches={lists.Review} project={project} />
+        ) : (
+          <p>No unread changes.</p>
+        )}
+      </>
+    )
+  if (filter === 'Working' || filter === 'Handled')
+    return (
+      <>
+        {filters}
+        <h2>{filter}</h2>
+        {filter === 'Working' && (
+          <>
+            {messages(sent)}
+            {active.map(({ p, w }) => (
+              <a className="resource" key={p.name + '/' + w.id} href={'#work' + suffix(p)}>
+                {p.title} · {w.title}
+              </a>
+            ))}
+          </>
+        )}
+        {visible.map(({ p, d }, i) => (
+          <HistoryRow key={JSON.stringify([p.name, d.date, d.question, i])} p={p} d={d} />
+        ))}
+        {!visible.length && (filter === 'Handled' || !(sent.length + active.length)) && (
+          <p>No items here yet.</p>
+        )}
+      </>
+    )
   return (
     <>
+      {filters}
       {missed.length > 0 && (
         <details className="reply">
           <summary>Not delivered · {missed.length}</summary>
@@ -119,36 +193,40 @@ export function Home({ lists, project, selected, offer }: Scope & { lists: Lists
           {messages(later)}
         </details>
       )}
-      {sent.length > 0 && (
+      {filter === 'All' && (
         <>
-          {(open.length > 0 || confirm.length > 0) && <h2 className="group">Waiting for T3</h2>}
-          {messages(sent)}
+          {sent.length > 0 && (
+            <>
+              {(open.length > 0 || confirm.length > 0) && <h2 className="group">Waiting for T3</h2>}
+              {messages(sent)}
+            </>
+          )}
+          {projects.length > 0 && (
+            <>
+              <h2 className="group">Project progress</h2>
+              <Projects projects={projects} />
+            </>
+          )}
+          {lists.Review.length > 0 && (
+            <>
+              <div className="row group">
+                <h2>Recently finished</h2>
+                <small>Optional review</small>
+              </div>
+              <Batches batches={lists.Review} project={project} />
+            </>
+          )}
+          {other.length > 0 && (
+            <details className="saved">
+              <summary>Other projects · {other.length}</summary>
+              <Projects projects={other} />
+            </details>
+          )}
+          <button className="history-link" onClick={() => navigate('#history' + suffix(project))}>
+            Decision history
+          </button>
         </>
       )}
-      {projects.length > 0 && (
-        <>
-          <h2 className="group">Project progress</h2>
-          <Projects projects={projects} />
-        </>
-      )}
-      {lists.Review.length > 0 && (
-        <>
-          <div className="row group">
-            <h2>Recently finished</h2>
-            <small>Optional review</small>
-          </div>
-          <Batches batches={lists.Review} project={project} />
-        </>
-      )}
-      {other.length > 0 && (
-        <details className="saved">
-          <summary>Other projects · {other.length}</summary>
-          <Projects projects={other} />
-        </details>
-      )}
-      <button className="history-link" onClick={() => navigate('#history' + suffix(project))}>
-        Decision history
-      </button>
     </>
   )
 }
@@ -175,6 +253,24 @@ function HistoryRow({ p, d }: { p: Project; d: RecordItem }) {
       </small>
       <h3>{d.question}</h3>
       <p>{d.answer}</p>
+      {d.blocks?.map(({ id }) => {
+        const w = p.work.find((item) => item.id === id)
+        return (
+          w && (
+            <div className="decision-result" key={id}>
+              <strong>
+                {w.title} · {w.state}
+              </strong>
+              {complete(w) && (
+                <>
+                  <Evidence item={{ media: w.media }} />
+                  <More item={w} inline />
+                </>
+              )}
+            </div>
+          )
+        )
+      })}
       <small>Asked {decisionTime(d.date).toLocaleDateString()}</small>
       {d.reopen &&
         (copy === 'manual' ? (

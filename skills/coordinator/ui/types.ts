@@ -70,7 +70,9 @@ export interface Work extends RecordItem {
 }
 export interface Decision extends RecordItem {
   source?: string
+  sourceThread?: string
   question: string
+  dueAt?: string
   date?: string
   context?: string[]
   options?: Option[]
@@ -96,6 +98,7 @@ export interface Project extends Attachments {
     question: string
     status: string
     answer: string
+    blocks?: Decision['blocks']
     applied?: boolean
     reopen?: string
   }[]

@@ -364,8 +364,9 @@ priv fn v_options(row: str, path: str, reserved: bool) fails { Refused } {
 
 priv fn v_decision(row: str, work: Map<str,str>, discoveries: Set<str>, mut halted: Set<str>) fails { Refused } {
     let path = "decisions[${txt(row,"id")}]"
-    v_fields(row, path, "id question date source status", "recommendation meanwhile answer rationale supersedes",
+    v_fields(row, path, "id question date source status", "recommendation meanwhile answer rationale supersedes dueAt sourceThread",
         "reopened escalation context pictures options weight batchable blocks holdsDiscoveries links answerSource basis applied hold")?
+    if get(row,"dueAt") != "" { v_time(row,"dueAt",path)? }
     v_choice(row, "status", "untriaged open answered resolved bounced withdrawn", path)?
     let status = txt(row, "status")
     if status == "answered" || status == "resolved" { v_text(row, "answer", path)? }

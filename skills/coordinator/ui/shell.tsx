@@ -89,14 +89,16 @@ function Rail({ project, active }: Scope) {
       })}
       <div className="shortcuts">
         <small>Keyboard</small>
-        {Object.entries({ '1 – 4': 'Switch view', 'J / K': 'Next / previous', '/': 'Search' }).map(
-          ([key, label]) => (
-            <div key={key}>
-              <kbd>{key}</kbd>
-              <span>{label}</span>
-            </div>
-          )
-        )}
+        {Object.entries({
+          '1 – 4': /^#(inbox|confirm)\//.test(location.hash) ? 'Pick answer' : 'Switch view',
+          'J / K': 'Next / previous',
+          '/': 'Search',
+        }).map(([key, label]) => (
+          <div key={key}>
+            <kbd>{key}</kbd>
+            <span>{label}</span>
+          </div>
+        ))}
       </div>
     </>
   )
@@ -165,6 +167,16 @@ function useKeyboard() {
       )
         return
       const key = event.key
+      const letter = document.querySelector('.letter')
+      if (letter && /^[1-9]$/.test(key)) {
+        const option = letter.querySelectorAll<HTMLInputElement>('.choice input')[Number(key) - 1]
+        if (option && !option.disabled) {
+          event.preventDefault()
+          option.click()
+          letter.querySelector<HTMLButtonElement>('.actions .primary')?.focus()
+        }
+        return
+      }
       const scope = suffix(currentProject(pages))
       if (/^[1-4]$/.test(key)) navigate(routeFor(views[Number(key) - 1]) + scope)
       else if (key === '/') navigate('#search' + scope)
@@ -203,8 +215,7 @@ export function Shell({ project, active, path, projects }: Scope & { path: strin
   useKeyboard()
   const show = wide && pages.length > 0
   const context =
-    !['#work', '#topology'].includes(path) &&
-    (path !== '#reviews' || !reviewRows(projects).length)
+    !['#work', '#topology'].includes(path) && (path !== '#reviews' || !reviewRows(projects).length)
   return (
     <>
       <header>

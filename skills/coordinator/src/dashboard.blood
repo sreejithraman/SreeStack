@@ -37,7 +37,7 @@ pub fn projection(state: str) -> str {
         let status = txt(row,"status")
         if status == "open" { open.push(row.clone()) }
         if status == "answered" || status == "resolved" {
-            let item = dash_fields(row, ["id","question","answer","date","status","applied"])
+            let item = dash_fields(row, ["id","question","answer","date","status","applied","blocks"])
             if get(item,"applied") == "" { put(mut item,"applied","true") }
             set(mut item,"reopen",dash_prompt(row,state,"Reopen this decision."))
             history.push(item)

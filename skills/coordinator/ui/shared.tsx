@@ -251,15 +251,16 @@ export function MessageRow({ p, d, url, onClick, current }: MessageProps) {
     (!d.context?.length && p.goal)
   const photo = d.media?.find((m) => !recording(m.file))
   return (
-    <a
-      href={url}
-      className="message"
-      onClick={onClick}
-      aria-current={current || undefined}
-    >
+    <a href={url} className="message" onClick={onClick} aria-current={current || undefined}>
       <div>
         <Heading title={p.title} project={p} />
         <h3>{d.question}</h3>
+        {d.dueAt && <small>Due {new Date(d.dueAt).toLocaleString()}</small>}
+        {!!d.blocks?.length && (
+          <small>
+            Blocks {d.blocks.length} · {d.blocks.map((b) => b.id).join(', ')}
+          </small>
+        )}
         {pending ? (
           <>
             <p className="preview">{pending.text}</p>

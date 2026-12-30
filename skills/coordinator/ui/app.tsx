@@ -10,6 +10,7 @@ import {
   queues,
   suffix,
   toggleLater,
+  wakeTime,
 } from './routes'
 import { BatchReview, DecisionView, Progress } from './details'
 import { Browse, Home } from './inbox'
@@ -186,6 +187,19 @@ export function App() {
   const [path] = location.hash.split('?')
   const projects = project ? [project] : pages
   const lists = queues(projects)
+  const [, refresh] = useState(0)
+  useLayoutEffect(() => {
+    const wake = () => refresh((n) => n + 1)
+    const next = Math.min(...lists.Inbox.map(wakeTime).filter((at) => at > Date.now()))
+    const timer = Number.isFinite(next)
+      ? setTimeout(wake, Math.min(2147483647, next - Date.now() + 1))
+      : undefined
+    window.addEventListener('focus', wake)
+    return () => {
+      clearTimeout(timer)
+      window.removeEventListener('focus', wake)
+    }
+  })
   const selected = useRef<string>(undefined)
   const detail = path.startsWith(inboxRoute() + '/')
   const review = path === '#review' || path.startsWith('#review/')
@@ -223,14 +237,32 @@ export function App() {
   }, [visit])
   const offer = <Offer entries={lists.Inbox} project={project} />
   const later = entry && !answerFor(entry.d) && (
-    <button
-      className="later"
-      onClick={() => {
-        if (toggleLater(entry, project)) notify('Later is available only until you reload this page.')
-      }}
-    >
-      {group === 'later' ? 'Bring back' : 'Later'}
-    </button>
+    <>
+      <select
+        className="snooze"
+        aria-label="Snooze decision"
+        value=""
+        onChange={(e) => {
+          if (toggleLater(entry, project, Number(e.target.value)))
+            notify('Snooze lasts until this page reloads.')
+        }}
+      >
+        <option value="" disabled>
+          Snooze
+        </option>
+        <option value="60">1 hour</option>
+        <option value="240">4 hours</option>
+        <option value="1440">24 hours</option>
+      </select>
+      <button
+        className="later"
+        onClick={() => {
+          if (toggleLater(entry, project)) notify('Later is available only until you reload this page.')
+        }}
+      >
+        {group === 'later' ? 'Bring back' : 'Later'}
+      </button>
+    </>
   )
   function view() {
     if (!pages.length) return <h2>Waiting for the first program</h2>
@@ -284,7 +316,7 @@ export function App() {
             {focused ? 'Show all decisions' : 'Needs T3 confirmation · ' + reserved}
           </button>
         )}
-        <Home lists={lists} project={project} selected={selected.current} offer={offer} />
+        <Home key={location.hash} lists={lists} project={project} selected={selected.current} offer={offer} />
       </>
     )
   }

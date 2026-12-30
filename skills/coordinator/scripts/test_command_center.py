@@ -927,6 +927,48 @@ class PrivateInboxTests(CommandCenterCase):
         page.run("document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'/',bubbles:true}))")
         self.assertEqual(page.run("location.hash"), "#search")
 
+    def test_inbox_triage_priority_snooze_and_receipts(self):
+        page = self.open_page(DESKTOP, """
+          window.clock=Date.now()
+          Date.now=()=>window.clock
+          const choices=[{label:'Go',effect:'Proceed',reversible:true},{label:'Wait',effect:'Pause'}]
+          const decisions=['Other','Blocking','Urgent'].map((question,i)=>({
+            id:String(i),key:String(i),question,options:choices,
+            blocks:i===1?[{id:'next',phase:'start'}]:[],dueAt:i===2?'2025-04-01T10:00:00Z':undefined}))
+          window.fetch=async()=>({ok:true,json:async()=>[{name:'one',title:'Atlas',decisions,
+            work:[{id:'w',title:'Release',state:'landed'},{id:'next',title:'Next',state:'planned'}],
+            history:[{date:'2025-01-01',question:'Ship?',answer:'Yes',applied:true,blocks:[{id:'w'}]}]}]})
+        """)
+        page.click('[data-queue="To decide"]')
+        self.assertEqual(page.run("[...document.querySelectorAll('.message h3')].map(h=>h.textContent)"),['Urgent','Blocking','Other'])
+        page.click('.message')
+        page.run("document.dispatchEvent(new KeyboardEvent('keydown',{key:'2',bubbles:true}))")
+        self.assertTrue(page.run("document.querySelectorAll('.choice input')[1].checked"))
+        page.run("const s=document.querySelector('.snooze');s.value='60';s.dispatchEvent(new Event('change',{bubbles:true}))")
+        self.assertIn('Later · 1',page.text())
+        page.run("window.clock+=3600001;window.dispatchEvent(new Event('focus'))")
+        self.assertNotIn('Later · 1',page.text())
+        page.click('[data-queue="Handled"]')
+        self.assertIn('Ship?',page.text())
+        self.assertIn('Release',page.text())
+
+    def test_working_excludes_held_and_blocked_work(self):
+        page = self.open_page(DESKTOP, """
+          const work=[{active:true},{held:true},{blocked:'Missing input'},{active:false}].map((flags,i)=>
+            ({id:String(i),title:'Task '+i,state:'building',...flags}))
+          window.fetch=async()=>({ok:true,json:async()=>[{name:'one',title:'Atlas',decisions:[],work}]})
+        """)
+        page.click('[data-queue="Working"]')
+        self.assertEqual(page.run("[...document.querySelectorAll('#content .resource')].map(a=>a.textContent)"),
+                         ['Atlas · Task 0'])
+
+    def test_return_to_filtered_inbox(self):
+        page = self.recommendation_page()
+        page.click('[data-queue="To decide"]')
+        page.click('.message')
+        page.click('.back')
+        self.assertEqual(page.run("document.querySelector('[data-queue][aria-pressed=true]').textContent"), 'To decide')
+
     def test_thread_links_and_observed_lineage(self):
         page = self.open_page(DESKTOP, """
           const work=['Parent','Child','Other'].map((title,i)=>({title,id:String(i),state:'building',
@@ -1870,7 +1912,7 @@ class PrivateInboxTests(CommandCenterCase):
         for text in ('restore untested', 'hard to undo', 'removes local copies',
                      'save space', 'all uploads finished', 'verify the backup first'):
             self.assertIn(text, visible)
-        self.assertFalse(page.run("[...document.querySelectorAll('aside,select,details[open]')].some(e=>e.offsetWidth)"))
+        self.assertFalse(page.run("[...document.querySelectorAll('aside,select:not(.snooze),details[open]')].some(e=>e.offsetWidth)"))
         self.assertFalse(page.run("document.querySelector('textarea').offsetHeight>0"))
         page.click('.actions .ask')
         self.assertTrue(page.run("document.querySelector('textarea').offsetHeight>0"))
