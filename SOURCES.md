@@ -442,8 +442,8 @@ then checks new conversation and live owner messages for missed decisions. Quiet
 ticks without findings skip `SKILL.md` and end with a one-line acknowledgement. Stale
 non-chief heartbeats exit (`heartbeat: not-chief`) without mutating
 `coordinator-seen.json`. Default cadence is 10 minutes when owners are active,
-paused when 0 owners run and waiting purely on the user, lengthened to 1–6 hours
-for slow external waits (guided by `status`'s `hint:` and 0-to-running resume cue),
+hourly for bound ensembles and paused otherwise when waiting only on the user,
+lengthened to 1–6 hours for slow external waits (guided by `status`'s `hint:` and 0-to-running resume cue),
 and verified via `enabled` and `nextRunAt`. `coordinator status`
 (and `status --heartbeat`, once on active programs) warns when `chief` reaches
 400 runs or 8,000 items (or times out). Recover in place from committed

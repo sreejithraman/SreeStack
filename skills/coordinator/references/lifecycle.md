@@ -16,9 +16,11 @@ paused tasks. First compare local additions. Keep their intent in the record
 or verify the template covers it. If anything would be lost, leave the prompt
 intact and report the gap. In the delivery prompt update only the absolute path
 to the installed skill's `bin/coordinator updates read`. Preserve the program path,
-chief ID, task IDs, thread bindings, timing, enabled state and delivery settings.
+chief ID, task IDs, thread bindings and delivery settings.
 Replace old commands in active owner handoffs as well.
-Read the tasks back and check the next run of enabled tasks. Leave paused tasks paused.
+Keep timing and enabled state except to restore hourly checks for bound
+ensembles automatically paused on user waits. Read the tasks back and check
+the next run of enabled tasks.
 If the commands or bindings cannot be verified, restore the prior prompts and checkout
 together and report the gap. For the separate Inbox service follow the installation
 instructions in `hosting.md` during an authorized upgrade.
@@ -31,13 +33,13 @@ and acceptable delay if an event is missed. Honor user cadence/limits; keep 10 m
 owners are running and timing is unknown, and record a timing reason in `next` whenever lengthening
 unchanged waits.
 
-- **Ensemble delivery pending:** keep Operations ticking until the pinned thread
-  receives the update, including when a decision is the only remaining wait.
-- **0 running owners, waiting purely on the user:** pause the heartbeat (`enabled: false`) so idle
-  ticks do not burn turns. Follow the `waiting` hint from `coordinator status`.
-  On any message or wake that restores active work, external waits or pending
-  delivery, re-enable it immediately (`enabled: true`) and verify `enabled` and
-  `nextRunAt`. The 0-to-running cue from `start` or `status` is a reminder.
+Run Missed decisions before slowing or pausing. Explicit user pauses
+override automatic scheduling. Restore active cadence immediately when work,
+external waits or delivery resume, re-enabling an automatically paused task.
+
+- **Ensemble delivery pending:** keep Operations active through confirmation.
+- **0 running owners, waiting purely on the user:** check hourly in bound
+  ensembles. Pause unbound programs (`enabled: false`).
 - **0 running owners, waiting only on slow external events** (upstream issue, teammate review):
   lengthen to 1–6 hours with the reason in `next`.
 - **Large thread or read timeout:** keep the same thread. Recover context from the
@@ -50,7 +52,7 @@ prompt verbatim — never stuff holds, grants, or model notes into it (`program.
 Coordinator heartbeat for <program title>. Run
 <this skill's absolute folder>/bin/coordinator status --heartbeat --chief-id <this thread ID> --state <absolute path>/program.json
 On `heartbeat: not-chief`, delete this stale heartbeat and end with a one-line note without touching the record.
-Otherwise check new messages under “Missed decisions” in <this skill's absolute folder>/references/lifecycle.md even on `heartbeat: quiet`. Only if quiet with nothing to reconcile, skip SKILL.md and end with a one-line acknowledgement.
+Otherwise follow “Missed decisions” in <this skill's absolute folder>/references/lifecycle.md even on `heartbeat: quiet`. Only if quiet with nothing to reconcile, skip SKILL.md and end with a one-line acknowledgement.
 For wake, done or findings, verify chief in HEAD:program.json, re-read <this skill's absolute folder>/SKILL.md, reconcile findings and act on status. Follow lifecycle.md for cadence and prompt upgrades.
 ```
 
@@ -70,9 +72,9 @@ runs through the host before ending a turn.
 In T3 check the bound conversation (if any) and each live owner's thread,
 including idle owners with unfinished work. Use `t3_thread_read` in messages view
 with `afterPosition` from a per-thread cursor in the record's local Git directory
-(`question-positions.json`, positions only). Start with the latest page per
-thread, following older context only for unresolved questions. On later runs
-page through new messages using `nextPosition`. Save the last processed
+(`question-positions.json`, positions only). Without a cursor, page back once
+with `beforePosition` to the last verified check or the record's first commit.
+Then page only through new messages using `nextPosition`. Save the last processed
 position only after reconciling the messages.
 
 On every check, even with no new messages, inspect each thread's

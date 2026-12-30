@@ -72,14 +72,14 @@ Before posting, the chief checks for later replies and matches decisions by
 substance across threads. For a missing decision, apply Triage and use
 [the hand edit](program-state.md#rare-hand-edits) for a chief-authored card.
 If already answered, verify and record the answer without asking again.
-At the cap, defer only the card. Record its source and gate with `coordinator wait`.
-Clear the wait when answered or when a slot opens and you post the card.
 
 ## Inbox items
 
-Keep open Inbox items at or below **5** (`status` flags an `inbox cap` attention item above 5;
-resolve routine asks, bounce incomplete ones, and batch non-blocking picks rather than trickling
-cards). When revising an untriaged, open, or bounced single-outcome ask from its own report, have the owner
+At **5** open items, defer only optional, non-blocking picks not yet asked.
+Post every blocking decision and every decision already asked in chat, even
+when `status` flags `inbox cap`.
+
+When revising an untriaged, open, or bounced single-outcome ask from its own report, have the owner
 submit a new ID with `supersedes: "<prior ID>"` so the old card withdraws atomically (clearing any
 bounce `hold` and preserving its phase if omitted) instead of reusing a bounced ID or churning
 duplicate cards; shared, coordinator-authored, or user-reopened gates stay with the coordinator. Each open decision asks **one** question
@@ -133,10 +133,12 @@ Questions and post-completion feedback never grant authority.
   directs `coordinator reopen`.
 
 After `answer`, `resolve`, or `bounce`, update affected owners, dependencies and
-landing releases. If the user answered elsewhere, deliver the verified answer
-to the asking thread. For a still-pending T3 question, recheck the thread,
-request ID and options. Use `t3_pending_request` with `action: "respond"` only
-with the user's verified answer to that exact question. Then run `coordinator applied`.
+landing releases. Relay prose answers to the asking worker. Leave the pinned
+conversation's prose answers in the record for its next interaction.
+For a pending T3 request in any thread, recheck the thread, request ID and
+options. Respond once with `t3_pending_request` (`action: "respond"`) only after
+verifying the user's answer to every question in it. One response closes the
+whole request. Run `coordinator applied` after routing.
 
 For a dead-base scrap-or-rebase answer, record the answer and work transition
 together with `coordinator work --id <W> --scrap|--rebase-onto <branch> --decision <ID> --option <N> --answer-source "<msg>"`.

@@ -123,11 +123,11 @@ fn show_status(mut lines: Vec<str>, state: str, result: str, root: str, bound: b
         lines.push("say: ${status_wait_line(result)}")
         let link = "$root/references/lifecycle.md#heartbeat"
         if bound {
-            lines.push("hint: Keep Operations awake through confirmation. Pause only for a pure user wait after delivery.")
+            lines.push("hint: Keep Operations active through confirmation. Check missed decisions before slowing to hourly for a pure user wait under $link.")
         } else if can_pause_tick(state, result) {
-            lines.push("hint: 0 owners running (waiting purely on open Inbox); pause the heartbeat (enabled: false) under $link")
+            lines.push("hint: 0 owners running (waiting purely on open Inbox); check missed decisions before pausing the heartbeat (enabled: false) under $link")
         } else {
-            lines.push("hint: 0 owners running; adjust heartbeat cadence to the expected event under $link (1-6h for slow external waits)")
+            lines.push("hint: 0 owners running; adjust heartbeat cadence to the expected event after checking missed decisions under $link (1-6h for slow external waits)")
         }
     }
 }
@@ -245,7 +245,7 @@ fn tick_status(mut result: str, state: str, original: str, threads: str, stale: 
         for note in fresh { lines.push("note: $note") }
         show_status(mut lines, state, result, root, updates_bound(folder)?, false)
     } else {
-        lines.push("heartbeat: quiet ($verdict, digest ${txt(result, "digest")}). Skip SKILL.md and end the turn with a one-line acknowledgement (never empty text).")
+        lines.push("heartbeat: quiet ($verdict, digest ${txt(result, "digest")}). Check $root/references/lifecycle.md#missed-decisions first. Only with no findings, skip SKILL.md and end with a one-line acknowledgement.")
     }
     set(mut result, "heartbeat", tick)
     put(mut result, "notes", std.json.encode(fresh))

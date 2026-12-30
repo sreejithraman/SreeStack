@@ -51,6 +51,12 @@ at kickoff or adoption. Keep dependent work in the same record. Resolve routine 
 under the grant. Never start a nested ensemble or forward a worker transcript,
 heartbeat or acknowledgement to the pinned conversation.
 
+For work assigned to the pinned conversation, add the row with
+`--blocked "Pinned conversation is starting this"`. On receipt of the owner
+link, adopt with `start --mode adopted`, then `work --clear-blocked`. If no link
+arrives by the next check, read the conversation and reconcile who started.
+Never launch a second owner.
+
 For a usable milestone or unexpected material risk that the automatic rules
 below miss, first commit the evidence and impact to the relevant work row.
 Run `bin/coordinator updates flag --state <state> --kind milestone --work W1 --key beta-ready`
@@ -95,17 +101,20 @@ heartbeat and settle only after confirmation and an empty delivery queue.
 
 ## Conversation
 
-Keep the record path and this Conversation section's location in handoffs.
+Keep the record path and this section's location in handoffs. If lost, use
+`coordinator programs --json` and match this thread ID to `coordinator` in
+`.git/coordinator-updates.json` in each candidate `state` file's directory.
 Read `chief` from committed `HEAD:program.json`. Answer here and use
 [coordinator forwarding](coordinator-move.md#check-the-coordinator) immediately,
 even with a paused heartbeat.
 
 - Send new work and directions with the user's source message before starting
   or delegating anything. Operations records and dispatches the work. If the
-  user explicitly assigns it to you here, tell Operations to record it and
-  leave dispatch to you. Then start without waiting for a reply. Send Operations
-  owner links as they start and relay their reports. Operations alone writes
-  the record and runs routine checks.
+  user explicitly assigns it here, tell Operations to record it without
+  dispatching, then start without waiting. Send the owner's link (your own
+  for work you handle yourself). Give separate owners the standard kickoff
+  with reports directly to Operations. Send your own results and relay only
+  your delegated children's results.
 - Follow [chat decisions](decisions.md#chat-decisions) for questions and answers.
 
 On an automation wake, run `coordinator updates read` as prompted. Verify each returned

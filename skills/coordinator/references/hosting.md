@@ -107,8 +107,9 @@ In **local-only mode** (when no hosted backend is available), do not claim exter
 the render staged `command-center.next.html` (`page: behind`), verify it on disk and run the same
 `mv` locally so `command-center.html` stays current and `status --turn-end` passes; if the render is
 unchanged (`page: current`, no `.next.html` staged), verify and retain the existing
-`command-center.html`. In both cases, post any open Inbox items directly in chat. When switching
-from a previously hosted page to local-only mode, tell the user which previous hosted URL is now
+`command-center.html`. Use [ensemble delivery](ensembles.md#delivery) for bound programs.
+Otherwise post open Inbox items in chat, skipping unchanged questions already asked.
+When switching to local-only mode, tell the user which previous hosted URL is now
 frozen and that the local file plus chat Inbox are active instead.
 
 If the deployed URL changed, record it once with `coordinator grant --hosting <url>` and tell the
