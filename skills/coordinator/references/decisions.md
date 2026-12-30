@@ -132,13 +132,13 @@ Questions and post-completion feedback never grant authority.
   revision; mismatched open items ask again, and a verified reopen prompt on a settled decision
   directs `coordinator reopen`.
 
-After `answer`, `resolve`, or `bounce`, update affected owners, dependencies and
-landing releases. Relay prose answers to the asking worker. Leave the pinned
-conversation's prose answers in the record for its next interaction.
-For a pending T3 request in any thread, recheck the thread, request ID and
-options. Respond once with `t3_pending_request` (`action: "respond"`) only after
-verifying the user's answer to every question in it. One response closes the
-whole request. Run `coordinator applied` after routing.
+After `answer`, `resolve`, or `bounce`, update affected owners, dependencies and landing releases.
+Relay prose answers to the asking worker under [owner messaging](owners.md#message-an-owner).
+For a pending T3 request, recheck the thread, request ID and options. Respond
+once with `t3_pending_request` (`action: "respond"`) only if every question has
+the user's verified answer. Otherwise message the asking thread with each
+settled question and its answer, leaving the request open. Never submit the
+chief's choice as the user's. Run `coordinator applied` after routing each settled answer.
 
 For a dead-base scrap-or-rebase answer, record the answer and work transition
 together with `coordinator work --id <W> --scrap|--rebase-onto <branch> --decision <ID> --option <N> --answer-source "<msg>"`.

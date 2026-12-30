@@ -164,9 +164,9 @@ user-solvable blocker instead of burying it in `work.blocked`.
 Keep product changes with owners. For read-only investigations, use
 [Research](../research/SKILL.md) for X, YouTube and research briefs. Route parallel work to Swarm
 or [Arena](../arena/SKILL.md), and simulator work to [Simulator Lifecycle](../simulator-lifecycle/SKILL.md).
-Settle finished (`landed`, `done`, `scrapped`) or parked owner threads (`t3_thread_organize`,
-`action: "settle"`) — settling preserves their worktree and repair ownership. Reconcile direct user
-steering in owner threads before dispatching dependents.
+Settle finished (`landed`, `done`, `scrapped`) or parked owners except the pinned conversation
+(`t3_thread_organize`, `action: "settle"`). This preserves worktrees and repair ownership.
+Reconcile direct user steering in owner threads before dispatching dependents.
 
 Done when every report, direction, ask, and discovery has a disposition and newly ready outcomes
 are running.
@@ -216,7 +216,7 @@ Only after the final record writes and publication, delete transient staging fil
 handoff with open Inbox items if any, otherwise usable outcomes/links and coordinator-resolved
 decisions so the user can reopen them. Clean up owner worktrees, branches, processes, and
 simulators via [Cleanup](../cleanup/SKILL.md) once dependents no longer need them, and settle the
-thread (`t3_thread_organize`, `action: "settle"`).
+chief thread (`t3_thread_organize`, `action: "settle"`).
 
 When asked to prune old program folders, run `coordinator programs` first. Require `prune=ready` for
 finished programs (updating unset/stale heartbeat records after verifying tasks are absent).
