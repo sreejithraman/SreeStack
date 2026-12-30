@@ -333,3 +333,6 @@ article>.more{margin-top:18px}
   #content :is(.message,.outcome),#content h2{scroll-margin-top:100px}
   #content .outcome:focus-visible{outline-offset:-2px}
 }
+#metrics [data-metric=cost] b{font-size:18px;line-height:38px;overflow-wrap:anywhere}
+.observations .briefing strong{color:var(--active);margin:0}
+.agent-picker{justify-self:start;max-width:100%;margin-top:14px;padding:8px 12px;background:var(--canvas);border:1px solid var(--quiet);border-radius:8px}

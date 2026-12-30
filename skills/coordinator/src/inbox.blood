@@ -472,8 +472,31 @@ fn inbox_file(ctx: InboxServer, req: InboxRequest, fd: std.os.Fd)
     }
 }
 
-fn inbox_connection(ctx: InboxServer, fd: std.os.Fd)
-    needs { std.sys.Net, std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
+fn board_events(ctx: InboxServer, fd: std.os.Fd, streams: std.sync.Semaphore)
+    needs { std.tasks.Tasks, std.sys.Net, std.sys.Fs } fails { std.sys.IoError } {
+    let headers = inbox_headers("200 OK","text/event-stream",0,"X-Accel-Buffering: no\r\n").replace("Content-Length: 0\r\n","")
+    if !streams.try_acquire(1) {
+        std.sys.Net.send(fd,"${headers}retry: 10000\n\n")?
+        return
+    }
+    defer streams.release(1)
+    let path = "${ctx.dir}/inbox.sqlite"
+    let last = std.sys.Fs.stat(path)?.modified.ns
+    std.sys.Net.send(fd,"${headers}retry: 3000\ndata: refresh\n\n")?
+    for second in 1..25 {
+        if (try std.tasks.sleep(std.time.millis(1000))).is_err() { return }
+        let current = std.sys.Fs.stat(path)?.modified.ns
+        if last != current {
+            std.sys.Net.send(fd,"data: refresh\n\n")?
+            last = current
+        } else if second % 8 == 0 {
+            std.sys.Net.send(fd,": keepalive\n\n")?
+        }
+    }
+}
+
+fn inbox_connection(ctx: InboxServer, fd: std.os.Fd, streams: std.sync.Semaphore)
+    needs { std.tasks.Tasks, std.sys.Net, std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
     let buffer = std.bytes.Bytes.new()
     let boundary = loop (offset: u64 = 0) {
         if std.sys.Net.recv_upto(fd, mut buffer, 16384 - buffer.len())? == 0 { return }
@@ -494,6 +517,7 @@ fn inbox_connection(ctx: InboxServer, fd: std.os.Fd)
             return inbox_error(fd, status)?
         }
     }
+    if req.size == 0 && req.path == "/events" { return board_events(ctx,fd,streams)? }
     if req.size == 0 && req.path != "/board" { return inbox_file(ctx, req, fd)? }
     let operation = if req.size == 0 { "board" } else { "reply" }
     let total = boundary + req.size
@@ -513,13 +537,13 @@ fn inbox_connection(ctx: InboxServer, fd: std.os.Fd)
     std.sys.Net.send(fd, result)?
 }
 
-fn inbox_worker(ctx: InboxServer, listener: std.os.Fd)
+fn inbox_worker(ctx: InboxServer, listener: std.os.Fd, streams: std.sync.Semaphore)
     needs { std.sys.Net, std.sys.Fs, std.sys.Process, std.tasks.Tasks } fails { std.sys.IoError } {
     loop {
         let fd = std.sys.Net.accept(listener)?
         defer std.sys.Net.close_quiet(move fd)
         try {
-            with_timeout(std.time.Duration { ns: 30000000000 }) { inbox_connection(ctx, fd)? }
+            with_timeout(std.time.Duration { ns: 30000000000 }) { inbox_connection(ctx, fd, streams)? }
         } catch { std.tasks.Timeout { .. } | std.sys.IoError { .. } => continue }
     }
 }
@@ -528,11 +552,12 @@ fn inbox_serve(ctx: InboxServer, port: u16)
     needs { std.sys.Net, std.sys.Fs, std.sys.Process, std.tasks.Tasks } fails { std.sys.IoError } {
     let listener = std.sys.Net.listen(.V4 { ip: std.sys.Ipv4Addr { addr: 0x7f000001 }, port: port }, std.sys.ListenOptions {})?
     defer std.sys.Net.close_quiet(move listener)
+    let streams = std.sync.Semaphore.new(2)
     let _ = all {
-        inbox_worker(ctx, listener)?,
-        inbox_worker(ctx, listener)?,
-        inbox_worker(ctx, listener)?,
-        inbox_worker(ctx, listener)?
+        inbox_worker(ctx, listener, streams)?,
+        inbox_worker(ctx, listener, streams)?,
+        inbox_worker(ctx, listener, streams)?,
+        inbox_worker(ctx, listener, streams)?
     }
 }
 

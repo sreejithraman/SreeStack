@@ -448,9 +448,78 @@ function gates(parent,p,w) {
   }
 }
 
+const activityLog = []
+const usd = new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:4})
+function elapsed(ms) {
+  const seconds = Math.floor(ms/1000)
+  if (seconds<60) return seconds+'s'
+  if (seconds<3600) return Math.floor(seconds/60)+'m '+seconds%60+'s'
+  return Math.floor(seconds/3600)+'h '+Math.floor(seconds/60)%60+'m'
+}
+
+function recordActivity(before,after) {
+  for (const p of after) {
+    const previous = before.find(x=>x.name===p.name)
+    for (const w of p.work) {
+      const prior = previous?.work.find(x=>x.id===w.id)
+      const a = w.activity
+      if (!a && !prior) continue
+      const facts = row=>[row.state,row.blocked,row.activity?.state,row.activity?.approvals,row.activity?.updatedAt]
+      if (prior && JSON.stringify(facts(prior))===JSON.stringify(facts(w))) continue
+      const label = a?.state && !complete(w)?a.agent+' · '+a.state:w.state
+      activityLog.push({agent:a?.agent,name:p.name,title:p.title,work:w.title,label,at:Date.parse(a?.updatedAt || a?.at) || p.synced*1000 || Date.now()})
+    }
+  }
+  activityLog.sort((a,b)=>a.at-b.at)
+  if (activityLog.length>200) activityLog.splice(0,activityLog.length-200)
+}
+
+function activityFeed(Progress) {
+  if (!desktop.matches) return
+  inspector.replaceChildren()
+  el(inspector,'h2','Activity')
+  el(inspector,'small','Latest observations this session')
+  const log = el(inspector,'div',null,'observations')
+  const names = new Set(Progress.map(p=>p.name))
+  for (const event of activityLog.slice().reverse().filter(e=>names.has(e.name) && (!selectedAgent || JSON.stringify([e.name,e.agent])===selectedAgent)).slice(0,40)) {
+    const item = el(log,'div',null,'briefing')
+    el(item,'strong',event.label)
+    el(item,'span',event.work)
+    el(item,'small',event.title+' · '+new Date(event.at).toLocaleString())
+  }
+  if (!log.childElementCount) el(log,'p','No observations yet.','context')
+}
+
+function usage(card,a) {
+  const parts = []
+  if (a.model) parts.push(a.model)
+  if (Number.isFinite(a.durationMs)) parts.push(elapsed(a.durationMs))
+  else if (Date.parse(a.createdAt)<=Date.now()) parts.push('Thread age '+elapsed(Date.now()-Date.parse(a.createdAt)))
+  if (Number.isFinite(a.costUsd)) parts.push(usd.format(a.costUsd))
+  if (parts.length) el(card,'p',parts.join(' · '),'meta')
+}
+
+let selectedAgent = ''
 function workView({Progress}) {
   el(content,'h2','Work')
-  const rows = Progress.flatMap(p=>p.work.filter(w=>w.state!=='scrapped').map(w=>({p,w})))
+  let rows = Progress.flatMap(p=>p.work.filter(w=>w.state!=='scrapped').map(w=>({p,w})))
+  const channel = ({p,w})=>JSON.stringify([p.name,w.activity?.agent])
+  const agents = new Map(rows.filter(({w})=>w.activity?.agent).map(row=>[channel(row),row]))
+  if (!agents.has(selectedAgent)) selectedAgent = ''
+  if (agents.size) {
+    const picker = el(content,'select',null,'agent-picker')
+    picker.setAttribute('aria-label','Filter work by agent')
+    el(picker,'option','All agents').value = ''
+    for (const [key,{p,w}] of agents) el(picker,'option',p.title+' · '+w.activity.agent).value = key
+    picker.value = selectedAgent
+    picker.onchange = ()=>{
+      selectedAgent = picker.value
+      draw()
+      content.querySelector('.agent-picker')?.focus()
+    }
+    if (selectedAgent) rows = rows.filter(row=>channel(row)===selectedAgent)
+  }
+  activityFeed(Progress)
   if (!rows.length) return el(content,'p','No work recorded yet.','context')
   const observed = w=>Date.parse(w.activity?.at) || 0
   rows.sort((a,b)=>observed(b.w)-observed(a.w))
@@ -467,8 +536,13 @@ function workView({Progress}) {
       el(card,'h3',w.title)
       const a = w.activity
       if (a && !complete(w)) {
+        usage(card,a)
         const line = el(card,'p',a.agent+' · '+(a.state || 'unobserved'),'meta')
-        if (observed(w)) el(line,'time',' · '+new Date(a.at).toLocaleString()).dateTime = a.at
+        if (observed(w)) {
+          const time = el(line,'time',' · '+new Date(a.at).toLocaleString())
+          time.dateTime = a.at
+          time.dataset.observation = JSON.stringify([p.name,w.id])
+        }
         if (a.approvals) el(card,'p','Pending approvals · '+a.approvals,'reply')
       }
       if (w.blocked) el(card,'p',w.blocked,'reply')
@@ -618,6 +692,11 @@ function shell({Progress},project,active) {
   metric('running','Running',agents.filter(a=>a.state==='running').length,'#work',project)
   metric('blocked','Blocked',work.filter(w=>!complete(w) && (w.blocked || w.held || w.blockedBy?.length)).length,'#topology',project)
   metric('reviews','Ready to review',work.filter(w=>['shown','in-review','ready'].includes(w.state) || complete(w) && !w.seen).length,'#reviews',project)
+  const priced = agents.filter(a=>Number.isFinite(a.costUsd))
+  const total = priced.reduce((sum,a)=>sum+a.costUsd,0)
+  const cost = metric('cost','Agent cost',!priced.length?'Unavailable':Progress.length>1?'By project':
+    usd.format(total)+(priced.length<agents.length?' + ?':''),'#work',project)
+  cost.title = 'Reported costs for active threads only. Select one project to see its subtotal.'
   el(inspector,'h2',project?.title || 'Across projects')
   for (const p of Progress) {
     const item = el(inspector,'div',null,'briefing')
@@ -718,7 +797,8 @@ function draw() {
   }
   views.get(active)[1](lists,project)
 }
-const signature = list => JSON.stringify(list.map(({synced,...p})=>p))
+const signature = list => JSON.stringify(list.map(({synced,...p})=>p),
+  (key,value)=>key==='activity' && value?{...value,at:undefined}:value)
 async function load(force=false) {
   if (busy || (refresh && !force)) return
   refresh?.abort()
@@ -742,11 +822,27 @@ async function load(force=false) {
     stamp.textContent = !next.length?'':age<1?'Synced just now':age<60?'Synced '+age+'m ago':age<1440?'Synced '+Math.floor(age/60)+'h ago':'Synced '+new Date(oldest*1000).toLocaleDateString()
     stamp.classList.toggle('stale',age>5)
     if (!force && same) {
-      pages.forEach((p,i)=>p.synced=next[i].synced)
+      const times = new Map()
+      pages.forEach((p,i)=>{
+        p.synced = next[i].synced
+        p.work.forEach((w,j)=>{
+          if (w.activity) {
+            w.activity.at = next[i].work[j].activity.at
+            times.set(JSON.stringify([p.name,w.id]),w.activity.at)
+          }
+        })
+      })
+      for (const time of content.querySelectorAll('time[data-observation]')) {
+        const at = times.get(time.dataset.observation)
+        if (!Date.parse(at)) continue
+        time.dateTime = at
+        time.textContent = ' · '+new Date(at).toLocaleString()
+      }
       const time = content.querySelector('time[data-project]')
       if (time) time.textContent = syncTime(pages.find(p=>p.name===time.dataset.project))
       return
     }
+    recordActivity(pages,next)
     pages=next
   } catch {
     if (request!==refresh || busy) return
@@ -761,4 +857,15 @@ async function load(force=false) {
   return true
 }
 load(true)
+let events
+function connectBoard() {
+  events?.close()
+  if (document.hidden || !window.EventSource) return
+  events = new EventSource('/events')
+  events.onmessage = ()=>load()
+}
+connectBoard()
+document.addEventListener('visibilitychange',connectBoard)
+window.addEventListener('pagehide',()=>events?.close())
+window.addEventListener('pageshow',event=>{ if (event.persisted) connectBoard() })
 setInterval(()=>load(),20000)

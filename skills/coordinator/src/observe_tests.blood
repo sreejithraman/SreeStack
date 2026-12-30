@@ -154,3 +154,19 @@ test "a half hour stale window refreshes after fifteen minutes" {
     assert !refresh_needed("2026-01-01T00:00:00Z","2026-01-01T00:14:59Z",0.5)
     assert refresh_needed("2026-01-01T00:00:00Z","2026-01-01T00:15:00Z",0.5)
 }
+
+test "private board activity carries reported usage and no thread content" {
+    let thread = r#"{"threadId":"secret","link":"https://app.t3.codes/threads/env/secret","title":"sensitive","model":"sample","status":"running","pendingRequestCount":2,"createdAt":"2026-12-28T19:00:00Z","updatedAt":"2026-12-28T19:30:00Z","durationMs":7000,"costUsd":0.32}"#
+    let session = "t3-thread://v2/env/secret"
+    let seen = board_observation(thread, session, "now")
+    assert !seen.contains("secret") && !seen.contains("sensitive")
+    assert txt(seen,"model") == "sample" && txt(seen,"state") == "running"
+    assert get(seen,"approvals") == "2" && txt(seen,"at") == "now"
+    assert txt(seen,"createdAt") == "2026-12-28T19:00:00Z"
+    assert txt(seen,"updatedAt") == "2026-12-28T19:30:00Z"
+    assert get(seen,"costUsd") == "0.32" && get(seen,"durationMs") == "7000"
+    assert board_observation(thread, "t3-thread://v2/other/secret", "now").is_empty()
+    let partial = board_observation(r#"{"threadId":"secret","status":"idle","durationMs":-5}"#, "secret", "now")
+    assert txt(partial,"state") == "idle"
+    assert get(partial,"costUsd").is_empty() && get(partial,"durationMs").is_empty()
+}

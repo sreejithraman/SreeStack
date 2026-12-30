@@ -228,6 +228,25 @@ class InboxTest(unittest.TestCase):
                 self.exchange("shared", dict(self.program, title="Other", chief=chief), [])
         self.assertEqual([m["text"] for m in self.exchange("shared", mac, [])], ["Yes"])
 
+    def test_board_stream_signals_new_snapshots_and_reserves_reply_capacity(self):
+        self.assertEqual(self.request("/events", **{"Tailscale-User-Login": ""})[0], 403)
+        streams = []
+        for _ in range(2):
+            conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+            self.addCleanup(conn.close)
+            conn.request("GET", "/events", headers={"Host": DNS + ":10443", "Tailscale-User-Login": "owner"})
+            stream = conn.getresponse()
+            self.addCleanup(stream.close)
+            self.assertEqual(stream.headers.get_content_type(), "text/event-stream")
+            self.assertEqual(stream.readline(), b"retry: 3000\n")
+            self.assertEqual(stream.readline(), b"data: refresh\n")
+            self.assertEqual(stream.readline(), b"\n")
+            streams.append(stream)
+        self.assertEqual(self.request("/events")[0], 200)
+        self.exchange("new", self.program, [])
+        self.assertIn("new", [p["name"] for p in self.board()])
+        self.assertEqual(streams[0].readline(), b"data: refresh\n")
+
     def test_private_http_access_video_and_origin(self):
         (self.base / "media/0123456789abcdef.mp4").write_bytes(b"movie")
         self.assertEqual(self.request("/board", **{"Tailscale-User-Login": ""})[0], 403)
@@ -247,6 +266,46 @@ class InboxTest(unittest.TestCase):
             self.assertEqual(body[:4], b"wOF2")
         status, _, body = self.request("/media/0123456789abcdef.mp4", Range="bytes=1-2")
         self.assertEqual((status, body), (206, b"ov"))
+
+    def test_sync_observes_each_active_agent_once_without_invalidating_feedback(self):
+        folder = self.home / ".local/state/coordinator/programs/project/record"
+        folder.mkdir(parents=True)
+        owner = dict(session="t3-thread://v2/env/private")
+        self.program.update(hosting=URL, work=[dict(id=key, state=state, owner=owner)
+                                               for key, state in (("a", "building"), ("b", "ready"), ("c", "done"))])
+        Program(folder).write(self.program, "2026-12-26T11:00:00Z")
+        cli = self.home / "t3"
+        cli.write_text("""#!/bin/sh
+set -eu
+test "$*" = "thread show --json --messages 0 private" || exit 1
+echo read >> "$HOME/reads"
+echo "$OBSERVATION"
+""")
+        cli.chmod(0o700)
+
+        def refresh(status):
+            self.env["OBSERVATION"] = json.dumps(dict(thread=dict(
+                link="https://app.t3.codes/threads/env/private", threadId="private", status=status,
+                model="test-model", title="private", pendingRequestCount=2 if status == "running" else 0)))
+            result = self.cli("inbox-sync", "--local", DNS)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            rows = self.board()[0]["work"]
+            self.assertNotIn("private", json.dumps(rows))
+            return rows
+
+        a, b, c = refresh("running")
+        self.assertEqual(a["activity"], b["activity"])
+        self.assertEqual(a["activity"]["model"], "test-model")
+        self.assertEqual(a["activity"]["approvals"], 2)
+        self.assertNotIn("state", c["activity"])
+        self.assertNotIn("costUsd", a["activity"])
+        self.submit("project", "feedback", [a["key"]], "Please revise")
+        changed = refresh("idle")[0]
+        self.assertEqual(changed["activity"]["state"], "idle")
+        self.assertNotIn("approvals", changed["activity"])
+        self.assertEqual(changed["key"], a["key"])
+        self.assertEqual(changed["replies"][0]["text"], "Please revise")
+        self.assertEqual((self.home / "reads").read_text().splitlines(), ["read", "read"])
 
     def test_sync_uses_committed_chief_and_deduplicates_ack_retry(self):
         t3 = self.home / "t3"

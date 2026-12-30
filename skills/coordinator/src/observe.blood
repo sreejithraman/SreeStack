@@ -668,3 +668,23 @@ pub fn agent_identity(session: str) -> str {
     if pair.len() < 2 || pair[0].is_empty() { return session.clone() }
     array([quote(decode_thread_id(pair[0])),quote(session_id(path))])
 }
+
+fn board_observation(thread: str, session: str, at: str) -> str {
+    let identity = agent_identity(session)
+    if txt(thread,"threadId") != session_id(session) || txt(thread,"status").is_empty() { return "" }
+    if identity.starts_with("[") && agent_identity(txt(thread,"link")) != identity { return "" }
+    let activity = owner_observation(thread, at)
+    let model = txt(thread,"model")
+    if !model.is_empty() && model.len() <= 128 { set(mut activity,"model",model) }
+    for k in ["createdAt","updatedAt"] {
+        let value = txt(thread,k)
+        if epoch(value) >= 0 { set(mut activity,k,value) }
+    }
+    let duration = get(thread,"durationMs")
+    let ms: Option<u64> = try std.num.parse_u64(duration)
+    if ms is .Some(_) { put(mut activity,"durationMs",duration) }
+    let cost = get(thread,"costUsd")
+    let usd = std.num.parse_f64(cost) ?? -1.0
+    if usd.is_finite() && usd >= 0.0 { put(mut activity,"costUsd",cost) }
+    activity
+}

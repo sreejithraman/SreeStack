@@ -869,6 +869,25 @@ class ScrollTests(CommandCenterCase):
 
 
 class PrivateInboxTests(CommandCenterCase):
+    def test_stream_refreshes_work_with_one_cost_per_agent(self):
+        page = self.open_page(DESKTOP, """
+          window.EventSource=class {constructor(url){window.stream=this;this.url=url} close(){}}
+          window.activity={agent:'Agent 1',state:'running',model:'Example',costUsd:1.25,durationMs:84000}
+          window.fetch=async()=>({ok:true,json:async()=>[{name:'a',title:'Atlas',decisions:[],
+            work:['A','B'].map(id=>({id,title:id,state:'building',activity:{...activity}}))}]})
+        """)
+        page.click('#views a[href="#work"]')
+        self.assertEqual(page.run('stream.url'), '/events')
+        self.assertEqual(page.run("document.querySelector('[data-metric=cost] b').textContent"), '$1.25')
+        self.assertIn('Example', page.text())
+        self.assertIn('1m 24s', page.text())
+        page.run("activity.state='idle';delete activity.costUsd;stream.onmessage()")
+        self.assertIn('Agent 1 · idle', page.run("document.querySelector('#inspector').innerText"))
+        self.assertIn('Unavailable', page.text())
+        page.run("activity.state='running';stream.onmessage()")
+        self.assertIn('Agent 1 · idle', page.run("document.querySelector('#inspector').innerText"))
+        self.assertEqual(page.run("document.querySelector('[data-metric=running] b').textContent"), '1')
+
     def test_desktop_project_rail_summary_and_keyboard(self):
         page = self.open_page(DESKTOP, """
           window.fetch=async()=>({ok:true,json:async()=>[
@@ -881,7 +900,7 @@ class PrivateInboxTests(CommandCenterCase):
         self.assertEqual(page.run("document.querySelector('[data-metric=running] b').textContent"), "0")
         page.run("document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'2',bubbles:true}))")
         self.assertEqual(page.run('location.hash'), '#work?project=b')
-        self.assertTrue(page.run("document.querySelector('#inspector').innerText.includes('Reader')"))
+        self.assertTrue(page.run("document.querySelector('#inspector').innerText.includes('Activity')"))
         self.assertTrue(page.run("document.body.scrollWidth<=innerWidth"))
         page.set_viewport(PHONE)
         self.assertFalse(page.run("!!document.querySelector('#projects').offsetWidth"))
