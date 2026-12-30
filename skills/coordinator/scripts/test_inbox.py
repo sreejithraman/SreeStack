@@ -307,11 +307,14 @@ echo "$OBSERVATION"
         def refresh(status):
             self.env["OBSERVATION"] = json.dumps(dict(thread=dict(
                 link="https://app.t3.codes/threads/env/private", threadId="private", status=status,
-                model="test-model", title="private", pendingRequestCount=2 if status == "running" else 0)))
+                model="test-model", title="hidden title", parentThreadId="parent", pendingRequestCount=2 if status == "running" else 0)))
             result = self.cli("inbox-sync", "--local", DNS)
             self.assertEqual(result.returncode, 0, result.stderr)
             rows = self.board()[0]["work"]
-            self.assertNotIn("private", json.dumps(rows))
+            self.assertNotIn("hidden title", json.dumps(rows))
+            self.assertEqual(rows[0]["activity"]["thread"], owner["session"])
+            self.assertEqual(len(rows[0]["activity"]["parentAlias"]), 64)
+            self.assertNotIn("parentThreadId", json.dumps(rows))
             return rows
 
         a, b, c = refresh("running")

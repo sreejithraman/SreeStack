@@ -4,7 +4,7 @@ import { select } from 'd3-selection'
 import { zoom, zoomIdentity, type D3ZoomEvent, type ZoomBehavior, type ZoomTransform } from 'd3-zoom'
 import { Fragment, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { ModelIcon, ProjectIcon } from './identity'
+import { ModelIcon, ProjectIcon, ThreadLink } from './identity'
 import { ChangeLink, State, workRole } from './shared'
 import type { Layer, Project, Work } from './types'
 import { agentKey, Gates } from './work'
@@ -44,7 +44,22 @@ function ownership(p: Project, cards: Card[], top: number, groups: Group[], line
     owner.children!.push({ label: card.w.title, card })
     owners.set(key, owner)
   }
-  const root = hierarchy<Branch>({ label: p.title, children: [...owners.values()] })
+  const parents = new Map<string, string>()
+  for (const { w: { activity } } of cards) {
+    const key = agentKey(activity)
+    const parent = activity?.parentAlias
+    if (!key || !parent || !owners.has(parent) || parents.has(key)) continue
+    let ancestor: string | undefined = parent
+    while (ancestor && ancestor !== key) ancestor = parents.get(ancestor)
+    if (ancestor !== key) parents.set(key, parent)
+  }
+  const children: Branch[] = []
+  for (const [key, owner] of owners) {
+    const parent = parents.get(key)
+    if (parent) owners.get(parent)!.children!.push(owner)
+    else children.push(owner)
+  }
+  const root = hierarchy<Branch>({ label: p.title, children })
   const nodes = tree<Branch>()
     .nodeSize([cardHeight + 36, groupWidth + 52])
     .separation(() => 1)(root)
@@ -60,7 +75,7 @@ function ownership(p: Project, cards: Card[], top: number, groups: Group[], line
         y: y + 32,
         label: node.data.label,
         project: node.depth === 0 ? p : undefined,
-        model: node.depth === 1 ? node.children?.[0].data.card?.w.activity?.model : undefined,
+        model: node.depth > 0 ? node.children?.[0].data.card?.w.activity?.model : undefined,
       })
     if (node.parent) {
       const from = top + 20 + node.parent.x - min + cardHeight / 2
@@ -69,7 +84,7 @@ function ownership(p: Project, cards: Card[], top: number, groups: Group[], line
     }
   }
   return {
-    width: 2 * (groupWidth + 52) + cardWidth + 40,
+    width: root.height * (groupWidth + 52) + cardWidth + 40,
     height: Math.max(...nodes.map((n) => n.x)) - min + cardHeight + 40,
   }
 }
@@ -190,6 +205,7 @@ function Relations({ card, jump, wide }: { card: Card; jump: Jump; wide: boolean
   return (
     <>
       {w.blocked && <p className="reply">{w.blocked}</p>}
+      <ThreadLink source={w.activity?.thread} />
       <Gates p={p} w={w} />
       {card.links
         .filter((l) => !l.layer)

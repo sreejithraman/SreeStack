@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { ModelIcon, ProjectIcon } from './identity'
+import { ModelIcon, ProjectIcon, ThreadLink, threadLink } from './identity'
 import { messageURL, suffix } from './routes'
 import { complete, More, State, workRole } from './shared'
 import type { Activity, Project, Work } from './types'
@@ -126,7 +126,9 @@ function Usage({ activity: a, history = false }: { activity: Activity; history?:
       )}
       {parts.length > 0 && (
         <p className="meta">
-          {a.model && <ModelIcon model={a.model} />}
+          {a.model && (threadLink(a.thread) && !history ?
+            <a href={threadLink(a.thread)} aria-label={'Open ' + a.agent + ' in T3'} rel="noreferrer"><ModelIcon model={a.model} /></a> :
+            <ModelIcon model={a.model} />)}
           {parts.join(' · ')}
         </p>
       )}
@@ -206,6 +208,7 @@ function WorkCard({ p, w }: Row) {
       {!!w.blockedBy?.length && (
         <p>Waiting on {w.blockedBy.map((id) => p.work.find((x) => x.id === id)?.title || id).join(', ')}</p>
       )}
+      <ThreadLink source={w.activity?.thread} />
       <Gates p={p} w={w} />
       <More item={w} notes={[w.description]} />
     </section>

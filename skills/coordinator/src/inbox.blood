@@ -187,6 +187,10 @@ fn inbox_board(db: InboxDB) -> str {
         let data = txt(row, "data")
         let page = "{}"
         set(mut page, "name", name)
+        let thread = first_thread_link(txt(data,"chief"))
+        if thread.starts_with("t3-thread://v2/") || thread.starts_with("https://app.t3.codes/threads/") {
+            set(mut page,"thread",thread)
+        }
         let logo = txt(data, "logo")
         if logo_name(logo) { set(mut page, "logo", logo) }
         put(mut page, "synced", get(row, "synced"))

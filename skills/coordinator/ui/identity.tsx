@@ -41,3 +41,12 @@ export function ProjectIcon({ project }: { project: Project }) {
     </span>
   )
 }
+
+export function threadLink(source?: string) {
+  return source?.match(/(?:^|[\s(<])(t3-thread:\/\/v2\/[\w.-]+\/[\w.:%-]+|https:\/\/app\.t3\.codes\/threads\/[\w.-]+\/[\w.:%-]+)(?=$|[\s)>])/i)?.[1]
+}
+
+export function ThreadLink({ source, label = 'Open in T3' }: { source?: string; label?: string }) {
+  const href = threadLink(source)
+  return href ? <a className="thread-link" href={href} rel="noreferrer">{label} ↗</a> : null
+}

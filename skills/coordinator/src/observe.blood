@@ -36,6 +36,12 @@ priv fn session_id(session: str) -> str {
 }
 
 pub fn chief_thread_id(chief: str) -> str {
+    let link = first_thread_link(chief)
+    if link.is_empty() { return "" }
+    session_id(link)
+}
+
+fn first_thread_link(chief: str) -> str {
     let prefixes: Vec<str> = ["t3-thread://", "https://", "http://"]
     let offset: u64 = 0
     while offset < chief.len() {
@@ -51,7 +57,7 @@ pub fn chief_thread_id(chief: str) -> str {
             if pos < end { end = pos }
         }
         let link = chief[start..end].clone()
-        if link.starts_with("t3-thread://") || link.contains("/threads/") { return session_id(link) }
+        if link.starts_with("t3-thread://") || link.contains("/threads/") { return link }
         offset = end
     }
     ""
@@ -674,6 +680,10 @@ fn board_observation(thread: str, session: str, at: str) -> str {
     if txt(thread,"threadId") != session_id(session) || txt(thread,"status").is_empty() { return "" }
     if identity.starts_with("[") && agent_identity(txt(thread,"link")) != identity { return "" }
     let activity = owner_observation(thread, at)
+    let parent = txt(thread,"parentThreadId")
+    if !parent.is_empty() && identity.starts_with("[") {
+        put(mut activity,"parentIdentity",array([items(identity)[0].clone(),quote(parent)]))
+    }
     let model = txt(thread,"model")
     if !model.is_empty() && model.len() <= 128 { set(mut activity,"model",model) }
     for k in ["createdAt","updatedAt"] {
