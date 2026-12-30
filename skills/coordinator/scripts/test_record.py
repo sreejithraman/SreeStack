@@ -1222,6 +1222,8 @@ class PictureTests(RecordCase):
         return sorted(at_head(self.program.folder, "show", "--name-only", "--format=", "HEAD").split())
 
     def test_an_owners_ask_carries_its_pictures_into_the_inbox(self):
+        owner_link = "https://app.t3.codes/threads/env/thread%3Aone"
+        self.commit(lambda state: work(state, "W1")["owner"].update(session=f"<{owner_link}?view=1>"))
         before, after, option = (self.picture_file(f"{label}.png", f"\x89PNG {label}".encode()) for label in ("before", "after", "option"))
         names = {path: content_name(path.read_bytes(), ".png") for path in (before, after, option)}
         ReportTests.write_report(self, {"outcome": "W1", "state": "building", "asks": [{
@@ -1235,6 +1237,7 @@ class PictureTests(RecordCase):
         _, record, result = self.event("report", "--work", "W1")
         need = decision(record, "W1-D9")
         self.assertEqual(need["dueAt"], "2027-01-02T12:00:00Z")
+        self.assertEqual(need["sourceThread"], owner_link)
         self.assertEqual(need["status"], "untriaged")
         self.assertEqual(need["pictures"], {"shape": "before-after", "images": [
             {"image": names[before]}, {"image": names[after], "caption": "With the hint"}]})

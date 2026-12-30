@@ -124,6 +124,7 @@ type ReportBlock = {
   proof?: { assertion: string; verdict: "pass"|"fail"|"blocked"|"untested"; url?: string }[];
   shown?: { label: string; url: string; access?: string; image?: string }[]; // image: abs path
   asks?: { id: string; question: string; phase?: "start"|"access"|"proof"|"acceptance"|"landing";
+    dueAt?: string; // ISO timestamp with time zone for a real decision deadline
     supersedes?: string; // prior untriaged, open, or bounced single-outcome ask ID from this report to withdraw atomically
     context?: string[]; pictures?: { shape?: "side-by-side"|"before-after"|"sequence";
       images: { image: string; caption?: string }[] };

@@ -1,7 +1,17 @@
 import { Fragment, useLayoutEffect, useState, type ReactNode } from 'react'
 import { ProjectIcon } from './identity'
 import { messageURL, navigate, queueName, suffix } from './routes'
-import { complete, Evidence, More, decisionTime, Icon, MessageRow, ProjectRow, recording } from './shared'
+import {
+  workRole,
+  complete,
+  Evidence,
+  More,
+  decisionTime,
+  Icon,
+  MessageRow,
+  ProjectRow,
+  recording,
+} from './shared'
 import type { Batch, Entry, Lists, Project } from './types'
 
 type Scope = { project?: Project; selected?: string }
@@ -55,8 +65,11 @@ function Projects({ projects }: { projects: Project[] }) {
   return projects.map((p) => <ProjectRow key={p.name} p={p} open={() => navigate('#progress' + suffix(p))} />)
 }
 
+const inboxFilters = new Map<string, string>()
+
 export function Home({ lists, project, selected, offer }: Scope & { lists: Lists; offer: ReactNode }) {
-  const [filter, setFilter] = useState('All')
+  const scope = location.hash || '#inbox'
+  const [filter, setFilter] = useState(inboxFilters.get(scope) ?? 'All')
   const missed = lists.Progress.flatMap((p) => (p.undelivered || []).map((r) => ({ p, r })))
   const groups: Record<ReturnType<typeof queueName>, Entry[]> = { open: [], later: [], confirm: [], sent: [] }
   for (const entry of lists.Inbox) groups[queueName(entry)].push(entry)
@@ -81,7 +94,7 @@ export function Home({ lists, project, selected, offer }: Scope & { lists: Lists
     (a, b) => decisionTime(b.d.date).getTime() - decisionTime(a.d.date).getTime()
   )
   const active = lists.Progress.flatMap((p) =>
-    p.work.filter((w) => w.active || w.state === 'building').map((w) => ({ p, w }))
+    p.work.filter((w) => workRole(w) === 'active').map((w) => ({ p, w }))
   )
   const visible = history.filter(({ d }) => Boolean(d.applied) === (filter === 'Handled'))
   const filters = (
@@ -91,7 +104,10 @@ export function Home({ lists, project, selected, offer }: Scope & { lists: Lists
           key={label}
           data-queue={label}
           aria-pressed={label === filter}
-          onClick={() => setFilter(label)}
+          onClick={() => {
+            inboxFilters.set(scope, label)
+            setFilter(label)
+          }}
         >
           {label}
         </button>

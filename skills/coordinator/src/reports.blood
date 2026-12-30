@@ -363,8 +363,8 @@ priv fn report_asks(mut state: str, raw: str, work: str, source: str, at: str, m
         put(mut decision,"phase","")
         set(mut decision,"date",at)
         set(mut decision,"source",source)
-        let session = txt(get(find_id(get(state,"work"),work),"owner"),"session")
-        if session.starts_with("t3-thread://v2/") || session.starts_with("https://app.t3.codes/threads/") {
+        let session = navigation_thread(txt(get(find_id(get(state,"work"),work),"owner"),"session"))
+        if !session.is_empty() {
             set(mut decision,"sourceThread",session)
         }
         set(mut decision,"status","untriaged")
