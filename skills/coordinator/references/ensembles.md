@@ -44,7 +44,7 @@ thread with delegated owners.
 ## Operations
 
 You are the only writer and run the coordinator program loop. In that loop and
-the owner kickoff, “coordinator” and `chief` refer to Operations. Own all workers,
+the owner kickoff, “coordinator” and `chief` refer to Operations. Oversee all workers and own
 PR watches, reports, heartbeat tasks and inbox submissions. Give owners only
 your route for reports and decisions. Name [related owners](owners.md#related-owners)
 at kickoff or adoption. Keep dependent work in the same record. Resolve routine questions
@@ -95,14 +95,25 @@ heartbeat and settle only after confirmation and an empty delivery queue.
 
 ## Conversation
 
-Read committed `HEAD:program.json` for context. Answer the user here. Forward
-only actionable directions with the user's source to the current Operations
-thread. Leave all record writes, owner contact and routine checks there.
+Keep the record path and this Conversation section's location in handoffs.
+Read `chief` from committed `HEAD:program.json`. Answer here and use
+[coordinator forwarding](coordinator-move.md#check-the-coordinator) immediately,
+even with a paused heartbeat.
+
+- Send new work and directions with the user's source message before starting
+  or delegating anything. Operations records and dispatches the work. If the
+  user explicitly wants you to handle it here, have Operations record the
+  assignment to you first so it won't dispatch twice. Send it owner links
+  as they start and relay their reports. Operations still records the owners, runs
+  routine checks and alone writes the record.
+- Follow [chat decisions](decisions.md#chat-decisions) for questions and answers.
 
 On an automation wake, run `coordinator updates read` as prompted. Verify each returned
 ID against HEAD and the linked evidence. Check recent conversation for anything
-already shared. Draft one short update with the outcome, why it matters and the
-next step. Link the relevant inbox item, screenshot or recording when available.
+already shared. Skip unchanged questions already asked here unless a new
+confirmation is required. For remaining items draft one short update with
+the outcome, why it matters and the next step. Link the relevant inbox item,
+screenshot or recording when available.
 For a confirmation event, run the receipt verification under hosting.md with
 its submission key. If it is current, ask the user to confirm the proposed
 choice here. Never act on the receipt as authorization. Skip stale proposals.

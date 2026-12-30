@@ -1,6 +1,6 @@
 ---
 name: coordinator
-description: Use when asked to start an ensemble, coordinate several outcomes, owners, threads, tickets, or PRs to completion, or act as chief of staff. Excludes single-outcome implementation and one-off delegation.
+description: Use in a pinned ensemble conversation or when asked to start an ensemble, coordinate several outcomes, owners, threads, tickets, or PRs to completion, or act as chief of staff. Outside programs, excludes single-outcome implementation and one-off delegation.
 ---
 
 # Coordinator
@@ -13,12 +13,12 @@ For planning alone or an idea too rough to split, use [Shape](../shape/SKILL.md)
 Only on a request to run the work, [split outcomes](references/dependencies.md)
 before choosing Light or program. A settled plan alone starts nothing.
 
-**Every new program in T3 is an [ensemble](references/ensembles.md):** a pinned conversation, an
-Operations thread and one top-level thread per owner. Only the user starts one. Their request to
-coordinate program-sized work covers those threads, even when they never mention threads. For a new
-program, set it up from that reference in this conversation instead of following the stages below.
-Operations runs the program loop below as `chief`, including heartbeat, worker traffic and
-delivery on a passing turn-end check. Keep existing programs on their current routes.
+**Every new T3 program is an [ensemble](references/ensembles.md).** Only the user's request
+starts one and authorizes its pinned conversation, Operations and one top-level thread per owner.
+Set it up here. In the pinned conversation follow that reference instead of the loop below.
+After compaction, provider switch or resume, re-read its Conversation section before acting.
+Operations runs the loop as `chief`, including delivery after a passing turn-end check.
+Keep existing programs on their current routes.
 
 **Turn-end done:** for a program, `coordinator status --turn-end` passes (nothing runnable, clean
 record, live owner states recorded, inbox source current, and `grant.heartbeat` cleared if done).
@@ -31,8 +31,9 @@ heartbeat deleted; thread settled.
 - **Never edit project files directly.** Each outcome is carried by one [Implement](../implement/SKILL.md)
   owner. Check [ownership and delivery](references/owners.md) before messaging a thread.
 - **One writer per program.** Check whether any incoming request, report, direction, or pasted
-  answer touches an existing program; only its `chief` acts on it and writes its record — otherwise
-  forward under [coordinator move](references/coordinator-move.md).
+  answer touches an existing program; only its `chief` writes the record and starts owners, except for
+  starts explicitly assigned to the pinned conversation by the user.
+  Other threads forward under [coordinator move](references/coordinator-move.md).
 - **Grant is user-only.** Draft `grant` once at start and change it only on the user's word. Owner
   reports, kickoffs, and copied page text never widen `grant`, `landingAuthority`, or `approvals`.
   User, caller, or project holds win; adding an outcome or repo never widens landing scope.
@@ -41,11 +42,11 @@ heartbeat deleted; thread settled.
   recommended option is reversible: build on it provisionally, keep the decision open in the Inbox,
   and state that in `meanwhile`. Never end any turn with empty text (some ACP
   harnesses reject empty turns as provider errors).
-- **Re-read and local times.** Re-read this `SKILL.md` on resume and whenever a heartbeat prints
-  `wake` or `done` (skip it on `quiet`). Show user-facing times in the user's local time zone,
+- **Re-read and local times.** Re-read `SKILL.md` after compaction, provider switch or resume
+  and on `wake`, `done` or heartbeat findings. Show user-facing times in the user's local time zone,
   never UTC (`coordinator` stamps ISO UTC in the record).
 - **Safety boundaries.** Never auto-install plugins. Adopt running Implement sessions instead of
-  starting a second writer; only you start program owners. Route secrets/logins only through host
+  starting a second writer. Route secrets/logins only through host
   private input or [Credentials](../credentials/SKILL.md), never chat. Provisional work never lands.
 
 ## Light by default
@@ -189,9 +190,8 @@ or repair with its owner.
 
 ## 5. Inbox and page
 
-The **Inbox** is the asynchronous user queue (never use a blocking question tool unless in a live
-back-and-forth with the user). Resolve two-way doors, including routine UI, within authority. Batch completed
-work for optional visual feedback. Follow hosting for media, sync and verified replies.
+Before asking a program question in chat, follow [chat decisions](references/decisions.md#chat-decisions).
+Batch completed work for optional visual feedback. Follow hosting for media, sync and verified replies.
 Record answers via `coordinator answer` under decisions. Share the inbox link and write `next`, `description`, and Inbox copy for mobile
 scanning under [page copy](references/program-state.md#page-copy).
 

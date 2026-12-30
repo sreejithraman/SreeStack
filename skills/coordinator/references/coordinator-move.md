@@ -15,7 +15,8 @@ thread, read it with `t3_thread_read`, reconcile recent direction with `next`, l
 and `owner.route`, and apply [owner messaging rules](owners.md).
 
 If this thread is not `chief`, forward actionable items to `chief` via `t3_thread_send` (linking
-the user's source message for requests, directions, or answers), then stop. Unwatch PRs when the
+the user's source message for requests, directions, or answers). Stop there unless
+following the pinned [conversation](ensembles.md#conversation) instructions. Unwatch PRs when the
 coordinator asks. If `chief` is unavailable, recover in place or report the blocker.
 Only an explicit user request to transfer ownership permits the recovery steps below.
 Keep ensemble conversations pinned. These transfer steps apply to legacy programs only.

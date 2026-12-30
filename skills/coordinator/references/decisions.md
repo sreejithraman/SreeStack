@@ -55,8 +55,25 @@ Triage every incoming owner ask (`coordinator report` ingests asks as `untriaged
    options, 1 recommended option with `recommendation`, explicit `reversible` booleans on every
    option, and `meanwhile` (fill missing options/fields with `escalate` flags or bounce first).
 
-Never use a blocking question tool for a program decision unless the user is in a live back-and-forth
-with you.
+## Chat decisions
+
+Keep request clarification and live design exploration in chat. When the program
+needs a user choice or approval under Triage, put it in the Inbox even during
+live discussion. Only use a blocking question tool in live back-and-forth.
+
+Before asking a new decision question, the pinned conversation sends Operations
+the Inbox item below, including options, recommendation and pictures for visual choices.
+Forward chat answers immediately with the user's source message. A chief
+talking directly to the user handles both steps itself.
+
+Before posting, the chief checks for later replies and matches existing
+decisions by substance across threads. For a missing
+decision, apply Triage and use [the hand edit](program-state.md#rare-hand-edits)
+for a chief-authored card.
+If already answered, verify the source and record the answer in the same pass,
+without asking again. Ask in chat only after verifying the card is open.
+At the cap, use `coordinator wait` with the question's source and affected
+gate. When a slot opens, post the outstanding choice and clear the wait.
 
 ## Inbox items
 
