@@ -1,23 +1,163 @@
 namespace coord
 
-fn assess_file(path: str) needs { std.sys.Fs, std.sys.Clock, std.sys.Stdio } fails { Refused } {
-    let state = try { std.sys.Fs.read_text(path)? } catch { _ => fail Refused { message: "cannot read $path" } }
+fn read_only(args: Vec<str>, root: str, at: str)
+    needs { std.sys.Fs, std.sys.Clock, std.sys.Stdio, std.sys.Process, std.sys.Env } fails { Refused } {
+    let positional = args[0] == "assess" && args.len() == 2 && !args[1].starts_with("--")
+    if !positional { check_args(args)? }
+    let path = if positional { args[1].clone() } else { arg(args,"--state") }
+    let file = absolute(path)?
+    let folder = std.path.parent(file) ?? "/"
+    if args[0] == "render" && !has(args,"--html") {
+        let images: Vec<str> = []
+        let stage = stage_page(folder, root, arg(args, "--page"), mut images)?
+        if stage == "behind" {
+            for name in images { std.sys.Stdio.eprintln("publish: $name") }
+        }
+        output(stage)?
+        return
+    }
+    let state = if args[0] == "revision" { committed(folder)? } else {
+        try { std.sys.Fs.read_text(file)? } catch { _ => fail Refused { message: "cannot read $path" } }
+    }
     if !valid_json(state) { fail Refused { message: "invalid JSON" } }
     validate(state)?
-    output(assess(state, now(), recorded_threads(state), 2))?
+    if has(args, "--pictures") {
+        if state != layout(state)? { fail Refused { message: "$file is not one value per line" } }
+        check_pictures(folder, state)?
+    }
+    match args[0] {
+        "assess" => output(assess(state, at, recorded_threads(state), 2))?,
+        "revision" => {
+            let row = find_id(get(state, "decisions"), arg(args,"--decision"))
+            if row.is_empty() { fail Refused { message: "unknown decision" } }
+            output(revision(row))?
+        }
+        "render" => {
+            let stamp = if has(args,"--at") { arg(args,"--at") } else { at.clone() }
+            let html = render(state,root,folder,arg(args,"--head"),stamp)?
+            if (try std.sys.Stdio.write_out(html)).is_err() { fail Refused { message: "cannot write HTML" } }
+        }
+        _ => output("valid")?
+    }
+}
+
+fn check_owner(state: str, args: Vec<str>, folder: str)
+    needs { std.sys.Process, std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { Refused } {
+    let move_chief = args[0] == "move"
+    let takeover = has(args,"--takeover")
+    if args[0] == "land" && takeover {
+        let targets: Vec<str> = ["cancelling", "withdrawn", "landed"]
+        if arg(args,"--landing").is_empty() || !targets.contains(arg(args,"--to")) {
+            fail Refused { message: "--takeover only applies to cancelling, withdrawn, or landed" }
+        }
+    }
+    if (move_chief || takeover) && updates_bound(folder)? {
+        fail Refused { message: "Keep the existing ensemble conversation and Operations thread" }
+    }
+    let ambient = std.os.env("T3CODE_THREAD_ID") ?? ""
+    if chief_mismatch(state,arg(args,"--chief-id"),ambient)? && !takeover {
+        fail Refused { message: "this thread is not the program's coordinator. Forward actionable items to chief." }
+    }
+    if (!ambient.is_empty() || has(args,"--chief-id")) && chief_thread_id(txt(state,"chief")).is_empty() {
+        std.sys.Stdio.eprintln("warning: no thread link for chief")
+    }
+}
+
+fn mutate(args: Vec<str>, folder: str, root: str, at: str) -> i32
+    needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio } fails { Refused } {
+    let cmd = args[0]
+    let initial = cmd == "init"
+    let state = if initial { "{}" } else { load(folder)? }
+    if cmd == "approval" && has(args,"--list") {
+        output(list_approvals(state, at))?
+        return 0
+    }
+    if !initial { check_owner(state,args,folder)? }
+    let before = layout(state)?
+    let files = Map.new<str,Vec<u8>>()
+    let partial = false
+    let message = match cmd {
+        "work" | "start" | "grant" | "move" | "init" | "failure" => work_event(mut state,args,at)?,
+        "land" => land_event(mut state,args,at)?,
+        "report" | "picture" | "discovery" | "wait" => report_event(mut state,args,at,folder,mut files)?,
+        "answer" if has(args,"--pasted") => {
+            if has(args, "--text") || has(args, "--option") { fail Refused { message: "--pasted excludes --text and --option" } }
+            for flag in ["--remember", "--covers", "--picks", "--approval-id", "--expires"] {
+                if has(args, flag) { fail Refused { message: "--pasted excludes $flag. Record a separately authorized rule with approval --add." } }
+            }
+            let pasted = try { std.sys.Stdio.read_all_bytes(std.u64.MAX)?.to_str()? } catch {
+                _ => fail Refused { message: "cannot read pasted choices" }
+            }
+            let answer = pasted_result(mut state, pasted, decision_required(args,"--source")?)?
+            partial = answer.partial
+            answer.message
+        }
+        _ => decision_event(mut state,args,at)?
+    }
+    if has(args,"--next") && (cmd != "failure" || layout(state)? != before) {
+        set(mut state,"next",arg(args,"--next").trim())
+    }
+    if initial {
+        check_owner(state,args,folder)?
+        validate(state)?
+        create(folder,state,message)?
+        output("created $folder/program.json")?
+    } else if layout(state)? == before {
+        output("unchanged: $message")?
+    } else {
+        save(folder,state,message,files)?
+        output("committed: $message")?
+        if cmd == "start" {
+            let prior = seen(folder)?
+            let running = std.num.parse_u64(get(prior,"running")) ?? 0
+            if running == 0 {
+                if get(prior,"running") == "0" && !automation_cleared(txt(get(state,"grant"),"heartbeat")) {
+                    output("note: running owners resumed. Re-enable the heartbeat if paused.")?
+                }
+                put(mut prior,"running","1")
+                remember(folder,prior)?
+            }
+        }
+    }
+    if cmd != "move" {
+        let lines: Vec<str> = []
+        let _ = stage_status(mut lines, args, folder, root)?
+        for line in lines { output(line)? }
+    }
+    if partial { 1 } else { 0 }
+}
+
+fn cli(args: Vec<str>) -> i32
+    needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio, std.sys.Clock, std.sys.Random, std.sys.Net, std.tasks.Tasks } fails { Refused } {
+    if args.is_empty() || args[0] == "--help" || args[0] == "-h" {
+        output("usage: coordinator <command> [options]\n  init programs grant work start report failure land wait discovery status\n  answer approval picture resolve escalate bounce reopen withdraw move applied\n  assess validate revision render updates prepare-sites inbox inbox-sync inbox-agent")?
+        return 0
+    }
+    let root = std.os.env("COORDINATOR_ROOT") ?? "."
+    let at = now()
+    match args[0] {
+        "assess" | "validate" | "render" | "revision" => { read_only(args,root,at)?; 0 }
+        "updates" | "prepare-sites" => { check_args(args)?; updates(args,root)? }
+        "inbox" => inbox(args,root)?,
+        "inbox-sync" | "inbox-agent" => sync(args,root)?,
+        _ => {
+            if has(args, "--help") {
+                let spec = options(args[0])?
+                output("coordinator ${args[0]}\nrequired: ${spec.required}\nvalues: ${spec.values}\nswitches: ${spec.switches}")?
+                return 0
+            }
+            check_args(args)?
+            if args[0] == "programs" { output(inventory(args,at)?)?; return 0 }
+            let folder = program_folder(args,at)?
+            if args[0] == "status" { status(args,folder,root,at)? }
+            else { mutate(args,folder,root,at)? }
+        }
+    }
 }
 
 pub fn main() -> u8 {
-    provide { std.sys.Host } {
-        let args = std.os.args()
-        if args.len() != 2 || args[0] != "assess" {
-            std.sys.Stdio.eprintln("usage: coordinator assess program.json")
-            return 2
-        }
-        try {
-            assess_file(args[1])?
-            0
-        } catch {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        try { cli(std.os.args())?.to_u8() } catch {
             e => { std.sys.Stdio.eprintln("refused: ${e.message}"); 1 }
         }
     }

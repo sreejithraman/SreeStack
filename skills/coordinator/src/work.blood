@@ -26,7 +26,8 @@ priv fn work_list(mut row: str, args: Vec<str>, key: str, flag: str) {
 priv fn work_hosting(mut state: str, args: Vec<str>) fails { Refused } {
     if has(args, "--hosting") {
         let value = work_arg(args, "--hosting")?
-        if std.text.ascii_lower_str(value).ends_with("#no_universal_links") {
+        let normalized = std.text.ascii_lower_str(value.trim())
+        if normalized.ends_with("#no_universal_links") || normalized.ends_with("#no_universal_links>") {
             fail Refused { message: "hosting must not include #no_universal_links" }
         }
         set(mut state, "hosting", value)

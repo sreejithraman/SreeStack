@@ -1,0 +1,64 @@
+namespace coord
+
+test "status delta includes removed and updated IDs in sorted order" {
+    let changed = status_delta(r#"{"W2":"old","W3":"retired","W4":"same"}"#, r#"{"W2":"current","W1":"new","W4":"same"}"#)
+    assert changed == r#"["W1","W2","W3"]"#
+    assert status_delta("null", "{}") == "null"
+}
+
+test "heartbeat notes only wake on new observations, not changing read errors" {
+    let result = r#"{"attention":[{"kind":"stale","id":"W","since":"yesterday"}]}"#
+    let notes = tick_notes(["W: could not read https://host/pr: failure"], result)
+    assert notes == tick_notes(["W: could not read https://host/pr: timeout"], result)
+    assert notes.contains("W: not observed since yesterday")
+    assert tick_action("waiting", false, false, false, false) == "quiet"
+    assert tick_action("working", false, true, false, false) == "wake"
+    assert tick_action("runnable", false, false, false, false) == "wake"
+    assert tick_action("done", false, false, false, false) == "wake"
+    assert tick_action("done", true, false, false, true) == "wake"
+    assert tick_action("done", true, false, true, false) == "done"
+}
+
+test "only a pure Inbox wait without an external PR prerequisite can pause" {
+    let result = r#"{"waiting":[{"kind":"need","id":"D","age":"2m"},{"kind":"dependency","id":"B","text":"needs A"}]}"#
+    assert status_wait_line(result) == "Waiting on Inbox D (2m); B: needs A. Nothing is runnable."
+    assert can_pause_tick("{}", result)
+    let state = r#"{"work":[{"id":"A","state":"ready","finishLine":"pr-review"},{"id":"B","state":"planned","blockedBy":["A"]}]}"#
+    assert !can_pause_tick(state, result)
+}
+
+test "turn-end records a baseline only after publishing and clearing the heartbeat" {
+    provide { std.sys.Host } {
+        let temp = std.r#test.TempDir.with_prefix("coord-turn")?
+        defer std.r#test.TempDir.close(move temp)?
+        let folder = temp.path()
+        git(folder, ["init", "-q"])?
+        git(folder, ["config", "user.name", "Coordinator Test"])?
+        git(folder, ["config", "user.email", "coord@example.invalid"])?
+        git(folder, ["config", "commit.gpgsign", "false"])?
+        let state = r#"{"title":"Demo","goal":"Ship","chief":"Operations","next":"Start","request":{"text":"Build"},"work":[],"decisions":[]}"#
+        create(folder, state, "start")?
+        let root = "$folder/reports/root"
+        std.sys.Fs.make_dir_all("$root/assets")?
+        std.sys.write_text("$root/assets/command-center.html", "<!--TITLE--><!--CONTENT-->")?
+        let at = "2026-01-01T01:00:00Z"
+        let lines: Vec<str> = []
+        let end: Vec<str> = ["status", "--turn-end"]
+        let before = check_status(end, folder, root, at, mut lines)?
+        assert get(before, "passes") == "false"
+        assert get(before, "heartbeatActive") == "true"
+        assert get(seen(folder)?, "snapshot").is_empty()
+        let finish = state.clone()
+        put(mut finish, "grant", r#"{"date":"2026-01-01","heartbeat":"None (done)"}"#)
+        save(folder, finish, "finish", Map.new<str, Vec<u8>>())?
+        let brief = check_status(["status", "--brief"], folder, root, at, mut lines)?
+        assert get(brief, "changed") == "null"
+        std.sys.Fs.rename("$folder/command-center.next.html", "$folder/command-center.html")?
+        assert get(check_status(end, folder, root, at, mut lines)?, "passes") == "true"
+        let tick = check_status(["status", "--heartbeat"], folder, root, at, mut lines)?
+        assert txt(tick, "heartbeat") == "done"
+        assert get(check_status(["status", "--brief"], folder, root, at, mut lines)?, "changed") == "[]"
+        std.sys.write_text("$folder/program.json", "dirty")?
+        assert get(check_status(end, folder, root, at, mut lines)?, "passes") == "false"
+    }
+}

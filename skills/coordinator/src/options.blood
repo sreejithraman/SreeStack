@@ -6,6 +6,12 @@ struct Options { values: str, switches: str, required: str, repeated: str }
 fn options(command: str) -> Options fails { Refused } {
     let common = "--page --next --state --chief-id "
     match command {
+        "validate" => Options { values: "--state", switches: "--pictures", required: "--state", repeated: "" }
+        "render" => Options { values: "--state --page --head --at", switches: "--html", required: "--state", repeated: "" }
+        "revision" => Options { values: "--state --decision", switches: "", required: "--state --decision", repeated: "" }
+        "assess" => Options { values: "--state", switches: "", required: "--state", repeated: "" }
+        "prepare-sites" => Options { values: "--page --output", switches: "", required: "--page", repeated: "" }
+        "updates" => Options { values: "--state --work --kind --key --token", switches: "", required: "--state", repeated: "" }
         "init" => Options { values: "--page --next --state --title --goal --chief --request --request-source --finish-line --hosting --slug --root", switches: "", required: "--title --goal --chief --request", repeated: "--request-source" }
         "programs" => Options { values: "--root", switches: "--json", required: "", repeated: "" }
         "grant" => Options { values: "${common}--source --start --resolve --user --heartbeat --landing --hosting --finish-line", switches: "", required: "--state", repeated: "" }
@@ -35,7 +41,7 @@ fn check_args(args: Vec<str>) fails { Refused } {
     let spec = options(args[0])?
     let visited = Set.new<str>()
     let modes: u64 = 0
-    loop (i: u64 = 1) {
+    loop (i: u64 = if args[0] == "updates" { 2 } else { 1 }) {
         if i >= args.len() { break }
         let flag = args[i]
         if !flag.starts_with("--") || (!spec.values.split(" ").contains(flag) && !spec.switches.split(" ").contains(flag)) {
@@ -60,8 +66,15 @@ fn check_args(args: Vec<str>) fails { Refused } {
         if !flag.is_empty() && !visited.contains(flag) { fail Refused { message: "missing $flag" } }
     }
     if has(args, "--next") {
-        let action = arg(args, "--next").trim()
-        if action.is_empty() || action.len() > 280 || action.contains("\n") || action.contains("\r") {
+        let action = arg(args, "--next")
+        let count: u64 = 0
+        for c in action.chars() {
+            if (c >= 10 && c <= 13) || (c >= 28 && c <= 30) || c == 133 || c == 8232 || c == 8233 {
+                fail Refused { message: "next must be one short line" }
+            }
+            count += 1
+        }
+        if action.trim().is_empty() || count > 280 {
             fail Refused { message: "next must be one short line" }
         }
     }

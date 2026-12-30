@@ -10,3 +10,17 @@ test "list cannot mask a requested approval change" {
     assert (try check_args(["approval","--state","x","--list","--revoke","A1"])).is_err()
     assert (try check_args(["approval","--state","x","--list","--add"])).is_err()
 }
+
+test "next accepts 280 unicode characters and rejects embedded line separators" {
+    let s = ""
+    for i in 0..280 { s.push("✓") }
+    check_args(["status","--state","x","--next",s.clone()])?
+    assert (try check_args(["status","--state","x","--next","ok\u{2028}new"])).is_err()
+}
+
+test "reject trailing newlines and wrapped presentation URLs before committing" {
+    assert (try check_args(["grant","--state","x","--next","hello\n"])).is_err()
+    let state = "{}"
+    assert (try work_event(mut state,["init","--title","t","--goal","g","--chief","owner","--request","r",
+        "--hosting","<https://example.com/#no_universal_links>"],"")).is_err()
+}
