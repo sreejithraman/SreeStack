@@ -2287,8 +2287,8 @@ def check_status(args, record, read_pr, read_thread):
     notes = observe(state, at, read_pr, threads, args.stale_hours)
     set_next(state, args.next)
     result = assess(state, at, threads, args.stale_hours)
-    brief = getattr(args, "brief", False)
-    if brief or getattr(args, "shadow", False):
+    brief = args.brief
+    if brief or args.shadow:
         from engine import shadow
         baseline = record.seen().get("snapshot")
         comparison = shadow(state, threads, result, baseline)

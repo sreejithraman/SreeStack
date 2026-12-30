@@ -12,7 +12,7 @@ from inbox import destination
 BASE = Path.home() / ".local/state/sreestack-inbox"
 LABEL = "local.sreestack.inbox"
 UNIT = "sreestack-inbox-sync"
-FILES = ("inbox.py", "inbox_sync.py", "record.py", "engine.py", "engine.blood", "render_dashboard.py", "updates.py")
+FILES = ("inbox.py", "inbox_sync.py", "record.py", "render_dashboard.py", "updates.py")
 
 
 def launchd(command):
