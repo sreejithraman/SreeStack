@@ -638,6 +638,19 @@ class LandingTests(RecordCase):
 
 
 class StatusTests(RecordCase):
+    def test_incompatible_recovery_never_commits(self):
+        def attempt(kind, number):
+            return self.run_record("failure", "--work", "W1", "--incident", kind,
+                                   "--kind", kind, "--event", str(number))
+
+        with mock.patch("engine.run_engine", return_value="retry-safe-read"):
+            for number in (1, 2):
+                self.assertEqual(attempt("provider", number).returncode, 0)
+            before = self.commits()
+            for kind in ("approval", "unknown-owner", "provider"):
+                self.assertIn("incompatible recovery", attempt(kind, 3).stderr)
+                self.assertEqual(self.commits(), before)
+
     @unittest.skipUnless(shutil.which("blood"), "Blood compiler required")
     def test_failure_history_survives_replays_and_resolution(self):
         def fail(event):

@@ -54,9 +54,11 @@ PICTURE_SHAPES = {"side-by-side": (2, 3), "before-after": (2, 2), "sequence": (2
 WORK_KEYS = ("id", "title", "repo", "kind", "state", "description", "scope", "sources", "tickets", "finishLine",
              "finishLineReason", "owner", "provisional", "layers", "results", "evidence", "acceptance", "blockedBy",
              "blocked", "unknownReason", "checkedAt", "required", "origin", "failures")
-FAILURE_KINDS = ("provider", "ci", "credentials", "approval", "unknown-owner", "tooling")
-RECOVERIES = ("retry-safe-read", "return-to-owner", "use-credentials", "await-approval",
-              "reconcile-owner", "coordinate-support", "escalate")
+RECOVERIES = {
+    "provider": "retry-safe-read", "ci": "return-to-owner", "tooling": "coordinate-support",
+    "credentials": "use-credentials", "approval": "await-approval", "unknown-owner": "reconcile-owner",
+}
+FAILURE_KINDS = tuple(RECOVERIES)
 OWNER_KEYS = ("name", "session", "start", "route", "tasks", "workspace", "resources", "handled", "seen")
 SEEN = ("running", "idle", "unknown")  # an owner thread as status last observed it
 LAYER_KEYS = ("id", "branch", "status", "url", "head", "base", "stackedOn")
@@ -236,11 +238,16 @@ def validate_work(row, layers):
         known_keys(failure, path, ("incident", "kind", "events", "recovery", "resolved"))
         fields(failure, path, ("incident",))
         one_of(failure.get("kind"), FAILURE_KINDS, path)
-        one_of(failure.get("recovery"), RECOVERIES, path)
         events = failure.get("events")
         strings(events, path)
         if not events or len(set(events)) != len(events) or failure["incident"] in incidents:
             raise ValueError(f"{path}: expected unique incidents and distinct failure events")
+        kind = failure["kind"]
+        expected = RECOVERIES[kind]
+        if kind in {"provider", "ci", "tooling"} and len(events) > 2:
+            expected = "escalate"
+        if failure.get("recovery") != expected:
+            raise ValueError(f"{path}: incompatible recovery for {kind} after {len(events)} attempts")
         incidents.add(failure["incident"])
         if "resolved" in failure:
             timestamp(failure["resolved"], path)
