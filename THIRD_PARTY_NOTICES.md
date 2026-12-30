@@ -7,6 +7,7 @@ material keeps the terms listed below; the root license does not replace them.
 
 | Source | Bundled material | Notice |
 | --- | --- | --- |
+| D3, d3-dag and dependencies | Coordinator graph | [Bundled notices](skills/coordinator/licenses/graph.txt) |
 | Meta Platforms | React, React DOM and Scheduler in Coordinator | [MIT](skills/coordinator/licenses/react.txt) |
 | LobeHub | Coordinator Claude, Codex and Gemini icons | [MIT](skills/coordinator/licenses/lobe-icons.txt) |
 | Josh Puckett and The Inter Project Authors | Coordinator Allo Regular and Bold | [SIL OFL 1.1](skills/coordinator/scripts/type/Allo-OFL.txt) |
