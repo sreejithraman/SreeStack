@@ -869,6 +869,20 @@ class ScrollTests(CommandCenterCase):
 
 
 class PrivateInboxTests(CommandCenterCase):
+    def test_view_work_updates_activity_and_blockers(self):
+        page = self.open_page((320,720), """
+          window.board=[{name:'app',title:'App',decisions:[],work:[
+            {id:'A',title:'Build',state:'building',activity:{agent:'Agent 1',state:'running',at:'2026-12-29T12:00:00Z'}},
+            {id:'B',title:'Release',state:'planned',blockedBy:['A']}]}]
+          window.fetch=async()=>({ok:true,json:async()=>structuredClone(board)})
+        """)
+        page.click('#views a[href="#work"]')
+        self.assertIn('Agent 1 · running', page.text())
+        self.assertIn('Waiting on Build', page.text())
+        page.run("board[0].work[0].activity.state='idle';load()")
+        self.assertIn('Agent 1 · idle', page.text())
+        self.assertTrue(page.run("document.body.scrollWidth<=innerWidth"))
+
     def test_view_inbox_filters_decisions_and_preserves_scope(self):
         page = self.recommendation_page()
         page.run("navigate('#inbox?project=app')")

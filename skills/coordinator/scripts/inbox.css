@@ -283,3 +283,7 @@ article>.more{margin-top:18px}
 #views a:hover{color:var(--active)}
 #focus-confirm{font-size:14px;color:var(--decision);font-weight:700}
 #focus-confirm[aria-pressed=true]{text-decoration:underline;text-underline-offset:4px}
+.outcome{display:grid;gap:8px;padding:18px 0;border-top:1px solid var(--quiet);overflow-wrap:anywhere}
+.outcome .row{flex-wrap:wrap;font-size:var(--label)}
+.outcome a{color:var(--active);text-underline-offset:3px}
+.outcome .gate{color:var(--decision);font-weight:700}

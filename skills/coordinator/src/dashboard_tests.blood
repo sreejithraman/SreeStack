@@ -34,3 +34,26 @@ test "command center preserves controls and escapes user text and timestamps" {
         assert html.contains(record_stamp("123abcd","2026-12-30T01:02:03Z"))
     }
 }
+
+test "work shares activity without exposing the session or changing reply keys" {
+    let snapshot = projection(r#"{"work":[{"id":"A","state":"building","owner":{"session":"private","seen":{"state":"running","at":"now"}}}]}"#)
+    let row = items(get(snapshot,"work"))[0].clone()
+    assert !snapshot.contains("private")
+    assert txt(get(row,"activity"),"state") == "running"
+    assert inbox_key("work", row) == inbox_key("work", r#"{"id":"A","state":"building"}"#)
+}
+
+test "finished outcomes keep the agent alias without stale requests" {
+    let snapshot = projection(r#"{"work":[{"id":"A","state":"landed","owner":{"session":"private","seen":{"state":"running","approvals":2}}}]}"#)
+    let activity = get(items(get(snapshot,"work"))[0],"activity")
+    assert txt(activity,"agent") == "Agent 1"
+    assert get(activity,"approvals").is_empty() && get(activity,"state").is_empty()
+}
+
+test "equivalent T3 links share an alias only in the same environment" {
+    let data = projection(r#"{"work":[{"id":"A","owner":{"session":"t3-thread://v2/env/thread:one"}},{"id":"B","owner":{"session":"<https://app.t3.codes/threads/env/thread%3Aone?view=1>"}},{"id":"C","owner":{"session":"t3-thread://v2/other/thread:one"}}]}"#)
+    let rows = items(get(data,"work"))
+    assert get(rows[0],"activity") == get(rows[1],"activity")
+    assert get(rows[0],"activity") != get(rows[2],"activity")
+    assert !data.contains("thread")
+}
