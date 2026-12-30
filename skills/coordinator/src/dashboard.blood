@@ -55,7 +55,7 @@ pub fn projection(state: str) -> str {
         let session = txt(owner,"session")
         if !session.is_empty() {
             if !agents.contains(session) { agents.insert(session.clone(),"Agent ${agents.len()+1}") }
-            let activity = dash_fields(get(owner,"seen"),["state","at","approvals"])
+            let activity = if final_phase(phase) { "{}" } else { dash_fields(get(owner,"seen"),["state","at","approvals"]) }
             set(mut activity,"agent",agents.get(session) ?? "")
             put(mut item,"activity",activity)
         }

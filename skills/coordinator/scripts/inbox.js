@@ -454,7 +454,7 @@ function workView({Progress}) {
   if (!rows.length) return el(content,'p','No work recorded yet.','context')
   const observed = w=>Date.parse(w.activity?.at) || 0
   rows.sort((a,b)=>observed(b.w)-observed(a.w))
-  for (const [title,roles] of [['Needs attention',['decision','blocked']],['In progress',['active','shared']],
+  for (const [title,roles] of [['Needs attention',['decision','blocked']],['In progress',['active']],['Previews',['shared']],
       ['Waiting',['waiting']],['Completed',['finished']]]) {
     const group = rows.filter(({w})=>roles.includes(workRole(w)))
     if (!group.length) continue
@@ -466,7 +466,7 @@ function workView({Progress}) {
       state(head,workRole(w),w.state)
       el(card,'h3',w.title)
       const a = w.activity
-      if (a) {
+      if (a && !complete(w)) {
         const line = el(card,'p',a.agent+' · '+(a.state || 'unobserved'),'meta')
         if (observed(w)) el(line,'time',' · '+new Date(a.at).toLocaleString()).dateTime = a.at
         if (a.approvals) el(card,'p','Pending approvals · '+a.approvals,'reply')

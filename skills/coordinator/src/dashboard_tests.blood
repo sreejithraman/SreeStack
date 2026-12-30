@@ -42,3 +42,10 @@ test "work shares activity without exposing the session or changing reply keys" 
     assert txt(get(row,"activity"),"state") == "running"
     assert inbox_key("work", row) == inbox_key("work", r#"{"id":"A","state":"building"}"#)
 }
+
+test "finished outcomes keep the agent alias without stale requests" {
+    let snapshot = projection(r#"{"work":[{"id":"A","state":"landed","owner":{"session":"private","seen":{"state":"running","approvals":2}}}]}"#)
+    let activity = get(items(get(snapshot,"work"))[0],"activity")
+    assert txt(activity,"agent") == "Agent 1"
+    assert get(activity,"approvals").is_empty() && get(activity,"state").is_empty()
+}
