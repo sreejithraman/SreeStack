@@ -112,16 +112,7 @@ pub fn work_event(mut state: str, args: Vec<str>, at: str) -> str fails { Refuse
 }
 
 priv fn work_pending(state: str, id: str) -> str {
-    for landing in items(get(state, "landings")) {
-        let status = txt(landing, "state")
-        if status == "released" || status == "submitted" || status == "cancelling" {
-            if id.is_empty() { return txt(landing, "id") }
-            for key in items(get(landing, "work")) {
-                if unquote(key) == id { return txt(landing, "id") }
-            }
-        }
-    }
-    ""
+    txt(active_landing(items(get(state, "landings")), id), "id")
 }
 
 priv fn work_move(mut state: str, args: Vec<str>) -> str fails { Refused } {

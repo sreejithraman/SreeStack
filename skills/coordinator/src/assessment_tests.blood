@@ -38,3 +38,8 @@ test "provisional references match complete decision IDs beside punctuation" {
     assert !already_assumed(row, "D2")
     assert !already_assumed(row, "D3")
 }
+
+test "pending releases compare decoded ids" {
+    let row = r#"{"state":"released","work":["Caf\u00e9"]}"#
+    assert active_landing([row.clone()], "Café") == row
+}

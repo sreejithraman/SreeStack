@@ -380,7 +380,7 @@ fn decision_choice(row: str, digest: str, line: str) -> str {
     if end == line.len() || end <= prefix.len() { return "" }
     let label = unquote(line[end+2..line.len()])
     let expected = decision_option(row, line[prefix.len()..end]) ?? ""
-    if label == "" || label.split_whitespace() != expected.split_whitespace() { return "" }
+    if label == "" || normalized_quote(label) != normalized_quote(expected) { return "" }
     expected
 }
 

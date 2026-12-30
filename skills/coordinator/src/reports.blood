@@ -165,7 +165,7 @@ priv fn report_discovery(mut state: str, args: Vec<str>, at: str) -> str fails {
     }
     if id == "" { fail Refused { message: "discovery needs --id" } }
     for decision in items(get(state, "decisions")) {
-        if txt(decision,"status") == "open" && items(get(decision,"holdsDiscoveries")).contains(quote(id)) {
+        if txt(decision,"status") == "open" && string_member(items(get(decision,"holdsDiscoveries")), id) {
             fail Refused { message: "discovery $id awaits Inbox decision ${txt(decision, "id")}" }
         }
     }
@@ -438,6 +438,10 @@ priv fn apply_report(mut state: str, work: str, block: str, at: str, mut files: 
     }
     let followed = report_followups(mut state,get(block,"followups"),work,source,at)?
     let message = if delayed { "$work delayed report" } else { "$work report: $phase" }
+    if delayed && !items(get(block,"asks")).is_empty() { message.push(", ignored asks on finished work") }
+    if !delayed && txt(block,"finishLine") != "" && txt(block,"finishLine") != txt(row,"finishLine") {
+        message.push(", owner reports ${txt(block,"finishLine")}, record keeps ${txt(row,"finishLine")}")
+    }
     if !asks.is_empty() { message.push(", asks ${std.text.join(asks,", ")}") }
     if !followed.is_empty() { message.push(", followups ${std.text.join(followed,", ")}") }
     message

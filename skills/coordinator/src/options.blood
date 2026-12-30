@@ -44,6 +44,7 @@ fn check_args(args: Vec<str>) fails { Refused } {
         if !visited.insert(flag.clone()) && !spec.repeated.split(" ").contains(flag) {
             fail Refused { message: "duplicate $flag" }
         }
+        if args[0] == "approval" && (flag == "--list" || flag == "--add" || flag == "--revoke") { modes += 1 }
         if spec.switches.split(" ").contains(flag) {
             if args[0] == "status" && flag != "--json" { modes += 1 }
             continue(i + 1)
@@ -53,6 +54,7 @@ fn check_args(args: Vec<str>) fails { Refused } {
         }
         continue(i + 2)
     }
+    if args[0] == "approval" && modes != 1 { fail Refused { message: "choose one approval action" } }
     if modes > 1 { fail Refused { message: "choose only one status mode" } }
     for flag in spec.required.split(" ") {
         if !flag.is_empty() && !visited.contains(flag) { fail Refused { message: "missing $flag" } }

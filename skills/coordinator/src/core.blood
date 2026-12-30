@@ -106,3 +106,24 @@ pub fn automation_cleared(value: str) -> bool {
     let why = v[4..v.len()-1].trim()
     why.starts_with("(") && !why.contains(")") && !why[1..why.len()].trim().is_empty()
 }
+
+pub fn normalized_quote(value: str) -> str {
+    let words = ""
+    let space = false
+    for c in value.chars() {
+        if (c >= 9 && c <= 13) || (c >= 28 && c <= 32) || c == 133 || c == 160 || c == 5760 ||
+           (c >= 8192 && c <= 8202) || c == 8232 || c == 8233 || c == 8239 || c == 8287 || c == 12288 {
+            space = !words.is_empty()
+        } else {
+            if space { words.push(" ") }
+            space = false
+            std.text.push_char(mut words, c)
+        }
+    }
+    quote(words)
+}
+
+pub fn string_member(values: Vec<str>, key: str) -> bool {
+    for value in values { if unquote(value) == key { return true } }
+    false
+}

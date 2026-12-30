@@ -147,7 +147,7 @@ fn active_landing(landings: Vec<str>, id: str) -> str {
     for landing in landings {
         let phase = txt(landing, "state")
         if phase != "released" && phase != "submitted" && phase != "cancelling" { continue }
-        if items(get(landing, "work")).contains(quote(id)) { return landing.clone() }
+        if id.is_empty() || string_member(items(get(landing, "work")), id) { return landing.clone() }
     }
     ""
 }

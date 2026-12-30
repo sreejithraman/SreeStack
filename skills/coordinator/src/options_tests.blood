@@ -5,3 +5,8 @@ test "CLI rejects ambiguous status and incomplete commands before making changes
     assert (try check_args(["work","--state","x","--add"])).is_err()
     assert (try check_args(["grant","--state","x","--source","--start"])).is_err()
 }
+
+test "list cannot mask a requested approval change" {
+    assert (try check_args(["approval","--state","x","--list","--revoke","A1"])).is_err()
+    assert (try check_args(["approval","--state","x","--list","--add"])).is_err()
+}
