@@ -567,26 +567,18 @@ function workView({Progress}) {
   }
 }
 
-function reviewsView({Progress}) {
+function reviewsView(rows) {
   el(content,'h2','Reviews')
-  const rows = Progress.flatMap(p=>p.work.map(w=>({p,w})))
-  const pending = rows.filter(({w})=>['shown','in-review','ready'].includes(w.state))
-  const finished = rows.filter(({w})=>complete(w) && !w.seen)
+  const pending = rows.filter(({w})=>!complete(w))
+  const finished = rows.filter(({w})=>complete(w))
   if (!pending.length && !finished.length) el(content,'p','No changes waiting for review.','context')
   for (const [label,group] of [['Ready to inspect',pending],['Recently finished',finished]]) {
     if (!group.length) continue
     el(content,'p',label+' · '+group.length,'eyebrow')
     for (const {p,w} of group) {
       const card = el(content,'section',null,'outcome')
-      el(card,'small',[p.title,w.repo,w.state].filter(Boolean).join(' · '))
-      el(card,'h3',w.title)
-      if (w.description) el(card,'p',w.description)
-      if (w.blocked || w.blockedBy?.length) el(card,'p',w.blocked || 'Waiting on '+w.blockedBy.join(', '),'reply')
-      evidence(card,w)
-      more(card,w,[],true)
-      gates(card,p,w)
-      respond(card,p,w,false)
-      if (complete(w)) button(card,'Mark reviewed',()=>submit(p,'seen',[w]),true)
+      reviewDetails(card,p,w,false)
+      reviewActions(card,p,w)
     }
   }
 }
@@ -691,7 +683,7 @@ function reviewSwipe(sheet) {
 }
 
 function reviewWorkspace(lists,project) {
-  const desktop = matchMedia('(min-width:1080px)').matches
+  const wide = desktop.matches
   const rows = reviewRows(lists)
   const identity = ({p,w})=>JSON.stringify([p.name,w.id || w.key])
   const index = Math.max(0,rows.findIndex(row=>identity(row)===reviewSelection))
@@ -710,50 +702,34 @@ function reviewWorkspace(lists,project) {
     toggle.className = 'review-focus'
     return toggle
   }
-  if (!rows.length || (!desktop && (!reviewFocus || rows.length===1))) {
-    reviewsView(lists)
-    if (!desktop && rows.length>1) content.querySelector('h2').after(focusToggle(content))
+  if (!rows.length || (!wide && (!reviewFocus || rows.length===1))) {
+    reviewsView(rows)
+    if (!wide && rows.length>1) content.querySelector('h2').after(focusToggle(content))
     return
   }
   const {p,w} = rows[index]
   reviewSelection = identity(rows[index])
   const bar = el(content,'div',null,'review-bar')
   el(bar,'h2','Reviews')
-  if (!desktop) focusToggle(bar)
+  if (!wide) focusToggle(bar)
   const steps = el(bar,'div',null,'review-steps')
   control(steps,'Previous change','left',()=>select(index-1)).disabled = index===0
   el(steps,'span',(index+1)+' / '+rows.length)
   control(steps,'Next change','right',()=>select(index+1)).disabled = index===rows.length-1
 
   const sheet = el(content,'div',null,'review-sheet')
-  el(sheet,'small',[p.title,w.repo,w.state].filter(Boolean).join(' · '))
-  const title = el(sheet,'h3',w.title)
-  title.tabIndex = -1
-  title.setAttribute('aria-live','polite')
-  if (w.description) el(sheet,'p',w.description,'context')
-  if (w.blocked || w.blockedBy?.length) el(sheet,'p',w.blocked || 'Waiting on '+w.blockedBy.join(', '),'reply')
-  evidence(sheet,w)
-  const diff = sheet.querySelector('.patch')
-  if (diff) {
-    const panel = el(sheet,'div',null,'patch')
-    el(panel,'b','Attached diff')
-    panel.append(diff.querySelector('pre'))
-    diff.replaceWith(panel)
-  }
-  more(sheet,w,[],true)
-  if (!sheet.querySelector('.patch,.gallery,.resource,.callout')) {
-    el(sheet,'p','No evidence attached yet.','meta')
-  }
-  if (!desktop) reviewSwipe(sheet)
+  reviewDetails(sheet,p,w,true)
+  if (!wide) reviewSwipe(sheet)
 
-  const target = desktop?document.querySelector('#inspector'):content
-  if (desktop) {
+  const target = wide?inspector:content
+  if (wide) {
     target.replaceChildren()
     const queue = el(target,'div',null,'review-queue')
     queue.setAttribute('role','group')
     queue.setAttribute('aria-label','Review queue')
     rows.forEach(({p,w},i)=>{
       const pick = button(queue,'',()=>select(i))
+      pick.dataset.focus = 'queue'+identity({p,w})
       el(pick,'small',p.title+' · '+w.state)
       el(pick,'b',w.title)
       if (i===index) pick.setAttribute('aria-current','true')
@@ -764,6 +740,26 @@ function reviewWorkspace(lists,project) {
     })
   }
   const actions = el(target,'div',null,'review-actions')
+  reviewActions(actions,p,w)
+}
+
+function reviewDetails(sheet,p,w,inline) {
+  el(sheet,'small',[p.title,w.repo,w.state].filter(Boolean).join(' · '))
+  const title = el(sheet,'h3',w.title)
+  if (inline) {
+    title.tabIndex = -1
+    title.dataset.focus = reviewSelection
+    title.setAttribute('aria-live','polite')
+  }
+  if (w.description) el(sheet,'p',w.description,'context')
+  if (w.blocked || w.blockedBy?.length) el(sheet,'p',w.blocked || 'Waiting on '+w.blockedBy.join(', '),'reply')
+  const before = sheet.childElementCount
+  evidence(sheet,w,inline)
+  more(sheet,w,[],true)
+  if (before===sheet.childElementCount) el(sheet,'p','No evidence attached yet.','meta')
+}
+
+function reviewActions(actions,p,w) {
   gates(actions,p,w)
   respond(actions,p,w,false)
   if (complete(w)) {
