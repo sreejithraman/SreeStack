@@ -237,10 +237,10 @@ priv fn live_board(name: str, data: str, state: str, mut reads: AgentReads) -> s
         i += 1
         let row = rows[index].clone()
         let prior = get(row,"activity")
-        if final_phase(txt(row,"state")) || prior.is_empty() { continue }
+        if prior.is_empty() { continue }
         let source = find_id(get(state,"work"),txt(row,"id"))
         let session = dash_url(txt(get(source,"owner"),"session"))
-        let current = sync_activity(session,mut reads)
+        let current = if final_phase(txt(row,"state")) { prior.clone() } else { sync_activity(session,mut reads) }
         if current.is_empty() {
             current = prior.clone()
             put(mut current,"stale","true")

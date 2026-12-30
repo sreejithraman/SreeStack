@@ -318,6 +318,8 @@ echo "$OBSERVATION"
         self.assertEqual(a["activity"]["model"], "test-model")
         self.assertEqual(a["activity"]["approvals"], 2)
         self.assertNotIn("state", c["activity"])
+        self.assertEqual(c["activity"]["alias"], a["activity"]["alias"])
+        self.assertNotIn("stale", c["activity"])
         self.assertNotIn("costUsd", a["activity"])
         self.submit("project", "feedback", [a["key"]], "Please revise")
         changed = refresh("idle")[0]
