@@ -157,12 +157,10 @@ export function ChangeLink({ layer }: { layer: Layer }) {
   )
 }
 
-function Patch({ diff, inline }: { diff: string; inline: boolean }) {
-  const Panel = inline ? 'div' : 'details'
-  const Title = inline ? 'b' : 'summary'
+function Patch({ diff }: { diff: string }) {
   return (
-    <Panel className="patch">
-      <Title>Attached diff</Title>
+    <details className="patch">
+      <summary>Attached diff</summary>
       <pre tabIndex={0}>
         {diff.split('\n').map((line, index) => {
           const style = line.startsWith('+') ? 'add' : line.startsWith('-') ? 'remove' : ''
@@ -173,17 +171,13 @@ function Patch({ diff, inline }: { diff: string; inline: boolean }) {
           )
         })}
       </pre>
-    </Panel>
+    </details>
   )
 }
 
-export function Evidence({ item, inline = false }: { item: Attachments; inline?: boolean }) {
+export function Evidence({ item }: { item: Attachments }) {
   return (
     <>
-      {item.layers?.map((layer) => (
-        <ChangeLink key={layer.id} layer={layer} />
-      ))}
-      {item.diff && <Patch diff={item.diff} inline={inline} />}
       {!!item.media?.length && (
         <div className="gallery">
           {item.media.map((media, i) => (
@@ -239,7 +233,7 @@ export function ReviewEvidence({ work }: { work: Work }) {
           ))}
         </details>
       )}
-      {work.diff && <Patch key={work.key} diff={work.diff} inline={false} />}
+      {work.diff && <Patch diff={work.diff} />}
     </>
   )
 }

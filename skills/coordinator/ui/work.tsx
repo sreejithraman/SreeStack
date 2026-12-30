@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ModelIcon, ProjectIcon, ThreadLink, threadLink } from './identity'
 import { messageURL, suffix } from './routes'
-import { complete, More, State, workRole } from './shared'
+import { answerFor, complete, More, State, workRole } from './shared'
 import type { Activity, Project, Work } from './types'
 
 type Row = { p: Project; w: Work }
@@ -13,10 +13,7 @@ export function Gates({ p, w, review }: Row & { review?: boolean }) {
       {p.decisions.map((d) => {
         const block = d.blocks?.find((b) => b.id === w.id)
         if (!block) return null
-        const approval =
-          review &&
-          ['acceptance', 'landing'].includes(block.phase) &&
-          !d.replies?.some((r) => r.action === 'answer')
+        const approval = review && ['acceptance', 'landing'].includes(block.phase) && !answerFor(d)
         const id = p.name + '/' + (d.id || d.key)
         return (
           <a key={id} className={approval ? 'gate approve' : 'gate'} href={messageURL(id, p)}>

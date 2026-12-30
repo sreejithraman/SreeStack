@@ -72,12 +72,8 @@ function ReviewActions({
           Review changed · Refresh
         </button>
       )}
-      {!changed && (
-        <>
-          <Gates p={p} w={w} review />
-          <Respond p={p} item={w} submit={submit} />
-        </>
-      )}
+      {!changed && <Gates p={p} w={w} review />}
+      <Respond p={p} item={w} submit={submit} stale={changed} />
       <ThreadLink
         source={threadLink(w.activity?.thread) ?? p.thread}
         label={threadLink(w.activity?.thread) ? 'Open in T3' : 'Open coordinator'}

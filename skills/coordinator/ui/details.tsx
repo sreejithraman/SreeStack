@@ -19,7 +19,7 @@ import {
 } from './shared'
 
 type Context = { p: Project; submit: Submit }
-type ResponseProps = Context & { item: Item; later?: ReactNode }
+type ResponseProps = Context & { item: Item; later?: ReactNode; stale?: boolean }
 
 const draftKey = (p: Project, item: Item) => JSON.stringify([p.name, item.key])
 const drafts = new Map<string, { text?: string; choice?: number }>()
@@ -66,6 +66,15 @@ function Choices({ d, index, select }: { d: Decision; index: number; select: (in
 
 export function Respond(props: ResponseProps) {
   const { p, item } = props
+  if (props.stale) {
+    const text = drafts.get(draftKey(p, item))?.text
+    return text ? (
+      <label>
+        Previous draft · copy before refreshing
+        <textarea readOnly value={text} />
+      </label>
+    ) : null
+  }
   return <Response key={draftKey(p, item) + ':' + (item.replies?.length ?? 0)} {...props} />
 }
 

@@ -1135,6 +1135,19 @@ class PrivateInboxTests(CommandCenterCase):
         self.assertIn('Sync', page.run("document.querySelector('.review-sheet h3').innerText"))
         self.assertEqual(page.run('window.sent'), [])
 
+    def test_changed_review_keeps_feedback_copyable(self):
+        page = self.review_workspace_page((1320,860))
+        page.click('#views a[href="#reviews"]')
+        page.click('#inspector .feedback summary')
+        page.run("""const field=document.querySelector('#inspector textarea')
+          field.value='Fix retry';field.dispatchEvent(new Event('input',{bubbles:true}))
+          board[0].work[0].key='a2';Coordinator.load()""")
+        self.assertEqual(page.run("document.querySelector('#inspector textarea')?.value || ''"), 'Fix retry')
+        self.assertFalse(page.run("!!document.querySelector('#inspector .composer button:not(:disabled)')"))
+        page.click('.refresh-review')
+        self.assertFalse(page.run("!!document.querySelector('#inspector textarea')?.value"))
+        self.assertEqual(page.run('sent'), [])
+
     def test_visual_review_pairs_media_and_routes_approval(self):
         page = self.review_workspace_page((1320,860))
         page.run("""Object.assign(board[0].work[0],{
