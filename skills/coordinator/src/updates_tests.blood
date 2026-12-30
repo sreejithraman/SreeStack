@@ -1,0 +1,129 @@
+namespace coord
+
+test "Visuals coalesce in sorted batches or pair with completion" {
+    let pending = r#"{"visual/B":{"kind":"visual","id":"B"}}"#
+    assert update_events(pending) == "[]"
+    put(mut pending, "visual/A", r#"{"kind":"visual","id":"A"}"#)
+    let batch = update_events(pending)
+    assert items(batch).len() == 1
+    assert txt(items(batch)[0], "kind") == "review"
+    assert items(get(items(batch)[0], "work")) == [quote("A"), quote("B")]
+    put(mut pending, "visual/B", "")
+    put(mut pending, "complete", r#"{"kind":"complete"}"#)
+    assert items(update_events(pending)).len() == 2
+}
+
+test "A later event survives confirmation, stale tokens and premature acknowledgements are refused" {
+    let data = r#"{"pending":{"A":{"kind":"risk","id":"A"},"B":{"kind":"risk","id":"B"}},"lease":{"token":"lease","at":1.5}}"#
+    assert update_due(data, 10) == ""
+    assert update_due(data, 1802) == "check-delivery"
+    assert (try update_ack(mut data, "lease", true)).is_err()
+    let lease = get(data, "lease")
+    put(mut lease, "snapshot", r#"{"A":{"kind":"risk","id":"A"},"B":{"kind":"milestone","id":"B"}}"#)
+    put(mut data, "lease", lease)
+    assert update_due(data, 10) == "check-delivery"
+    assert (try update_ack(mut data, "old", true)).is_err()
+    update_ack(mut data, "lease", true)?
+    assert update_due(data, 10) == "claim"
+    assert keys(get(data, "pending")) == ["B"]
+}
+
+test "Stale confirmation is discarded before dispatch" {
+    let data = r#"{"previous":{},"pending":{},"staged":{},"flags":[],"lease":null}"#
+    let event = r#"{"kind":"confirmation","id":"D1","revision":"old"}"#
+    update_stage(mut data, "confirmation/old", "confirmation/D1", event)
+    update_stage(mut data, "confirmation/old", "confirmation/D1", event)
+    assert items(get(data, "flags")).len() == 1
+    update_scan_state(mut data, r#"{"decision/D1":{"kind":"decision","id":"D1","revision":"new"}}"#, "{}")?
+    assert keys(get(data, "pending")) == ["decision/D1"]
+    assert keys(get(data, "staged")).is_empty()
+}
+
+test "Sites wraps the view once, refreshes it and restricts output to renderer image names" {
+    let page = r#"<head></head><body><img src="files/xyz.png"><script>view()</script></body>"#
+    let wrapped = site_wrap(page, "// Refresh")?
+    assert wrapped.contains("chief:replace")
+    assert wrapped.contains("view()")
+    assert wrapped.contains("// Refresh")
+    assert site_images(wrapped)? == ["files/xyz.png"]
+    assert (try site_images(r#"<img src="files/../secret.png">"#)).is_err()
+    assert (try site_wrap("<head></head><body></body>", "")).is_err()
+}
+
+test "Binding and delivery preserve the pinned and Operations thread boundary" {
+    provide { std.sys.Host } {
+        let temp = std.r#test.TempDir.with_prefix("coord-updates")?
+        defer std.r#test.TempDir.close(move temp)?
+        let folder = temp.path()
+        git(folder, ["init", "-q"])?
+        git(folder, ["config", "user.name", "Coordinator Test"])?
+        git(folder, ["config", "user.email", "coord@example.invalid"])?
+        git(folder, ["config", "commit.gpgsign", "false"])?
+        let state = r#"{"title":"App","goal":"Launch","chief":"t3-thread://v2/env/ops","next":"Start","request":{"text":"Build"},"work":[],"decisions":[]}"#
+        create(folder, state, "init")?
+        let task = r#"{"boundThreadId":"pin","scheduledTaskId":"schedule","enabled":false,"sendMode":"queue","freshSession":false,"schedule":{"type":"interval"}}"#
+        provide { std.sys.Env.Test } {
+            std.sys.Env.Test.set("T3CODE_THREAD_ID", "pin")
+            assert (try update_transaction(folder, "", "bind", [], false, task.replace("queue", "auto"))).is_err()
+            assert !updates_bound(folder)?
+            update_transaction(folder, "", "bind", [], false, task)?
+            assert updates_bound(folder)?
+            assert (try update_transaction(folder, "", "bind", [], false, task)).is_err()
+            assert (try updates_scan(folder, state, false)).is_err()
+            std.sys.Env.Test.set("T3CODE_THREAD_ID", "ops")
+            let files: Map<str, Vec<u8>> = Map.new()
+            let opened = state.replace("\"decisions\":[]", r#""decisions":[{"id":"D1","question":"Hold?","date":"2026-12-08T01:30:00Z","source":"Owner","status":"open","blocks":[]}]"#)
+            save(folder, opened, "open", files)?
+            assert updates_scan(folder, opened, false)? == "claim"
+            let claim = update_transaction(folder, "", "claim", [], false, "")?
+            assert updates_reminder(folder, opened)? == "in-flight"
+            assert update_transaction(folder, "", "claim", [], false, "")? == "null"
+            assert (try update_transaction(folder, "", "read", [], false, "")).is_err()
+            std.sys.Env.Test.set("T3CODE_THREAD_ID", "pin")
+            let read = update_transaction(folder, "", "read", [], false, "")?
+            assert get(claim, "events") == get(read, "events")
+            assert txt(read, "token").len() == 32
+            assert updates_reminder(folder, opened)? == "check-delivery"
+            std.sys.Env.Test.set("T3CODE_THREAD_ID", "ops")
+            assert update_transaction(folder, "", "confirm", ["--token", txt(read, "token")], false, "")? == "null"
+            assert updates_scan(folder, opened, false)?.is_empty()
+            assert (try updates_reminder(folder, opened.replace("/ops", "/new"))).is_err()
+        }
+    }
+}
+
+test "Sites prepares a repeatable sibling build without nesting in the record" {
+    provide { std.sys.Host } {
+        let temp = std.r#test.TempDir.with_prefix("coord-site")?
+        defer std.r#test.TempDir.close(move temp)?
+        let root = temp.path()
+        let folder = "$root/record"
+        std.sys.Fs.make_dir_all("$root/assets")?
+        std.sys.write_text("$root/assets/chief-refresh.js", "// refresh\n")?
+        std.sys.Fs.make_dir_all("$folder/files")?
+        std.sys.write_text("$folder/files/xyz.png", "picture")?
+        git(folder, ["init", "-q"])?
+        std.sys.write_text("$folder/program.json", "{}")?
+        let path = "$folder/command-center.next.html"
+        let page = r#"<head></head><body><img src="files/xyz.png"><script>view()</script></body>"#
+        std.sys.write_text(path, page)?
+        let args: Vec<str> = ["prepare-sites", "--page", path.clone()]
+        let version = site_prepare(root, args)?
+        assert version == site_prepare(root, args)?
+        assert std.sys.Fs.read_text(path)? == page
+        assert std.sys.Fs.read_text("$root/site/dist/files/xyz.png")? == "picture"
+        assert txt(std.sys.Fs.read_text("$root/site/dist/chief-version.json")?, "version") == version
+        assert std.sys.Fs.read_text("$root/site/dist/index.html")?.contains(version)
+        args.push("--output")
+        args.push("$folder/.git/dist")
+        let nested: Option<str> = try site_prepare(root, args)
+        assert nested.is_none()
+    }
+}
+
+test "confirmed legacy flags are independent of JSON escapes" {
+    let data = r#"{"flags":["risk/Caf\u00e9/key"],"staged":{}}"#
+    let original = data.clone()
+    update_flag(mut data,r#"{"work":[{"id":"Café"}]}"#,["flag","--kind","risk","--work","Café","--key","key"])?
+    assert data == original
+}

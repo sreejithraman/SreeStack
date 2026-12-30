@@ -1,0 +1,560 @@
+namespace coord
+
+fn inbox_valid_dns(dns: str) -> bool {
+    let labels = dns.split(".")
+    if labels.len() != 4 || labels[2] != "ts" || labels[3] != "net" { return false }
+    for label in labels {
+        if label.is_empty() || label.len() > 63 || label.starts_with("-") || label.ends_with("-") { return false }
+        for c in label.chars() {
+            if !(c >= 97 && c <= 122 || c >= 48 && c <= 57 || c == 45) { return false }
+        }
+    }
+    true
+}
+
+fn inbox_home() -> str needs { std.sys.Env } fails { Refused } {
+    let home = std.sys.Env.var("HOME") ?? ""
+    if !home.starts_with("/") { fail Refused { message: "Missing home directory" } }
+    home
+}
+
+pub fn inbox_dns() -> str needs { std.sys.Env, std.sys.Fs } fails { Refused } {
+    let path = "${inbox_home()?}/.config/sreestack/inbox-host"
+    let dns = (std.sys.Fs.read_text(path) ?? "").trim()
+    if !inbox_valid_dns(dns) { fail Refused { message: "Expected a Tailscale DNS name in $path" } }
+    dns
+}
+
+pub fn inbox_url() -> str needs { std.sys.Env, std.sys.Fs } fails { Refused } {
+    "https://${inbox_dns()?}:10443"
+}
+
+pub fn inbox_media(name: str) -> bool {
+    let parts = name.split(".")
+    if parts.len() != 2 || parts[0].len() < 16 || parts[0].len() > 64 { return false }
+    for c in parts[0].chars() {
+        if !(c >= 97 && c <= 102 || c >= 48 && c <= 57) { return false }
+    }
+    let allowed: Vec<str> = ["jpg","jpeg","png","webp","avif","gif","mp4","webm","mov"]
+    allowed.contains(parts[1])
+}
+
+pub fn inbox_digest(raw: str) -> str { sha256(sorted_dump(raw)) }
+
+pub fn inbox_key(group: str, row: str) -> str {
+    let filtered = row.clone()
+    for k in ["checkedAt", "explanation", "batchable"] {
+        put(mut filtered, k, "")
+    }
+    inbox_digest(array([quote(group), filtered]))
+}
+
+fn inbox_choice(decision: str) -> Option<u64> {
+    if get(decision, "batchable") != "true" || txt(decision, "weight") != "quick" ||
+        !items(get(decision, "replies")).is_empty() || !get(decision, "escalation").is_empty() ||
+        !items(get(decision, "holdsDiscoveries")).is_empty() || get(decision, "hold") == "true" { return .None }
+    for block in items(get(decision, "blocks")) {
+        let phase = txt(block, "phase")
+        if phase != "start" && phase != "proof" { return .None }
+    }
+    let options = items(get(decision, "options"))
+    if options.len() < 2 { return .None }
+    let found: Option<u64> = .None
+    for i in 0..options.len() {
+        if get(options[i], "recommended") == "true" {
+            if found.is_some() || get(options[i], "reversible") != "true" ||
+                txt(options[i], "label").is_empty() || txt(options[i], "effect").is_empty() { return .None }
+            found = .Some(i)
+        }
+    }
+    let .Some(index) = found else { return .None }
+    for i in 0..options.len() {
+        if i != index && txt(options[i], "label") == txt(options[index], "label") { return .None }
+    }
+    .Some(index)
+}
+
+fn inbox_literal(text: str) -> str {
+    let safe = text.replace("'", "''").replace("\n", "'||char(10)||'").replace("\r", "'||char(13)||'")
+    "'$safe'"
+}
+
+fn inbox_sql(dir: str, sql: str) -> str needs { std.sys.Process, std.sys.Fs } fails { Refused } {
+    let path = "$dir/exchange.sql"
+    // Keep private payloads off argv. The exchange lock covers both SQLite reads and writes.
+    let script = ".timeout 5000\n$sql\n"
+    try {
+        std.sys.write_text(path, script)?
+        defer { let _ = try std.sys.Fs.remove(path) }
+        let cmd = std.sys.command("sqlite3")
+        cmd.cwd = dir.clone()
+        cmd.args = ["-batch", "-bail", "-init", "/dev/null", "-json", "inbox.sqlite", ".read exchange.sql"]
+        cmd.timeout_ns = 15000000000
+        let out = std.sys.Process.run(cmd)?
+        let data = out.stdout.trim()
+        if data.is_empty() { return "[]" }
+        if !data.starts_with("[") || !valid_json(data) { fail Refused { message: "Inbox database unavailable" } }
+        data
+    } catch { _ => fail Refused { message: "Inbox database unavailable" } }
+}
+
+struct InboxDB {
+    programs: Vec<str>,
+    seen: Vec<str>,
+    messages: Vec<str>,
+}
+
+fn inbox_load(dir: str) -> InboxDB needs { std.sys.Process, std.sys.Fs } fails { Refused } {
+    let rows = inbox_sql(dir, "CREATE TABLE IF NOT EXISTS programs(name TEXT PRIMARY KEY, data TEXT, synced INTEGER);
+CREATE TABLE IF NOT EXISTS seen(name TEXT, key TEXT, PRIMARY KEY(name,key));
+CREATE TABLE IF NOT EXISTS messages(id TEXT PRIMARY KEY, name TEXT, payload TEXT, sent INTEGER);
+SELECT name, data, synced FROM programs ORDER BY name DESC;")?
+    let seen = inbox_sql(dir, "SELECT name,key FROM seen;")?
+    let messages = inbox_sql(dir, "SELECT name,payload,sent FROM messages ORDER BY rowid;")?
+    InboxDB { programs: items(rows), seen: items(seen), messages: items(messages) }
+}
+
+fn inbox_machine(data: str) -> str {
+    let chief = txt(data, "chief")
+    for prefix in ["t3-thread://v2/", "/threads/"] {
+        if (try chief.find(prefix)).ok() is .Some(at) {
+            let parts = chief[at + prefix.len()..chief.len()].clone().split("/")
+            if parts.len() >= 2 { return parts[0].clone() }
+        }
+    }
+    ""
+}
+
+fn inbox_sync_program(db: InboxDB, request: str, mut sql: str, synced: i64) -> str fails { Refused } {
+    let name = txt(request, "name")
+    let data = get(request, "data")
+    if name.is_empty() || data.is_empty() { fail Refused { message: "Incomplete inbox exchange" } }
+    let program = inbox_literal(name)
+    let delivered = items(get(request, "delivered"))
+    for raw in delivered {
+        let identity = inbox_literal(unquote(raw))
+        sql.push("UPDATE messages SET sent=1 WHERE name=$program AND id=$identity;\n")
+    }
+    if data == "null" { return "[]" }
+    for row in db.programs {
+        if txt(row, "name") == name {
+            let machine = inbox_machine(txt(row, "data"))
+            if !machine.is_empty() && machine != inbox_machine(data) {
+                fail Refused { message: "Program belongs to another machine. Choose a different slug" }
+            }
+        }
+    }
+    let encoded = inbox_literal(data)
+    sql.push("INSERT OR REPLACE INTO programs VALUES($program,$encoded,$synced);\n")
+    let current: Vec<str> = []
+    for group in ["work", "decisions"] {
+        for item in items(get(data, group)) {
+            if group == "work" || txt(item, "status") == "open" { current.push(inbox_key(group, item)) }
+        }
+    }
+    let pending: Vec<str> = []
+    for row in db.messages {
+        if txt(row, "name") != name || get(row, "sent") != "0" { continue }
+        let msg = txt(row, "payload")
+        if delivered.contains(get(msg, "id")) { continue }
+        if current.contains(txt(msg, "key")) {
+            pending.push(msg.clone())
+        } else {
+            let id = inbox_literal(txt(msg, "id"))
+            sql.push("UPDATE messages SET sent=-1 WHERE name=$program AND id=$id;\n")
+        }
+    }
+    array(pending)
+}
+
+fn inbox_board(db: InboxDB) -> str {
+    let pages: Vec<str> = []
+    for row in db.programs {
+        let name = txt(row, "name")
+        let data = txt(row, "data")
+        let page = "{}"
+        set(mut page, "name", name)
+        put(mut page, "synced", get(row, "synced"))
+        for k in ["title","goal","next","history"] {
+            let value = get(data, k)
+            put(mut page, k, if !value.is_empty() { value } else if k == "history" { "[]" } else { "null" })
+        }
+        let seen: Vec<str> = []
+        for entry in db.seen {
+            if txt(entry, "name") == name { seen.push(txt(entry, "key")) }
+        }
+        let undelivered: Vec<str> = []
+        let replies = Map.new<str,Vec<str>>()
+        for entry in db.messages {
+            if txt(entry, "name") != name { continue }
+            let payload = txt(entry, "payload")
+            let key = txt(payload, "key")
+            let msg = "{}"
+            for k in ["text", "action"] { put(mut msg, k, get(payload, k)) }
+            if get(entry, "sent") == "-1" {
+                put(mut msg, "item", get(payload, "item"))
+                undelivered.push(msg)
+            } else {
+                put(mut msg, "sent", std.json.encode(get(entry, "sent") == "1"))
+                let prior = replies.remove(key) ?? []
+                prior.push(msg)
+                replies.insert(key, prior)
+            }
+        }
+        put(mut page, "undelivered", array(undelivered))
+        let active = items(get(data, "active"))
+        let held = items(get(data, "held"))
+        for group in ["decisions","work"] {
+            let entries: Vec<str> = []
+            for raw in items(get(data, group)) {
+                if group == "decisions" && txt(raw, "status") != "open" { continue }
+                let key = inbox_key(group, raw)
+                let item = raw.clone()
+                set(mut item, "key", key)
+                put(mut item, "seen", std.json.encode(seen.contains(key)))
+                put(mut item, "replies", array(replies.remove(key) ?? []))
+                if group == "work" && !get(data, "active").is_empty() {
+                    let id = get(raw, "id")
+                    put(mut item, "active", std.json.encode(active.contains(id)))
+                    put(mut item, "held", std.json.encode(held.contains(id)))
+                }
+                if group == "decisions" {
+                    put(mut item, "batchChoice", "")
+                    if inbox_choice(item) is .Some(index) { put(mut item, "batchChoice", "$index") }
+                }
+                entries.push(item)
+            }
+            put(mut page, group, array(entries))
+        }
+        pages.push(page)
+    }
+    array(pages)
+}
+
+fn inbox_enqueue(mut sql: str, name: str, item: str, action: str, text: str) {
+    let key = txt(item, "key")
+    let id = inbox_digest(array([quote(name), quote(key), quote(action), quote(text)]))
+    let payload = "{}"
+    set(mut payload, "id", id)
+    set(mut payload, "key", key)
+    set(mut payload, "item", txt(item, "id"))
+    set(mut payload, "text", text)
+    set(mut payload, "action", action)
+    sql.push("INSERT INTO messages VALUES(${inbox_literal(id)},${inbox_literal(name)},${inbox_literal(payload)},0) ON CONFLICT(id) DO UPDATE SET sent=0 WHERE sent=-1;\n")
+}
+
+fn inbox_reply(db: InboxDB, request: str, mut sql: str) fails { Refused } {
+    let action = txt(request, "action")
+    let pages = items(inbox_board(db))
+    if action == "accept-recommendations" {
+        let picks = items(get(request, "picks"))
+        if picks.is_empty() { fail Refused { message: "Empty recommendations" } }
+        let accepted = Set.new<str>()
+        for pick in picks {
+            let pair = items(pick)
+            if pair.len() != 2 { fail Refused { message: "Invalid recommendations" } }
+            let name = unquote(pair[0])
+            let key = unquote(pair[1])
+            if !accepted.insert(array([quote(name), quote(key)])) {
+                fail Refused { message: "Duplicate recommendations" }
+            }
+            let saved = false
+            for page in pages {
+                if txt(page, "name") != name { continue }
+                for item in items(get(page, "decisions")) {
+                    if txt(item, "key") != key { continue }
+                    if inbox_choice(item) is .Some(choice) {
+                        let label = txt(items(get(item, "options"))[choice], "label")
+                        inbox_enqueue(mut sql, name, item, "answer", label)
+                        saved = true
+                    }
+                }
+            }
+            if !saved { fail Refused { message: "Recommendation changed or requires individual review" } }
+        }
+        return
+    }
+    let name = txt(request, "name")
+    let requested = items(get(request, "keys"))
+    let text = txt(request, "text")
+    if requested.is_empty() { fail Refused { message: "Missing reply keys" } }
+    for k in requested {
+        if !k.starts_with("\"") { fail Refused { message: "Invalid reply keys" } }
+    }
+    for page in pages {
+        if txt(page, "name") != name { continue }
+        for group in ["decisions", "work"] {
+            for item in items(get(page, group)) {
+                let key = get(item, "key")
+                if !requested.contains(key) { continue }
+                let phase = txt(item, "state")
+                if group == "work" && action == "seen" && (phase == "done" || phase == "landed") {
+                    sql.push("INSERT OR IGNORE INTO seen VALUES(${inbox_literal(name)},${inbox_literal(unquote(key))});\n")
+                    continue
+                }
+                let valid = if group == "decisions" { action == "answer" || action == "question" } else { action == "feedback" }
+                if !valid || requested.len() != 1 || text.trim().is_empty() { fail Refused { message: "Invalid reply" } }
+                if action == "answer" {
+                    for prior in items(get(item, "replies")) {
+                        if txt(prior, "action") == "answer" {
+                            if txt(prior, "text") == text { return }
+                            fail Refused { message: "An answer is already saved for this version" }
+                        }
+                    }
+                }
+                inbox_enqueue(mut sql, name, item, action, text)
+                return
+            }
+        }
+        if action == "seen" { return }
+    }
+    fail Refused { message: "Unknown or stale reply" }
+}
+
+fn inbox_operation(dir: str, operation: str, request: str, synced: i64) -> str
+    needs { std.sys.Fs, std.sys.Process } fails { Refused } {
+    try {
+        std.sys.Fs.with_lock("$dir/exchange.lock", .Exclusive) { =>
+            if !std.sys.Fs.exists("$dir/inbox.sqlite")? { std.sys.write_text("$dir/inbox.sqlite", "")? }
+            let db = inbox_load(dir)?
+            if operation == "board" { return inbox_board(db) }
+            let sql = "BEGIN IMMEDIATE;\n"
+            let result = if operation == "exchange" {
+                inbox_sync_program(db, request, mut sql, synced)?
+            } else {
+                inbox_reply(db, request, mut sql)?
+                "{}"
+            }
+            sql.push("COMMIT;")
+            let _ = inbox_sql(dir, sql)?
+            result
+        }?
+    } catch {
+        std.sys.IoError { .. } => fail Refused { message: "Inbox database unavailable" }
+        _ => ?
+    }
+}
+
+fn inbox_folder() -> str needs { std.sys.Env, std.sys.Fs } fails { Refused } {
+    let base = "${inbox_home()?}/.local/state"
+    let dir = "$base/sreestack-inbox"
+    try {
+        std.sys.Fs.make_dir_all(base)?
+        for path in [dir.clone(), "$dir/media"] {
+            if !std.sys.Fs.exists(path)? { std.sys.Fs.create_dir_mode(path, 448)? }
+        }
+        dir
+    } catch { _ => fail Refused { message: "Cannot prepare Inbox storage" } }
+}
+
+pub fn inbox_exchange(request: str) -> str needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Clock } fails { Refused } {
+    inbox_operation(inbox_folder()?, "exchange", request, epoch(now()))?
+}
+
+struct InboxServer {
+    host: str, login: str, dir: str, assets: str
+}
+
+struct InboxRequest {
+    path: str, size: u64, partial: str
+}
+
+fn inbox_number(text: str) -> u64 fails { Refused } {
+    for c in text.chars() {
+        if c < 48 || c > 57 { fail Refused { message: "Invalid size" } }
+    }
+    try { std.num.parse_u64(text)? } catch { _ => fail Refused { message: "Invalid size" } }
+}
+
+fn inbox_range(header: str, size: u64) -> (u64, u64) fails { Refused } {
+    let error = Refused { message: "Invalid range" }
+    if !header.starts_with("bytes=") || size == 0 { fail error }
+    let pair = header[6..header.len()].clone().split("-")
+    if pair.len() != 2 { fail error }
+    if pair[0].is_empty() {
+        let suffix = inbox_number(pair[1])?
+        if suffix == 0 { fail error }
+        return (size - std.num.min(suffix, size), size - 1)
+    }
+    let start = inbox_number(pair[0])?
+    let end = if pair[1].is_empty() { size - 1 } else { std.num.min(size - 1, inbox_number(pair[1])?) }
+    if start > end { fail error }
+    (start, end)
+}
+
+fn inbox_parse(ctx: InboxServer, head: str) -> InboxRequest fails { Refused } {
+    let lines = head.split("\r\n")
+    let error = Refused { message: "Forbidden" }
+    if lines.is_empty() { fail error }
+    let request = lines[0].split(" ")
+    if request.len() != 3 || !(request[2] == "HTTP/1.1" || request[2] == "HTTP/1.0") { fail error }
+    let headers = Map.new<str, str>()
+    for i in 1..lines.len() {
+        let line = lines[i].clone()
+        let .Ok(pos) = try line.find(":") else { fail error }
+        let name = std.bytes.Bytes.new()
+        for j in 0..pos {
+            let c = line.byte(j)
+            if c < 33 || c > 126 { fail error }
+            name.push_byte(if c >= 65 && c <= 90 { c + 32 } else { c })
+        }
+        let key = name.to_str() ?? ""
+        if key.is_empty() || headers.contains(key) { fail error }
+        headers.insert(key, line[pos+1..line.len()].trim())
+    }
+    if (headers.get("host") ?? "") != ctx.host || (headers.get("tailscale-user-login") ?? "") != ctx.login ||
+        headers.contains("transfer-encoding") { fail error }
+    let path = request[1].clone()
+    let partial = headers.get("range") ?? ""
+    if request[0] == "GET" { return InboxRequest { path, size: 0, partial } }
+    if request[0] != "POST" || path != "/reply" || (headers.get("origin") ?? "") != "https://${ctx.host}" ||
+        (headers.get("content-type") ?? "") != "application/json" { fail error }
+    let size = inbox_number(headers.get("content-length") ?? "")?
+    if size == 0 || size > 65536 { fail Refused { message: "Invalid size" } }
+    InboxRequest { path, size, partial }
+}
+
+fn inbox_headers(status: str, mime: str, size: u64, extra: str) -> str {
+    "HTTP/1.1 $status\r\nConnection: close\r\nContent-Length: $size\r\nContent-Type: $mime\r\n${extra}Cache-Control: private, no-store\r\nX-Content-Type-Options: nosniff\r\nContent-Security-Policy: default-src 'self'; style-src 'self'; frame-ancestors 'none'; base-uri 'none'\r\n\r\n"
+}
+
+fn inbox_error(fd: std.os.Fd, code: str) needs { std.sys.Net } fails { std.sys.IoError } {
+    std.sys.Net.send(fd, inbox_headers(code, "text/plain", 0, ""))?
+}
+
+fn inbox_asset(path: str) -> str {
+    if path == "/inbox.html" || path == "/components.html" { return "text/html; charset=utf-8" }
+    if path == "/inbox.css" { return "text/css" }
+    if path == "/components.js" || path == "/gallery.js" || path == "/inbox.js" { return "text/javascript" }
+    if path == "/type/Allo-Regular.woff2" || path == "/type/Allo-Bold.woff2" { return "font/woff2" }
+    if path == "/type/Allo-OFL.txt" { return "text/plain" }
+    ""
+}
+
+fn inbox_file(ctx: InboxServer, req: InboxRequest, fd: std.os.Fd)
+    needs { std.sys.Net, std.sys.Fs } fails { std.sys.IoError } {
+    let path = if req.path == "/" { "/inbox.html" } else { req.path.clone() }
+    let media = path.starts_with("/media/") && inbox_media(path[7..path.len()])
+    let mime = if media {
+        let ext = path.split(".")[1].clone()
+        if ext == "jpg" { "image/jpeg" } else if ext == "mov" { "video/quicktime" }
+        else if ext == "mp4" || ext == "webm" { "video/$ext" } else { "image/$ext" }
+    } else { inbox_asset(path) }
+    if mime.is_empty() { return inbox_error(fd, "404 Not Found")? }
+    let file = if media { "${ctx.dir}$path" } else { "${ctx.assets}$path" }
+    let .Ok(input) = try std.sys.Fs.open(file, .ReadNonBlockNoFollow) else { return inbox_error(fd, "404 Not Found")? }
+    defer std.sys.Fs.close_quiet(move input)
+    let stat = std.sys.Fs.stat_fd(input)?
+    if !(stat.kind is .File) { return inbox_error(fd, "404 Not Found")? }
+    let extra = if media { "Accept-Ranges: bytes\r\n" } else { "" }
+    let partial = media && !req.partial.is_empty()
+    let size = stat.len
+    let start: u64 = 0
+    let count = size
+    if partial {
+        let .Ok(span) = try inbox_range(req.partial, size) else { return inbox_error(fd, "416 Range Not Satisfiable")? }
+        start = span.0
+        count = span.1 - span.0 + 1
+        extra.push("Content-Range: bytes $start-${span.1}/$size\r\n")
+    }
+    let status = if partial { "206 Partial Content" } else { "200 OK" }
+    std.sys.Net.send(fd, inbox_headers(status, mime, count, extra))?
+    loop (sent: u64 = 0) {
+        if sent >= count { break }
+        let n = std.sys.Net.sendfile(fd, input, start + sent, std.num.min(count - sent, 262144))?
+        if n == 0 { break }
+        continue(sent + n)
+    }
+}
+
+fn inbox_connection(ctx: InboxServer, fd: std.os.Fd)
+    needs { std.sys.Net, std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
+    let buffer = std.bytes.Bytes.new()
+    let boundary = loop (offset: u64 = 0) {
+        if std.sys.Net.recv_upto(fd, mut buffer, 16384 - buffer.len())? == 0 { return }
+        let bytes = buffer.view_of()
+        let end = loop (i: u64 = offset) {
+            if i + 4 > bytes.len() { break 0u64 }
+            if bytes[i] == 13 && bytes[i+1] == 10 && bytes[i+2] == 13 && bytes[i+3] == 10 { break i + 4 }
+            continue(i+1)
+        }
+        if end > 0 { break end }
+        if bytes.len() >= 16384 { return inbox_error(fd, "431 Request Header Fields Too Large")? }
+        continue(if bytes.len() < 3 { 0 } else { bytes.len() - 3 })
+    }
+    let head = std.text.from_utf8_slice(buffer.view_of()[0..boundary-4]) ?? ""
+    let req = try { inbox_parse(ctx, head)? } catch {
+        Refused { message } => {
+            let status = if message == "Forbidden" { "403 Forbidden" } else { "409 Conflict" }
+            return inbox_error(fd, status)?
+        }
+    }
+    if req.size == 0 && req.path != "/board" { return inbox_file(ctx, req, fd)? }
+    let operation = if req.size == 0 { "board" } else { "reply" }
+    let total = boundary + req.size
+    loop {
+        if buffer.len() >= total { break }
+        if std.sys.Net.recv_upto(fd, mut buffer, total - buffer.len())? == 0 { return }
+    }
+    let body = std.text.from_utf8_slice(buffer.view_of()[boundary..total]) ?? ""
+    if req.size > 0 && !valid_json(body) { return inbox_error(fd, "409 Conflict")? }
+    let result = try { inbox_operation(ctx.dir, operation, body, 0)? } catch {
+        Refused { message } => {
+            let code = if message == "Inbox database unavailable" { "503 Service Unavailable" } else { "409 Conflict" }
+            return inbox_error(fd, code)?
+        }
+    }
+    std.sys.Net.send(fd, inbox_headers("200 OK", "application/json", result.len(), ""))?
+    std.sys.Net.send(fd, result)?
+}
+
+fn inbox_worker(ctx: InboxServer, listener: std.os.Fd)
+    needs { std.sys.Net, std.sys.Fs, std.sys.Process, std.tasks.Tasks } fails { std.sys.IoError } {
+    loop {
+        let fd = std.sys.Net.accept(listener)?
+        defer std.sys.Net.close_quiet(move fd)
+        try {
+            with_timeout(std.time.Duration { ns: 30000000000 }) { inbox_connection(ctx, fd)? }
+        } catch { std.tasks.Timeout { .. } | std.sys.IoError { .. } => continue }
+    }
+}
+
+fn inbox_serve(ctx: InboxServer, port: u16)
+    needs { std.sys.Net, std.sys.Fs, std.sys.Process, std.tasks.Tasks } fails { std.sys.IoError } {
+    let listener = std.sys.Net.listen(.V4 { ip: std.sys.Ipv4Addr { addr: 0x7f000001 }, port: port }, std.sys.ListenOptions {})?
+    defer std.sys.Net.close_quiet(move listener)
+    let _ = all {
+        inbox_worker(ctx, listener)?,
+        inbox_worker(ctx, listener)?,
+        inbox_worker(ctx, listener)?,
+        inbox_worker(ctx, listener)?
+    }
+}
+
+pub fn inbox(args: Vec<str>, root: str) -> i32
+    needs { std.sys.Fs, std.sys.Env, std.sys.Net, std.sys.Process, std.sys.Stdio, std.sys.Clock, std.tasks.Tasks } fails { Refused } {
+    if args.len() != 2 { fail Refused { message: "Expected inbox url, exchange or serve" } }
+    try {
+        if args[1] == "url" {
+            std.sys.Stdio.write_out("${inbox_url()?}\n")?
+        } else if args[1] == "exchange" {
+            let request = std.sys.Stdio.read_all_bytes(std.u64.MAX)?.to_str()?
+            if !valid_json(request) { fail Refused { message: "Invalid inbox exchange" } }
+            std.sys.Stdio.write_out("${inbox_exchange(request)?}\n")?
+        } else if args[1] == "serve" {
+            let login = std.sys.Env.var("INBOX_LOGIN") ?? ""
+            let dns = std.sys.Env.var("INBOX_DNS") ?? ""
+            if login.is_empty() || !inbox_valid_dns(dns) { fail Refused { message: "Missing inbox login or invalid DNS" } }
+            let dir = inbox_folder()?
+            let _ = inbox_operation(dir, "board", "", 0)?
+            let assets = if std.sys.Fs.exists("$root/scripts/inbox.html")? { "$root/scripts" } else { root.clone() }
+            let port = inbox_number(std.sys.Env.var("INBOX_PORT") ?? "18437")?
+            if port == 0 || port > 65535 { fail Refused { message: "Invalid Inbox port" } }
+            inbox_serve(InboxServer { dir, login, host: "$dns:10443", assets }, port.to_u16())?
+        } else { fail Refused { message: "Unknown inbox command" } }
+        0
+    } catch {
+        Refused { message } => fail Refused { message }
+        _ => fail Refused { message: "Inbox I/O failed" }
+    }
+}

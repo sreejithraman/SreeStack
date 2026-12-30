@@ -1,0 +1,156 @@
+namespace coord
+
+test "T3 thread identity handles encoded delegated IDs and Markdown" {
+    assert chief_thread_id("[link](t3-thread://v2/env/mcp%3Achild%3A4)") == "mcp:child:4"
+    assert chief_thread_id("<https://host/threads/task%3A123?view=1>") == "task:123"
+    assert chief_thread_id("https://host/project https://host/threads/current t3-thread://v2/env/next") == "current"
+    assert chief_mismatch(r#"{"chief":"https://host/project https://host/threads/current"}"#, "", "wrong")?
+    let state = r#"{"chief":"t3-thread://v2/env/run%3A1"}"#
+    assert !chief_mismatch(state, "run:1", "run%3A1")?
+    assert chief_mismatch(state, "", "run:2")?
+    assert (try chief_mismatch(state, "run:1", "run:2")).is_err()
+}
+
+test "forge reads pin owner repository and PR number across URL suffixes" {
+    let cmd = forge_args("https://github.com/org/project/pull/53/?p=1#more")
+    assert cmd.contains("owner=org")
+    assert cmd.contains("name=project")
+    assert cmd.contains("number=53")
+    assert forge_args("--help").is_empty()
+}
+
+test "owner movement ignores timestamp but notices changed approvals and failures" {
+    let row = r#"{"owner":{"seen":{"state":"running","at":"old","approvals":1}}}"#
+    assert !seen_moved(row, r#"{"status":"waiting","pendingRequestCount":1}"#, "new")
+    assert seen_moved(row, r#"{"status":"running","pendingRequestCount":2}"#, "new")
+    assert seen_moved(row, quote("unavailable"), "new")
+}
+
+test "changed head revokes readiness while matching short head leaves it intact" {
+    let layer = r#"{"id":"L","head":"aaa1111","base":"main","status":"ready"}"#
+    let notes: Vec<str> = []
+    apply_forge(mut layer, r#"{"state":"OPEN","headRefOid":"aaa1111bbb","baseRefName":"main"}"#, "W", false, mut notes)
+    assert txt(layer, "status") == "ready"
+    apply_forge(mut layer, r#"{"state":"OPEN","headRefOid":"bbb","baseRefName":"other"}"#, "W", false, mut notes)
+    assert txt(layer, "status") == "open"
+    assert txt(layer, "head") == "bbb"
+    assert txt(layer, "base") == "other"
+    assert notes.len() == 2
+}
+
+priv fn release_fixture() -> str {
+    r#"{"title":"Release","goal":"Ship","next":"Release","request":{"text":"Ship"},"decisions":[],"chief":"chief",
+        "work":[{"id":"W1","title":"Outcome","kind":"outcome","checkedAt":"2026-11-01T00:00:00Z","repo":"example","state":"ready","finishLine":"land",
+        "owner":{"name":"worker","route":"report","start":"top-level"},
+        "layers":[{"id":"A","branch":"branch","url":"https://github.com/org/project/pull/10","head":"aaa1111","base":"main","status":"ready"},{"id":"B","branch":"stack","url":"https://github.com/org/project/pull/11","head":"bbb2222","base":"branch","status":"ready","stackedOn":"A"}]}]}"#
+}
+
+test "release pins heads and prevents a second pending release" {
+    let state = release_fixture()
+    let args: Vec<str> = ["land", "--work", "W1"]
+    let _ = release_set(mut state, args, "now")?
+    let row = find_id(get(state, "landings"), "L1")
+    assert txt(row, "target") == "main"
+    assert txt(row, "lander") == "worker"
+    assert txt(items(get(row, "prs"))[1], "head") == "bbb2222"
+    assert (try release_set(mut state, args, "later")).is_err()
+}
+
+test "release respects decision holds and outstanding dependencies" {
+    let state = release_fixture()
+    let args: Vec<str> = ["land", "--work", "W1"]
+    put(mut state, "decisions", r#"[{"id":"D","status":"bounced","hold":true,"blocks":[{"id":"W1"}]}]"#)
+    assert (try release_set(mut state, args, "now")).is_err()
+    put(mut state, "decisions", "[]")
+    let row = find_id(get(state, "work"), "W1")
+    put(mut row, "blockedBy", r#"["W2"]"#)
+    upsert(mut state, "work", row)
+    assert (try release_set(mut state, args, "now")).is_err()
+}
+
+test "withdraw requires confirmed stopped PRs and refuses an all-merged release" {
+    let landing = r#"{"id":"L1","prs":[{"url":"P1"},{"url":"P2"}]}"#
+    let forge = r#"{"P1":{"state":"MERGED"},"P2":{"state":"OPEN","autoMergeRequest":null,"isInMergeQueue":false}}"#
+    assert verify_release(landing, forge, "withdrawn")?
+    assert (try verify_release(landing, forge, "landed")).is_err()
+    for pr in [r#"{"state":"OPEN"}"#,
+               r#"{"state":"OPEN","isInMergeQueue":true,"autoMergeRequest":null}"#,
+               r#"{"state":"CLOSED","isInMergeQueue":false,"autoMergeRequest":{}}"#,
+               r#"{"state":"MERGED"}"#] {
+        put(mut forge, "P2", pr)
+        assert (try verify_release(landing, forge, "withdrawn")).is_err()
+    }
+    assert verify_release(landing, forge, "landed")?
+}
+
+test "cancellation must precede withdrawal and a cancelled release cannot be submitted" {
+    provide { std.sys.Host } {
+        let state = release_fixture()
+        let _ = land_event(mut state, ["land", "--work", "W1"], "now")?
+        let bad = try land_event(mut state, ["land", "--landing", "L1", "--to", "withdrawn", "--note", "hold"], "now")
+        assert bad.is_err()
+        let _ = land_event(mut state, ["land", "--landing", "L1", "--to", "cancelling", "--note", "hold"], "now")?
+        let submit = try land_event(mut state, ["land", "--landing", "L1", "--to", "submitted"], "now")
+        assert submit.is_err()
+        assert txt(find_id(get(state, "landings"), "L1"), "state") == "cancelling"
+    }
+}
+
+test "failed reads leave checkedAt unchanged and refresh successful owner observations" {
+    let state = r#"{"work":[{"id":"W","state":"building","checkedAt":"2026-11-01T00:00:00Z","owner":{"session":"t3-thread://worker"}}]}"#
+    let at = "2026-11-02T00:00:00Z"
+    let _ = absorb_observations(mut state, at, r#"{"W":"failed"}"#, "{}", 2.0)
+    let failed = find_id(get(state, "work"), "W")
+    assert txt(failed, "checkedAt") == "2026-11-01T00:00:00Z"
+    assert txt(get(get(failed, "owner"), "seen"), "state") == "unknown"
+    let _ = absorb_observations(mut state, at, r#"{"W":{"status":"running","pendingRequestCount":1}}"#, "{}", 2.0)
+    let fresh = find_id(get(state, "work"), "W")
+    assert txt(fresh, "checkedAt") == at
+    assert get(get(get(fresh, "owner"), "seen"), "approvals") == "1"
+    let before = state.clone()
+    let _ = absorb_observations(mut state, "2026-11-02T00:15:00Z", r#"{"W":{"status":"running","pendingRequestCount":1}}"#, "{}", 2.0)
+    assert before == state
+}
+
+test "pending releases flag head drift and wait for every work and PR to land" {
+    let state = r#"{"work":[{"id":"W","state":"ready"}],"landings":[{"id":"L","state":"released","work":["W"],"prs":[{"url":"u","head":"aa","base":"main"}]}]}"#
+    let notes: Vec<str> = []
+    refresh_releases(mut state, r#"{"u":{"state":"OPEN","headRefOid":"bb","baseRefName":"main"}}"#, mut notes)
+    assert notes.len() == 1
+    assert notes[0].contains("cancelling")
+    let forge = r#"{"u":{"state":"MERGED"}}"#
+    refresh_releases(mut state, forge, mut notes)
+    assert txt(find_id(get(state, "landings"), "L"), "state") == "released"
+    upsert(mut state, "work", r#"{"id":"W","state":"landed"}"#)
+    refresh_releases(mut state, forge, mut notes)
+    assert txt(find_id(get(state, "landings"), "L"), "state") == "landed"
+}
+
+test "partial withdrawal keeps a merged lower layer and invalidates the moved upper head" {
+    let state = release_fixture()
+    let at = "2026-11-01T12:00:00Z"
+    let _ = release_set(mut state, ["land", "--work", "W1"], at)?
+    let landing = find_id(get(state, "landings"), "L1")
+    set(mut landing, "state", "withdrawn")
+    upsert(mut state, "landings", landing)
+    validate(state)?
+    let forge = r#"{
+        "https://github.com/org/project/pull/10":{"state":"MERGED"},
+        "https://github.com/org/project/pull/11":{"state":"OPEN","headRefOid":"newhead","baseRefName":"main","autoMergeRequest":null,"isInMergeQueue":false}
+    }"#
+    let notes: Vec<str> = []
+    reconcile_release(mut state, landing, at, forge, mut notes)?
+    validate(state)?
+    let row = find_id(get(state, "work"), "W1")
+    let layers = get(row, "layers")
+    assert txt(row, "state") == "in-review"
+    assert txt(find_id(layers, "A"), "status") == "merged"
+    assert txt(find_id(layers, "B"), "status") == "open"
+    assert txt(find_id(layers, "B"), "head") == "newhead"
+    assert txt(find_id(layers, "B"), "base") == "branch"
+}
+
+test "a half hour stale window refreshes after fifteen minutes" {
+    assert !refresh_needed("2026-01-01T00:00:00Z","2026-01-01T00:14:59Z",0.5)
+    assert refresh_needed("2026-01-01T00:00:00Z","2026-01-01T00:15:00Z",0.5)
+}

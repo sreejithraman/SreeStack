@@ -1,0 +1,64 @@
+namespace coord
+
+fn inventory_repo(folder: str) needs { std.sys.Fs, std.sys.Process } fails { Refused, std.sys.IoError } {
+    std.sys.Fs.create_dir(folder)?
+    let _ = git(folder, ["init", "-q"])?
+    let _ = git(folder, ["config", "user.name", "Inventory Test"])?
+    let _ = git(folder, ["config", "user.email", "test@example.invalid"])?
+    let _ = git(folder, ["config", "commit.gpgsign", "false"])?
+}
+
+test "programs keeps invalid records and dirty containers, including reopened sites" {
+    provide { std.sys.Host } {
+        let temp = std.r#test.TempDir.with_prefix("inventory")?
+        defer std.r#test.TempDir.close(move temp)?
+        let root = temp.path()
+        let at = "2026-12-01T00:00:00Z"
+        let args: Vec<str> = ["programs", "--root", root.clone(), "--json"]
+        assert get(inventory(args, at)?, "programs") == "[]"
+        let folder = "$root/project/record"
+        std.sys.Fs.create_dir("$root/project")?
+        inventory_repo(folder)?
+        let state = r#"{"title":"Launch","goal":"Ship","chief":"Lead","next":"Finish","request":{"text":"Build"},"grant":{"heartbeat":"None (program done)","date":"2026-12-01T00:00:00Z"},"work":[{"id":"W1","title":"Ship","repo":"example/app","kind":"outcome","finishLine":"land","checkedAt":"2026-12-01T00:00:00Z","state":"scrapped"}],"decisions":[]}"#
+        create(folder, state, "init")?
+        let site = "$root/project/site/.sites-checkout"
+        std.sys.Fs.create_dir("$root/project/site")?
+        inventory_repo(site)?
+        std.sys.Fs.create_dir("$root/broken")?
+        std.sys.write_text("$root/broken/program.json", "{}")?
+        let rows = items(get(inventory(args, at)?, "programs"))
+        assert rows.len() == 2
+        assert get(rows[0], "readyToPrune") == "false"
+        assert txt(rows[0], "error").contains("standalone git")
+        assert get(rows[1], "readyToPrune") == "true"
+        assert get(rows[1], "hasSite") == "true"
+        assert get(rows[1], "allTerminal") == "true"
+        std.sys.write_text("$site/index.html", "draft")?
+        assert inventory(["programs", "--root", root.clone()], at)?.contains("prune=keep | site | site-dirty")
+        std.sys.write_text("$root/project/notes", "keep")?
+        std.sys.Fs.remove("$folder/program.json")?
+        let dirty_rows = items(get(inventory(args, at)?, "programs"))
+        assert get(dirty_rows[1], "readyToPrune") == "false"
+        assert get(dirty_rows[1], "keepReasons") == r#"["record-dirty","site-dirty","extra=notes"]"#
+    }
+}
+
+test "legacy programs list committed work and retain an active heartbeat" {
+    provide { std.sys.Host } {
+        let temp = std.r#test.TempDir.with_prefix("inventory-legacy")?
+        defer std.r#test.TempDir.close(move temp)?
+        let root = temp.path()
+        let at = "2026-12-01T00:00:00Z"
+        let folder = "$root/legacy"
+        let args: Vec<str> = ["programs", "--root", root.clone(), "--json"]
+        inventory_repo(folder)?
+        let state = r#"{"title":"Launch","goal":"Ship","chief":"Lead","next":"Finish","request":{"text":"Build"},"grant":{"heartbeat":"10m job","date":"2026-12-01T00:00:00Z"},"work":[{"id":"W1","title":"Ship","repo":"example/app","kind":"outcome","finishLine":"land","checkedAt":"2026-12-01T00:00:00Z","state":"building","owner":{"name":"Owner","start":"adopted","route":"report","session":"t3-thread://worker","seen":{"state":"running","at":"2026-12-01T00:00:00Z"}}}],"decisions":[]}"#
+        create(folder, state, "init")?
+        let _ = run("ln", ["-s", folder.clone(), "$root/alias"])?
+        let rows = items(get(inventory(args, at)?, "programs"))
+        assert rows.len() == 1
+        assert txt(rows[0], "verdict") == "working"
+        assert txt(rows[0], "state") == "$folder/program.json"
+        assert get(rows[0], "keepReasons") == r#"["verdict=working","heartbeat=10m job"]"#
+    }
+}

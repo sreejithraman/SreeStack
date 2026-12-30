@@ -1,0 +1,492 @@
+namespace coord
+
+priv fn update_events(pending: str) -> str {
+    let visual: Vec<str> = []
+    let batch: Vec<str> = []
+    for key in keys(pending) {
+        let event = get(pending, key)
+        if txt(event, "kind") == "visual" {
+            visual.push(txt(event, "id"))
+        } else {
+            batch.push(event)
+        }
+    }
+    if visual.len() >= 2 || (visual.len() == 1 && !get(pending, "complete").is_empty()) {
+        visual.sort()
+        let review = r#"{"kind":"review"}"#
+        put(mut review, "work", std.json.encode(visual))
+        batch.push(review)
+    }
+    array(batch)
+}
+
+priv fn update_due(data: str, seconds: i64) -> str {
+    if items(update_events(get(data, "pending"))).is_empty() { return "" }
+    let lease = get(data, "lease")
+    if lease == "null" || lease.is_empty() { return "claim" }
+    let at = std.num.parse_f64(get(lease, "at")) ?? 0.0
+    if !keys(get(lease, "snapshot")).is_empty() || seconds.to_f64() - at > 1800.0 {
+        return "check-delivery"
+    }
+    ""
+}
+
+priv fn update_has_image(folder: str, row: str) -> bool needs { std.sys.Fs, std.sys.Process } fails { Refused } {
+    if !items(get(get(row, "pictures"), "images")).is_empty() { return true }
+    for group in ["options", "results"] {
+        for entry in items(get(row, group)) {
+            if !txt(entry, "image").is_empty() { return true }
+        }
+    }
+    for path in visual_files(folder, "work", txt(row, "id"))? {
+        if !path.ends_with("/reply.txt") { return true }
+    }
+    false
+}
+
+priv fn update_item(kind: str, id: str) -> str {
+    let event = "{}"
+    set(mut event, "kind", kind)
+    set(mut event, "id", id)
+    event
+}
+
+priv fn update_facts(folder: str, state: str, previous: str, done: bool) -> str needs { std.sys.Fs, std.sys.Process } fails { Refused } {
+    let current = "{}"
+    for decision in items(get(state, "decisions")) {
+        if txt(decision, "status") == "open" {
+            let id = txt(decision, "id")
+            let event = update_item("decision", id)
+            set(mut event, "revision", revision(decision))
+            put(mut current, "decision/$id", event)
+        }
+    }
+    let work = items(get(state, "work"))
+    let stopped = done && !work.is_empty()
+    for row in work {
+        let id = txt(row, "id")
+        let phase = txt(row, "state")
+        if !at_stop(row) { stopped = false }
+        if phase == "landed" || phase == "done" {
+            put(mut current, "finished/$id", "null")
+            if update_has_image(folder, row)? {
+                put(mut current, "visual/$id", update_item("visual", id))
+            }
+        } else if phase != "scrapped" && (!get(previous, "finished/$id").is_empty() || !get(previous, "regression/$id").is_empty()) {
+            put(mut current, "regression/$id", update_item("regression", id))
+        }
+    }
+    if stopped { put(mut current, "complete", r#"{"kind":"complete"}"#) }
+    current
+}
+
+priv fn update_stale(mut pending: str, current: str) {
+    for key in keys(pending) {
+        let event = get(pending, key)
+        if txt(event, "kind") == "confirmation" {
+            let id = txt(event, "id")
+            let decision = get(current, "decision/$id")
+            if decision.is_empty() || txt(decision, "revision") != txt(event, "revision") {
+                put(mut pending, key, "")
+            }
+        }
+    }
+}
+
+priv fn update_changed(a: str, b: str) -> bool {
+    if a == b { return false }
+    a.is_empty() || b.is_empty() || sorted_dump(a) != sorted_dump(b)
+}
+
+priv fn update_scan_state(mut data: str, current: str, state: str) fails { Refused } {
+    let previous = get(data, "previous")
+    let pending = get(data, "pending")
+    if !get(previous, "complete").is_empty() && get(current, "complete").is_empty() {
+        put(mut data, "lease", "null")
+    }
+    for key in keys(previous) {
+        if get(current, key).is_empty() { put(mut pending, key, "") }
+    }
+    for key in keys(current) {
+        let event = get(current, key)
+        if event != "null" && update_changed(event, get(previous, key)) {
+            put(mut pending, key, event)
+        }
+    }
+    if !get(pending, "complete").is_empty() {
+        set(mut data, "completionRevision", sha256(layout(state)?))
+    }
+    let staged = get(data, "staged")
+    for key in keys(staged) { put(mut pending, key, get(staged, key)) }
+    update_stale(mut pending, current)
+    put(mut data, "staged", "{}")
+    put(mut data, "pending", pending)
+    put(mut data, "previous", current)
+    if items(update_events(pending)).is_empty() { put(mut data, "lease", "null") }
+}
+
+priv fn update_stage(mut data: str, identity: str, slot: str, event: str) {
+    let flags = items(get(data, "flags"))
+    if string_member(flags, identity) { return }
+    flags.push(quote(identity))
+    let staged = get(data, "staged")
+    put(mut staged, slot, event)
+    put(mut data, "flags", array(flags))
+    put(mut data, "staged", staged)
+}
+
+priv fn update_flag(mut data: str, state: str, args: Vec<str>) fails { Refused } {
+    let kind = arg(args, "--kind")
+    let id = arg(args, "--work")
+    let key = arg(args, "--key")
+    let valid = (kind == "milestone" || kind == "risk") && key.len() > 0 && key.len() <= 64
+    for c in key.chars() {
+        if !(c >= 97 && c <= 122 || c >= 48 && c <= 57 || c == 45) { valid = false }
+    }
+    if !valid { fail Refused { message: "Use a stable event key and milestone or risk" } }
+    if find_id(get(state, "work"), id).is_empty() { fail Refused { message: "Reference a committed work ID" } }
+    let event = update_item(kind, id)
+    set(mut event, "key", key)
+    let identity = "$kind/$id/$key"
+    update_stage(mut data, identity, identity, event)
+}
+
+priv fn update_request(mut data: str, folder: str, state: str, key: str) needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { Refused } {
+    let name = std.path.file_name(std.path.parent(folder) ?? "") ?? ""
+    let receipt = verify_submission(name, key)?
+    let msg = get(receipt, "submission")
+    let id = txt(msg, "item")
+    let decision = find_id(get(state, "decisions"), id)
+    if txt(msg, "action") != "answer" || txt(decision, "status") != "open" || txt(receipt, "chief") != txt(state, "chief") {
+        fail Refused { message: "Expected a current answer for this program" }
+    }
+    let event = update_item("confirmation", id)
+    set(mut event, "key", key)
+    set(mut event, "revision", revision(decision))
+    update_stage(mut data, "confirmation/$key", "confirmation/$id", event)
+}
+
+priv fn update_read(mut data: str, folder: str, state: str) -> str needs { std.sys.Fs, std.sys.Process } fails { Refused } {
+    let lease = get(data, "lease")
+    if lease == "null" || !get(lease, "snapshot").is_empty() { return "null" }
+    let pending = get(data, "pending")
+    let previous = get(data, "previous")
+    if !get(pending, "complete").is_empty() && txt(data, "completionRevision") != sha256(layout(state)?) {
+        put(mut pending, "complete", "")
+        put(mut previous, "complete", "")
+        put(mut data, "previous", previous)
+    }
+    let current = update_facts(folder, state, previous, !get(previous, "complete").is_empty())?
+    for key in keys(pending) {
+        if !get(previous, key).is_empty() && update_changed(get(pending, key), get(current, key)) {
+            put(mut pending, key, "")
+        }
+    }
+    update_stale(mut pending, current)
+    put(mut data, "pending", pending)
+    let batch = update_events(pending)
+    let review = false
+    for event in items(batch) {
+        if txt(event, "kind") == "review" { review = true }
+    }
+    let snapshot = "{}"
+    for key in keys(pending) {
+        let event = get(pending, key)
+        if review || txt(event, "kind") != "visual" { put(mut snapshot, key, event) }
+    }
+    let answer = "{}"
+    put(mut answer, "events", batch)
+    put(mut answer, "token", get(lease, "token"))
+    put(mut lease, "snapshot", snapshot)
+    put(mut data, "lease", if items(batch).is_empty() { "null" } else { lease })
+    answer
+}
+
+priv fn update_ack(mut data: str, token: str, confirm: bool) fails { Refused } {
+    let lease = get(data, "lease")
+    if token.is_empty() || token != txt(lease, "token") { fail Refused { message: "Stale delivery token" } }
+    if confirm {
+        let snapshot = get(lease, "snapshot")
+        if keys(snapshot).is_empty() { fail Refused { message: "The conversation has not read this batch" } }
+        let pending = get(data, "pending")
+        for key in keys(snapshot) {
+            if !update_changed(get(pending, key), get(snapshot, key)) { put(mut pending, key, "") }
+        }
+        put(mut data, "pending", pending)
+    }
+    put(mut data, "lease", "null")
+}
+
+priv fn update_optional(value: str) -> str {
+    if value.is_empty() { "null" } else { quote(value) }
+}
+
+priv fn update_status(data: str, seconds: i64) -> str {
+    let output = "{}"
+    let lease = get(data, "lease")
+    let snapshot = get(lease, "snapshot")
+    put(mut output, "task", get(data, "task"))
+    put(mut output, "coordinator", get(data, "coordinator"))
+    put(mut output, "token", update_optional(txt(lease, "token")))
+    put(mut output, "due", update_optional(update_due(data, seconds)))
+    put(mut output, "events", update_events(get(data, "pending")))
+    put(mut output, "batch", if snapshot.is_empty() { "null" } else { update_events(snapshot) })
+    output
+}
+
+priv fn update_require(id: str) needs { std.sys.Env } fails { Refused } {
+    if !chief_matches(std.sys.Env.var("T3CODE_THREAD_ID") ?? "", id) {
+        fail Refused { message: "Wrong T3 thread for this operation" }
+    }
+}
+
+priv fn update_bind(mut data: str, folder: str, state: str, task: str) needs { std.sys.Env, std.sys.Process } fails { Refused } {
+    let ops = chief_thread_id(txt(state, "chief"))
+    let pin = txt(task, "boundThreadId")
+    update_require(pin)?
+    if !keys(data).is_empty() || !items(get(state, "work")).is_empty() || !items(get(state, "decisions")).is_empty()
+        || ops.is_empty() || chief_matches(pin, ops)
+        || !git(folder, ["status", "--porcelain", "--", "program.json"])?.trim().is_empty()
+        || git(folder, ["rev-list", "--count", "HEAD"])?.trim() != "1" {
+        fail Refused { message: "Bind once to an empty, committed program with separate Operations" }
+    }
+    let task_id = txt(task, "scheduledTaskId")
+    let allowed_policy: Vec<str> = ["", "false", "null"]
+    let paused: Vec<str> = ["", "null", quote("")]
+    if get(task, "enabled") != "false" || txt(task, "sendMode") != "queue"
+        || !allowed_policy.contains(get(task, "blockedByPolicy"))
+        || get(task, "freshSession") != "false" || txt(get(task, "schedule"), "type") != "interval"
+        || task_id.is_empty() || !paused.contains(get(task, "nextRunAt")) {
+        fail Refused { message: "Expected a paused, queued automation bound to this conversation" }
+    }
+    data = r#"{"previous":{},"pending":{},"staged":{},"flags":[],"lease":null}"#
+    set(mut data, "operations", ops)
+    set(mut data, "coordinator", pin)
+    set(mut data, "task", task_id)
+}
+
+priv fn update_action(mut data: str, folder: str, state: str, action: str, args: Vec<str>, done: bool, task: str) -> str
+    needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Random, std.sys.Clock } fails { Refused } {
+    if action == "bind" {
+        update_bind(mut data, folder, state, task)?
+        return ""
+    }
+    if txt(data, "operations").is_empty() || chief_thread_id(txt(state, "chief")) != txt(data, "operations") {
+        fail Refused { message: "Missing ensemble binding or Operations changed. Check the route before dispatch." }
+    }
+    let seconds = std.sys.Clock.wall().ns / 1000000000
+    if action == "reminder" {
+        let due = update_due(data, seconds)
+        if due.is_empty() && get(data, "lease") != "null" { return "in-flight" }
+        return due
+    }
+    update_require(txt(data, if action == "read" { "coordinator" } else { "operations" }))?
+    if action == "scan" {
+        let current = update_facts(folder, state, get(data, "previous"), done)?
+        update_scan_state(mut data, current, state)?
+        return update_due(data, seconds)
+    } else if action == "request" {
+        update_request(mut data, folder, state, arg(args, "--key"))?
+    } else if action == "flag" {
+        update_flag(mut data, state, args)?
+    } else if action == "claim" {
+        if update_due(data, seconds) != "claim" { return "null" }
+        let token = try { std.Uuid.v4()?.text().replace("-", "") } catch {
+            _ => fail Refused { message: "Could not generate a delivery token" }
+        }
+        let lease = "{}"
+        set(mut lease, "token", token)
+        put(mut lease, "at", std.json.encode(seconds))
+        put(mut data, "lease", lease)
+    } else if action == "read" {
+        return update_read(mut data, folder, state)?
+    } else if action == "confirm" || action == "retry" {
+        update_ack(mut data, arg(args, "--token"), action == "confirm")?
+        return update_optional(update_due(data, seconds))
+    } else if action != "status" {
+        fail Refused { message: "Unknown updates command" }
+    }
+    update_status(data, seconds)
+}
+
+priv fn update_base(folder: str) -> str needs { std.sys.Process } fails { Refused } {
+    let dir = git(folder, ["rev-parse", "--absolute-git-dir"])?.trim()
+    if dir.is_empty() { fail Refused { message: "No program metadata directory" } }
+    "$dir/coordinator-updates"
+}
+
+pub fn updates_bound(folder: str) -> bool needs { std.sys.Fs, std.sys.Process } fails { Refused } {
+    let base = update_base(folder)?
+    try { std.sys.Fs.exists("${base}.json")? } catch {
+        _ => fail Refused { message: "Cannot check ensemble binding" }
+    }
+}
+
+priv fn update_transaction(folder: str, state: str, action: str, args: Vec<str>, done: bool, task: str) -> str
+    needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Random, std.sys.Clock } fails { Refused } {
+    let base = update_base(folder)?
+    let path = "${base}.json"
+    try {
+        if !std.sys.Fs.exists(path)? && (action == "scan" || action == "reminder") { return "" }
+        let fd = std.sys.Fs.open("${base}.lock", .ReadWriteCreateNoFollow)?
+        defer std.sys.Fs.close_quiet(move fd)
+        std.sys.Fs.lock(fd, .Exclusive)?
+        let before = if std.sys.Fs.exists(path)? { std.sys.Fs.read_text(path)?.trim() } else { "{}" }
+        let _ = std.json.Doc.parse(before)?
+        if !before.starts_with("{") { fail Refused { message: "Invalid ensemble binding" } }
+        let data = before.clone()
+        let record = if state.is_empty() { committed(folder)? } else { state.clone() }
+        let answer = update_action(mut data, folder, record, action, args, done, task)?
+        if data != before { std.sys.write_text(path, "$data\n")? }
+        answer
+    } catch {
+        Refused { message } => fail Refused { message }
+        _ => fail Refused { message: "Cannot lock, read or save the ensemble updates file" }
+    }
+}
+
+pub fn updates_reminder(folder: str, state: str) -> str
+    needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Random, std.sys.Clock } fails { Refused } {
+    update_transaction(folder, state, "reminder", [], false, "")?
+}
+
+pub fn updates_scan(folder: str, state: str, done: bool) -> str
+    needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Random, std.sys.Clock } fails { Refused } {
+    update_transaction(folder, state, "scan", [], done, "")?
+}
+
+priv fn site_wrap(page: str, refresh: str) -> str fails { Refused } {
+    if !page.contains("</head>") || !page.contains("</body>") || page.contains("name=\"chief-version\"") {
+        fail Refused { message: "--page must be the renderer's HTML, before Sites preparation" }
+    }
+    let scripts = page.split("<script>")
+    if scripts.len() != 2 || !scripts[1].contains("</script>") {
+        fail Refused { message: "--page must contain the renderer's single inline view script" }
+    }
+    let opener = r#"<script>
+(() => {
+  const intervals = [];
+  const setInterval = (...args) => {
+    const timer = window.setInterval(...args);
+    intervals.push(timer);
+    return timer;
+  };
+  document.addEventListener('chief:replace', () => {
+    saveView();
+    intervals.forEach(clearInterval);
+  }, {once: true});
+"#
+    let stop = scripts[1].find("</script>") ?? 0
+    let wrapped = "${scripts[0]}$opener${scripts[1][0..stop]}\n})();\n${scripts[1][stop..scripts[1].len()]}"
+    let end = wrapped.find("</body>") ?? wrapped.len()
+    "${wrapped[0..end]}<script>\n$refresh</script>\n${wrapped[end..wrapped.len()]}"
+}
+
+pub fn site_images(page: str) -> Vec<str> fails { Refused } {
+    let result: Vec<str> = []
+    let chunks = page.split("<img ")
+    for i in 1..chunks.len() {
+        let tag = chunks[i].split(">")[0].clone()
+        let src = tag.split("src=\"")
+        if src.len() < 2 { continue }
+        let path = src[1].split("\"")[0].clone()
+        if !path.starts_with("files/") { continue }
+        let file = path[6..path.len()].clone()
+        if file.is_empty() || file.contains("/") || file.contains("\\") || file == "." || file == ".." {
+            fail Refused { message: "Image must be a file immediately under files/" }
+        }
+        if !result.contains(path) { result.push(path) }
+    }
+    result
+}
+
+priv fn site_repo(path: str) -> str needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
+    let dir = path.clone()
+    while !std.sys.Fs.exists(dir)? {
+        let .Ok(parent) = try std.path.parent(dir) else { return "" }
+        if parent == dir { return "" }
+        dir = parent
+    }
+    if std.sys.Fs.stat(dir)?.kind != .Dir { dir = std.path.parent(dir) ?? dir.clone() }
+    let root = (git(dir, ["rev-parse", "--show-toplevel"]) ?? "").trim()
+    if !root.is_empty() { return std.sys.Fs.resolve(root)? }
+    let meta = (git(dir, ["rev-parse", "--absolute-git-dir"]) ?? "").trim()
+    if meta.is_empty() { return "" }
+    let resolved = std.sys.Fs.resolve(meta)?
+    if resolved.ends_with("/.git") { return std.path.parent(resolved) ?? resolved.clone() }
+    resolved
+}
+
+priv fn site_prepare(root: str, args: Vec<str>) -> str
+    needs { std.sys.Fs, std.sys.Process } fails { Refused, std.sys.IoError, std.Malformed } {
+    let path = std.sys.Fs.resolve(arg(args, "--page"))?
+    let folder = std.path.parent(path) ?? ""
+    let out = arg(args, "--output")
+    if out.is_empty() {
+        if !folder.ends_with("/record") {
+            fail Refused { message: "--output is required unless --page is inside a program's record/ folder" }
+        }
+        out = "$folder/../site/dist"
+    }
+    let dist = std.sys.Fs.resolve(out)?
+    let source_repo = site_repo(folder)?
+    let dest_repo = site_repo(dist)?
+    if (!source_repo.is_empty() && (dist == source_repo || dist.starts_with("$source_repo/")))
+        || (!dest_repo.is_empty() && (std.sys.Fs.exists("$dest_repo/program.json")?
+            || (try git(dest_repo, ["cat-file", "-e", "HEAD:program.json"])).is_ok())) {
+        fail Refused { message: "--output must be outside the program record git repo. Use a sibling site/dist directory." }
+    }
+    for file in ["index.html", "chief-refresh.js", "chief-version.json"] {
+        if path == "$dist/$file" { fail Refused { message: "--output must not overwrite the rendered input page" } }
+    }
+    let refresh = std.sys.Fs.read_text("$root/assets/chief-refresh.js")?
+    let page = site_wrap(std.sys.Fs.read_text(path)?, refresh)?
+    let version = sha256(page)
+    let head = page.find("</head>") ?? page.len()
+    let html = "${page[0..head]}<meta name=\"chief-version\" content=\"$version\">\n${page[head..page.len()]}"
+    let images = site_images(page)?
+    std.sys.Fs.make_dir_all(dist)?
+    if !images.is_empty() {
+        std.sys.Fs.make_dir_all("$dist/files")?
+        if std.sys.Fs.resolve("$dist/files")? != "$dist/files" {
+            fail Refused { message: "Cannot copy images to a linked files directory" }
+        }
+        for image in images {
+            if std.sys.Fs.resolve("$folder/$image")? != "$folder/$image" {
+                fail Refused { message: "Cannot copy linked images" }
+            }
+            std.sys.Fs.write("$dist/$image", std.sys.Fs.read("$folder/$image")?)?
+        }
+    }
+    std.sys.write_text("$dist/index.html", html)?
+    if std.sys.Fs.exists("$dist/chief-refresh.js")? { std.sys.Fs.remove("$dist/chief-refresh.js")? }
+    std.sys.write_text("$dist/chief-version.json", "{\"version\": \"$version\"}\n")?
+    version
+}
+
+pub fn updates(args: Vec<str>, root: str) -> i32
+    needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Random, std.sys.Stdio, std.sys.Clock } fails { Refused } {
+    try {
+        if args[0] == "prepare-sites" {
+            if arg(args, "--page").is_empty() { fail Refused { message: "Missing --page" } }
+            let version = site_prepare(root, args)?
+            std.sys.Stdio.write_out("$version\n")?
+        } else {
+            let action = args.get_cloned(1) ?? ""
+            let choices: Vec<str> = ["bind", "flag", "request", "claim", "read", "confirm", "retry", "status"]
+            let state = arg(args, "--state")
+            if !choices.contains(action) || state.is_empty() { fail Refused { message: "Expected an updates command and --state" } }
+            let path = std.sys.Fs.resolve(state)?
+            if !path.ends_with("/program.json") { fail Refused { message: "Expected program.json" } }
+            let folder = std.path.parent(path) ?? ""
+            let task = if action == "bind" { std.sys.Stdio.read_all_bytes(std.u64.MAX)?.to_str()? } else { "" }
+            let output = update_transaction(folder, "", action, args, false, task)?
+            if !output.is_empty() { std.sys.Stdio.write_out("$output\n")? }
+        }
+        0
+    } catch {
+        Refused { message } => fail Refused { message }
+        std.sys.IoError { path, kind } => fail Refused { message: "$path: $kind" }
+        std.Malformed { .. } => fail Refused { message: "Invalid UTF-8 text" }
+    }
+}
