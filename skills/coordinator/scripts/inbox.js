@@ -854,7 +854,7 @@ function graphView({Progress},project) {
     el(legend,'span',label,'graph-'+key)
   let current = nodes.find(n=>n.key===saved?.selection) || nodes[0]
   const fit = ()=>Math.min(1,viewport.clientWidth/width,viewport.clientHeight/height)
-  let scale = Math.max(.72,fit()), x = 0, y = 0
+  let scale = Math.max(.6,fit()), x = 0, y = 0
   function center(n) {
     x = (viewport.clientWidth-width*scale)/2
     y = (viewport.clientHeight-height*scale)/2
