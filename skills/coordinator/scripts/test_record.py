@@ -652,6 +652,13 @@ class StatusTests(RecordCase):
         for key, count in counts.items():
             self.assertIn(f'<dd data-count="{key}">{count}</dd>', page)
 
+    def test_failed_shadow_does_not_commit_refresh(self):
+        before = self.commits()
+        with mock.patch("engine.run_engine", side_effect=ValueError("engine unavailable")):
+            result = self.run_record("status", "--shadow", "--next", "New action")
+        self.assertIn("engine unavailable", result.stderr)
+        self.assertEqual(self.commits(), before)
+
     def test_status_records_forge_facts_and_checks_only_what_it_read(self):
         w1 = work(self.state, "W1")["layers"]
         self.serve(prs={w1[0]["url"]: {"state": "OPEN", "isDraft": False, "headRefOid": "4d1c9e2" + "0" * 33, "baseRefName": "main"},

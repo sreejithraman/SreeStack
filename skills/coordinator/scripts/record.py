@@ -2282,14 +2282,14 @@ def check_status(args, record, read_pr, read_thread):
     threads = read_owners(state, read_thread)
     notes = observe(state, at, read_pr, threads, args.stale_hours)
     set_next(state, args.next)
-    if state != before:
-        summary = "; ".join(notes[:3]) + (f"; {len(notes) - 3} more" if len(notes) > 3 else "")
-        record.save(state, f"status: {summary or 'checked'}")
     result = assess(state, at, threads, args.stale_hours)
     if getattr(args, "shadow", False):
         from engine import shadow
         result["shadow"] = shadow(state, threads, result)
         print("Blood comparison:", json.dumps(result["shadow"]))
+    if state != before:
+        summary = "; ".join(notes[:3]) + (f"; {len(notes) - 3} more" if len(notes) > 3 else "")
+        record.save(state, f"status: {summary or 'checked'}")
     if resume_cue := record.track_running(state, len(result["working"])):
         notes.append(resume_cue)
     if result["verdict"] != "done" and (chief_note := check_chief_thread(state, read_thread)):
