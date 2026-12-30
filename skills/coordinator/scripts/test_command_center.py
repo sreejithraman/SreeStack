@@ -927,6 +927,15 @@ class PrivateInboxTests(CommandCenterCase):
         page.run("document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'/',bubbles:true}))")
         self.assertEqual(page.run("location.hash"), "#search")
 
+    def test_graph_without_iterator_helpers_keeps_compact_work(self):
+        page = self.open_page(DESKTOP, """
+          delete Iterator.prototype.map
+          window.fetch=async()=>({ok:true,json:async()=>[{name:'one',title:'Atlas',decisions:[],work:[
+            {id:'A',title:'Cache',state:'building'},{id:'B',title:'Map',state:'planned',blockedBy:['A']}]}]})
+        """)
+        page.click('#views a[href="#topology"]')
+        self.assertEqual(page.run("document.querySelectorAll('.diagram .node').length"), 2)
+
     def test_graph_switches_to_agent_tree_and_zooms_with_wheel(self):
         page = self.open_page(DESKTOP, """
           window.fetch=async()=>({ok:true,json:async()=>[{name:'one',title:'Atlas',decisions:[],work:[
@@ -936,7 +945,12 @@ class PrivateInboxTests(CommandCenterCase):
         """)
         page.click('#views a[href="#topology"]')
         page.click('.graph-node[data-work="B"]')
-        page.click('[aria-label="Group by agent"]')
+        page.run("""document.querySelector('.graph-window').dispatchEvent(
+            new WheelEvent('wheel',{deltaY:-160,clientX:560,clientY:480,bubbles:true,cancelable:true}))
+            document.querySelector('[aria-label="Group by agent"]').click()
+            new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true))))""")
+        self.assertEqual(page.run("document.querySelector('.graph-scale').textContent"),
+                         page.run("Math.round(100*document.querySelector('.graph-window').__zoom.k)+'%'"))
         self.assertEqual(page.run("document.querySelectorAll('.graph-group').length"), 3)
         self.assertIn("Unassigned", page.text())
         self.assertEqual(page.run("document.querySelectorAll('.graph-node').length"), 3)
@@ -951,6 +965,21 @@ class PrivateInboxTests(CommandCenterCase):
         page.click('[aria-label="Show dependencies"]')
         self.assertEqual(page.run("document.querySelectorAll('.graph-edge').length"), 1)
         self.assertEqual(page.run("pageErrors"), [])
+
+    def test_dependency_routes_clear_all_unrelated_cards(self):
+        page = self.open_page((1080,800), """
+          const work=[[],[],['A','B'],['A'],['A','B','D']].map((blockedBy,i)=>
+            ({id:'ABCDE'[i],title:'ABCDE'[i],state:'planned',blockedBy}))
+          window.fetch=async()=>({ok:true,json:async()=>[{name:'one',title:'One',decisions:[],work}]})
+        """)
+        page.click('#views a[href="#topology"]')
+        self.assertEqual(page.run("document.querySelectorAll('.graph-edge').length"), 6)
+        self.assertTrue(page.run("""
+          const cards=[...document.querySelectorAll('.graph-node')]
+          const edges=[...document.querySelectorAll('.graph-edge')]
+          edges.every(edge=>Array.from({length:201},(_,i)=>edge.getPointAtLength(edge.getTotalLength()*i/200))
+            .every(p=>cards.every(c=>p.x<=c.offsetLeft+1 || p.x>=c.offsetLeft+c.offsetWidth-1 ||
+              p.y<=c.offsetTop+1 || p.y>=c.offsetTop+c.offsetHeight-1)))"""))
 
     def test_long_edges_leave_the_middle_column_clear(self):
         page = self.open_page((1080,800), """

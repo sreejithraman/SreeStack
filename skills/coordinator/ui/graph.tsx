@@ -1,12 +1,4 @@
-import {
-  graph,
-  sugiyama,
-  layeringLongestPath,
-  coordGreedy,
-  tweakSugiyama,
-  tweakShape,
-  shapeTopBottom,
-} from 'd3-dag'
+import { graph, sugiyama, layeringLongestPath, coordGreedy, tweakDirection } from 'd3-dag'
 import { hierarchy, tree } from 'd3-hierarchy'
 import { select } from 'd3-selection'
 import { zoom, zoomIdentity, type D3ZoomEvent, type ZoomBehavior, type ZoomTransform } from 'd3-zoom'
@@ -86,25 +78,31 @@ function dependencies(cards: Card[], edges: Edge[], top: number) {
   const dag = graph<Card, Edge>()
   const nodes = new Map(cards.map((card) => [card, dag.node(card)]))
   for (const edge of edges) dag.link(nodes.get(edge.from)!, nodes.get(edge.to)!, edge)
-  // Lay out left to right by transposing the layout's axes.
-  const size: [number, number] = [cardHeight, cardWidth]
   const bounds = sugiyama()
     .layering(layeringLongestPath())
     .coord(coordGreedy())
-    .nodeSize(size)
+    .nodeSize([cardHeight, cardWidth])
     .gap([40, 60])
-    .tweaks([tweakSugiyama<Card, Edge>(size), tweakShape<Card, Edge>(size, shapeTopBottom)] as const)(dag)
+    .tweaks([tweakDirection('LR')] as const)(dag)
   for (const node of dag.nodes()) {
-    node.data.x = node.y - cardWidth / 2 + 20
-    node.data.y = node.x - cardHeight / 2 + top + 20
+    node.data.x = node.x - cardWidth / 2 + 20
+    node.data.y = node.y - cardHeight / 2 + top + 20
   }
   for (const link of dag.links()) {
-    const direction = link.source.y < link.target.y ? 1 : -1
-    const points = link.points.map(([y, x]) => [x + 20, y + top + 20])
+    const direction = link.source.x < link.target.x ? 1 : -1
+    const half = (direction * cardWidth) / 2
+    // Cross each intermediate column at the free row D3 reserved for this edge.
+    const points = link.points.flatMap(([x, y], i) => {
+      const enter = [x + 20 - half, y + top + 20]
+      const exit = [x + 20 + half, y + top + 20]
+      if (i === 0) return [exit]
+      if (i === link.points.length - 1) return [enter]
+      return [enter, exit]
+    })
     link.data.path =
       'M' + points.join(' L') + ` m${-7 * direction} -4 l${6 * direction} 4 ${-6 * direction} 4`
   }
-  return { width: bounds.height + 40, height: bounds.width + 40 }
+  return { width: bounds.width + 40, height: bounds.height + 40 }
 }
 
 type Mode = 'dependencies' | 'agents'
@@ -322,6 +320,15 @@ function DesktopTopology({
       .on('zoom', (e: D3ZoomEvent<HTMLDivElement, unknown>) => setCamera(e.transform))
     behavior.current = controller
     target.call(controller)
+    return () => {
+      target.on('.zoom', null)
+      controller.on('zoom', null)
+    }
+  }, [])
+  useLayoutEffect(() => {
+    const box = viewport.current!
+    const target = select(box)
+    const controller = behavior.current!
     const saved = previousView
     const initial =
       saved && saved.scope === scope && saved.bounds === bounds && saved.selection === selected.key
@@ -337,11 +344,7 @@ function DesktopTopology({
       controller.scaleExtent([fit(), 2]).transform(target, center(fit()))
     })
     observer.observe(box)
-    return () => {
-      observer.disconnect()
-      target.on('.zoom', null)
-      controller.on('zoom', null)
-    }
+    return () => observer.disconnect()
   }, [scope, bounds])
   useLayoutEffect(() => {
     previousView = { scope, selection: selected.key, bounds, camera }
@@ -491,7 +494,8 @@ export function Topology({
   wide: boolean
 }) {
   const [mode, setMode] = useState<Mode>('dependencies')
-  const graph = useMemo(() => topology(projects, mode, wide), [projects, mode, wide])
+  const interactive = wide && typeof Reflect.get(new Set().values(), 'map') === 'function'
+  const graph = useMemo(() => topology(projects, mode, interactive), [projects, mode, interactive])
   if (!graph.cards.length)
     return (
       <>
@@ -499,7 +503,7 @@ export function Topology({
         <p className="context">No work recorded yet.</p>
       </>
     )
-  return wide ? (
+  return interactive ? (
     <DesktopTopology mode={mode} setMode={setMode} key={project?.name} graph={graph} scope={project?.name} />
   ) : (
     <CompactTopology groups={graph.groups} />
