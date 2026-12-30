@@ -437,6 +437,10 @@ function browse(lists,project,historyOnly) {
   show()
 }
 
+const views = new Map([
+  ['#inbox', ['Inbox',home]],
+])
+
 function draw() {
   refreshPager = null
   const [path,query] = location.hash.split('?')
@@ -445,7 +449,20 @@ function draw() {
   const lists = queues(project?[project]:pages)
   document.title = 'Coordinator'
   for (const container of [scope,nav,content,tools]) container.replaceChildren()
-  scopeHeading(project,['#history','#search'].includes(path)?path:'#inbox')
+  const active = views.has(path)?path:'#inbox'
+  const bar = document.querySelector('#views')
+  bar.replaceChildren()
+  for (const [route,[label]] of views) {
+    const link = el(bar,'a',label)
+    link.href = route+suffix(project)
+    if (route===active) link.setAttribute('aria-current','page')
+    link.onclick = event=>{
+      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
+      event.preventDefault()
+      navigate(link.hash)
+    }
+  }
+  scopeHeading(project,['#history','#search'].includes(path)?path:active)
   for (const [route,label] of [['search','Search'],['history','History']]) {
     const action = control(tools,label,route,()=>openBrowse(route,project))
     el(action,'span',label)
@@ -471,7 +488,18 @@ function draw() {
     }
     history.replaceState(null,'','#inbox'+suffix(project))
   }
-  home(lists,project)
+  if (active==='#inbox') {
+    const reserved = lists.Inbox.filter(({d})=>d.escalation)
+    const focused = path==='#confirm'
+    if (reserved.length || focused) {
+      const filter = button(content,focused?'Show all decisions':'Needs T3 confirmation · '+reserved.length,
+        ()=>navigate((focused?'#inbox':'#confirm')+suffix(project)))
+      filter.id = 'focus-confirm'
+      filter.setAttribute('aria-pressed',String(focused))
+    }
+    if (focused) lists.Inbox = reserved
+  }
+  views.get(active)[1](lists,project)
 }
 const signature = list => JSON.stringify(list.map(({synced,...p})=>p))
 async function load(force=false) {

@@ -869,6 +869,17 @@ class ScrollTests(CommandCenterCase):
 
 
 class PrivateInboxTests(CommandCenterCase):
+    def test_view_inbox_filters_decisions_and_preserves_scope(self):
+        page = self.recommendation_page()
+        page.run("navigate('#inbox?project=app')")
+        self.assertEqual(page.run("document.querySelector('#views [aria-current]')?.hash"), "#inbox?project=app")
+        page.click('#focus-confirm')
+        self.assertIn("Publish?", page.text())
+        self.assertNotIn("Choose a?", page.text())
+        page.click('#focus-confirm')
+        self.assertIn("Choose a?", page.text())
+        self.assertNotIn("Choose c?", page.text())
+
     def setUp(self):
         self.set_up_site()
         scripts = Path(__file__).parent
