@@ -27,9 +27,7 @@ import time
 import unittest
 import zlib
 
-from render_dashboard import render
-from render_dashboard import ISO_TIME, content_name, revision
-from test_render_dashboard import decision, example, owner
+from dashboard_fixture import ISO_TIME, content_name, decision, example, owner, render, revision
 
 
 DESKTOP = (1280, 800)
@@ -369,12 +367,15 @@ def tearDownModule():
 
 
 class CommandCenterCase(unittest.TestCase):
-    def setUp(self):
+    def set_up_site(self):
         self.state = example()
         folder = tempfile.TemporaryDirectory(dir=site.name)
         self.addCleanup(folder.cleanup)
         self.page_file = Path(folder.name) / "command-center.html"
         self.page_url = f"http://127.0.0.1:{server.server_port}/{self.page_file.parent.name}/{self.page_file.name}"
+
+    def setUp(self):
+        self.set_up_site()
         self.publish(self.state)
 
     def publish(self, state):
@@ -869,7 +870,7 @@ class ScrollTests(CommandCenterCase):
 
 class PrivateInboxTests(CommandCenterCase):
     def setUp(self):
-        super().setUp()
+        self.set_up_site()
         scripts = Path(__file__).parent
         shutil.copytree(scripts / "type", self.page_file.parent / "type")
         for asset in ("inbox.js", "components.js", "inbox.css", "components.html", "gallery.js"):

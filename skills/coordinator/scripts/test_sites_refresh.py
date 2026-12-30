@@ -4,20 +4,20 @@ from datetime import datetime, timedelta, timezone
 import functools
 from pathlib import Path
 import subprocess
-import sys
 import tempfile
 import threading
 import time
 import unittest
 from urllib.parse import urlsplit
 
-from prepare_sites import prepare
-from render_dashboard import render, stage_page
 import test_command_center as center
-from test_render_dashboard import Program, example
+from dashboard_fixture import Program, example, render, require_binary
 
 
-PREPARE = Path(__file__).with_name("prepare_sites.py")
+def stage_page(program):
+    subprocess.run([require_binary(), "render", "--state", program.source],
+                   check=True, capture_output=True, text=True)
+    return program.folder / "command-center.next.html"
 
 
 def scaled_timers(divisor, min_delay=1000):
@@ -58,6 +58,7 @@ class PublishedFiles(center.FreshPage):
 
 
 def setUpModule():
+    require_binary()
     center.setUpModule()
     center.server.RequestHandlerClass = functools.partial(PublishedFiles, directory=center.site.name)
 
@@ -83,13 +84,11 @@ class SitesRefreshTests(center.CommandCenterCase):
         self.publications += 1
         stamp = datetime(2026, 11, 10, tzinfo=timezone.utc) + timedelta(seconds=self.publications)
         self.program.write(state, stamp.isoformat())
-        marker = self.program.folder / "command-center.html"
-        stage_page(self.program.source, marker)
-        page = marker.with_name("command-center.next.html")
-        self.prepare_page(page)
+        self.prepare_page(stage_page(self.program))
 
     def prepare_page(self, page):
-        prepare(page, self.page_file.parent)
+        subprocess.run([require_binary(), "prepare-sites", "--page", page, "--output", self.page_file.parent],
+                       check=True, capture_output=True, text=True)
 
     def open_page(self, *args, **kwargs):
         page = super().open_page(*args, **kwargs)
@@ -377,15 +376,14 @@ class PreparationTests(unittest.TestCase):
             state = example()
             program.write(state, "2026-11-10T12:00:00Z")
             marker = program.folder / "command-center.html"
-            self.assertEqual(program.run("--page", str(marker)).returncode, 0)
-            rendered = marker.with_name("command-center.next.html")
+            rendered = stage_page(program)
             marker.write_text("last successful publication")
             site = root / "site"
             (site / ".openai").mkdir(parents=True)
             manifest = site / ".openai/hosting.json"
             manifest.write_text('{"project_id":"existing-private-site","static":{"directory":"dist"}}')
             originals = {path: path.read_bytes() for path in (program.source, marker, rendered, manifest)}
-            command = [sys.executable, str(PREPARE), "--page", str(rendered), "--output", str(site / "dist")]
+            command = [require_binary(), "prepare-sites", "--page", str(rendered), "--output", str(site / "dist")]
             first = subprocess.run(command, capture_output=True, text=True)
             self.assertEqual(first.returncode, 0, first.stderr)
             files = {path.name: path.read_bytes() for path in (site / "dist").iterdir()}
@@ -410,7 +408,7 @@ class PreparationTests(unittest.TestCase):
             (root / "files/unused.png").write_bytes(b"\x89PNG old")
             page = root / "command-center.html"
             page.write_text(render(state))
-            result = subprocess.run([sys.executable, str(PREPARE), "--page", str(page), "--output", str(root / "dist")],
+            result = subprocess.run([require_binary(), "prepare-sites", "--page", str(page), "--output", str(root / "dist")],
                                     capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual([path.name for path in (root / "dist/files").iterdir()], ["0123456789abcdef.png"])
@@ -423,12 +421,10 @@ class PreparationTests(unittest.TestCase):
             record_dir.mkdir(parents=True)
             program = Program(record_dir)
             program.write(example(), "2026-11-10T12:00:00Z")
-            marker = record_dir / "command-center.html"
-            self.assertEqual(program.run("--page", str(marker)).returncode, 0)
-            rendered = record_dir / "command-center.next.html"
+            rendered = stage_page(program)
 
             default_run = subprocess.run(
-                [sys.executable, str(PREPARE), "--page", str(rendered)],
+                [require_binary(), "prepare-sites", "--page", str(rendered)],
                 capture_output=True, text=True,
             )
             self.assertEqual(default_run.returncode, 0, default_run.stderr)
@@ -436,7 +432,7 @@ class PreparationTests(unittest.TestCase):
             self.assertTrue((container / "site" / "dist" / "chief-version.json").is_file())
 
             nested = subprocess.run(
-                [sys.executable, str(PREPARE), "--page", str(rendered), "--output", str(record_dir / "site" / "dist")],
+                [require_binary(), "prepare-sites", "--page", str(rendered), "--output", str(record_dir / "site" / "dist")],
                 capture_output=True, text=True,
             )
             self.assertNotEqual(nested.returncode, 0)
@@ -446,7 +442,7 @@ class PreparationTests(unittest.TestCase):
             external_page = Path(folder) / "external.html"
             external_page.write_text(rendered.read_text(encoding="utf-8"), encoding="utf-8")
             nested_external = subprocess.run(
-                [sys.executable, str(PREPARE), "--page", str(external_page), "--output", str(record_dir / "site" / "dist")],
+                [require_binary(), "prepare-sites", "--page", str(external_page), "--output", str(record_dir / "site" / "dist")],
                 capture_output=True, text=True,
             )
             self.assertNotEqual(nested_external.returncode, 0)
@@ -454,7 +450,7 @@ class PreparationTests(unittest.TestCase):
             self.assertFalse((record_dir / "site").exists())
 
             nested_git_dir = subprocess.run(
-                [sys.executable, str(PREPARE), "--page", str(external_page), "--output", str(record_dir / ".git" / "dist")],
+                [require_binary(), "prepare-sites", "--page", str(external_page), "--output", str(record_dir / ".git" / "dist")],
                 capture_output=True, text=True,
             )
             self.assertNotEqual(nested_git_dir.returncode, 0)

@@ -1,74 +1,45 @@
 from colorsys import rgb_to_hsv
-import contextlib
 import copy
 from html.parser import HTMLParser
-import io
 from itertools import combinations
 import json
-import os
 from pathlib import Path
 import re
-import shlex
 import subprocess
-import sys
 import tempfile
 import unittest
 
-from unittest import mock
-
-from record import Record, reopen_decision, settle
-from render_dashboard import ISO_TIME, content_name, need_card, needs_view, place, render, revision, url, validate
-
-
-SCRIPT = Path(__file__).with_name("render_dashboard.py")
-EXAMPLE = SCRIPT.parents[1] / "assets" / "example-state.json"
-GIT_ENV = {**{k: v for k, v in os.environ.items() if k != "T3CODE_THREAD_ID"},
-           "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1", "GIT_AUTHOR_NAME": "Test",
-           "GIT_AUTHOR_EMAIL": "test@example.com", "GIT_COMMITTER_NAME": "Test", "GIT_COMMITTER_EMAIL": "test@example.com"}
+from dashboard_fixture import ISO_TIME, render, require_binary
+from record_fixture import GIT_ENV, Program, assess, content_name, decision, example, revision, work
 
 
 PICTURE = "files/0123456789abcdef.png"
+MAX_OPEN_DECISIONS = 5
 
 
-def example():
-    return json.loads(EXAMPLE.read_text())
+def invoke(command, *args):
+    return subprocess.run([require_binary(), command, *args], capture_output=True, text=True, timeout=30, env=GIT_ENV)
 
 
-def work(state, identity):
-    return next(row for row in state["work"] if row["id"] == identity)
+def validate(state):
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "program.json"
+        path.write_text(json.dumps(state, ensure_ascii=False))
+        result = invoke("validate", "--state", path)
+        if result.returncode:
+            raise ValueError(result.stderr.strip().removeprefix("refused: "))
 
 
-def decision(state, identity):
-    return next(row for row in state["decisions"] if row["id"] == identity)
+def with_idle_owner(state, identity):
+    state = copy.deepcopy(state)
+    work(state, identity)["owner"]["seen"] = {"state": "idle", "at": "2026-11-02T17:10:00Z"}
+    return state
 
 
-def owner(name):
-    return {"name": name, "start": "top-level", "route": "`t3_thread_send` to the coordinator"}
-
-
-class Program:
-    """A program folder: its git repository and state file."""
-
-    def __init__(self, directory, *, init=True):
-        self.folder = Path(directory)
-        self.source = self.folder / "program.json"
-        if init:
-            self.git("init", "-q")
-
-    def git(self, *args, env=GIT_ENV):
-        subprocess.run(["git", "-C", str(self.folder), *args], check=True, capture_output=True, env=env)
-
-    def write(self, state, committed_at=None, git_config=()):
-        """Write the state file, and commit it when given a commit time."""
-        self.source.write_text(json.dumps(state, indent=2, ensure_ascii=False) + "\n")
-        if committed_at:
-            self.git("add", "program.json")
-            config_args = [arg for item in git_config for arg in ("-c", item)]
-            self.git(*config_args, "commit", "-q", "-m", "write", "program.json",
-                     env={**GIT_ENV, "GIT_COMMITTER_DATE": committed_at})
-
-    def run(self, *args):
-        return subprocess.run([sys.executable, str(SCRIPT), "--state", str(self.source), *args], capture_output=True, text=True)
+def need_card(row, state):
+    state = copy.deepcopy(state)
+    decision(state, row["id"]).update(row)
+    return render(state).split(f'<article id="decision-{row["id"].encode().hex()}"')[1].split("</article>")[0]
 
 
 class Elements(HTMLParser):
@@ -183,6 +154,12 @@ def copy_prompts(html):
     prompts = [attrs["data-prompt"] for _, attrs in Elements(html).elements
                if attrs.get("class") == "copy-prompt" or attrs.get("type") == "radio"]
     return [prompt for prompt in dict.fromkeys(prompts) if prompt]
+
+
+def displayed_revision(state, identity):
+    html = need_card(decision(state, identity), state)
+    return next(attrs["data-revision"] for _, attrs in Elements(html).elements
+                if attrs.get("data-decision") == identity)
 
 
 def decision_prompts(html, identity):
@@ -392,6 +369,9 @@ ACCEPTED = [
 
 
 class RuleTests(unittest.TestCase):
+    def setUp(self):
+        require_binary()
+
     def test_example_is_valid(self):
         validate(example())
 
@@ -432,24 +412,31 @@ class RuleTests(unittest.TestCase):
     def test_unsafe_link_schemes_are_rejected(self):
         for target in ("javascript:alert(1)", "data:text/html,test", "file:///tmp/test", "https://example.test/\npath", "t3-other://x/y"):
             with self.subTest(target=target), self.assertRaises(ValueError):
-                url(target, "url")
-        self.assertEqual(url("<t3-thread://v2/env/thread>", "url"), "t3-thread://v2/env/thread")
+                validate(example() | {"hosting": target})
+        validate(example() | {"hosting": "<t3-thread://v2/env/thread>"})
 
 
 class PlaceTests(unittest.TestCase):
     def test_an_interrupted_write_leaves_no_image_and_a_retry_places_it(self):
-        def disk_full(path, content):
-            with path.open("wb") as file:
-                file.write(content[:4])
-            raise OSError(28, "No space left on device")
-
-        with tempfile.TemporaryDirectory() as folder:
-            target = Path(folder) / content_name(b"\x89PNG whole", ".png")
-            with mock.patch.object(Path, "write_bytes", disk_full), self.assertRaises(OSError):
-                place(target, b"\x89PNG whole")
+        with tempfile.TemporaryDirectory() as folder, tempfile.TemporaryDirectory() as site:
+            prog = Program(folder)
+            state = example()
+            data = b"PNG" * 4096
+            name = content_name(data, ".png")
+            work(state, "W5")["results"][1]["image"] = name
+            (prog.folder / "files").mkdir()
+            (prog.folder / name).write_bytes(data)
+            prog.git("add", name)
+            prog.git("commit", "-q", "-m", "picture")
+            prog.write(state, "2026-11-02T16:00:00Z")
+            target = Path(site) / name
+            args = ["render", "--state", prog.source, "--page", Path(site) / "dashboard.html"]
+            failure = subprocess.run(["bash", "-c", 'trap "" XFSZ; ulimit -f 1; exec "$@"', "test",
+                                      require_binary(), *args], env=GIT_ENV, capture_output=True, timeout=30)
+            self.assertNotEqual(failure.returncode, 0)
             self.assertFalse(target.exists())
-            self.assertTrue(place(target, b"\x89PNG whole"))
-            self.assertEqual(target.read_bytes(), b"\x89PNG whole")
+            invoke(*args).check_returncode()
+            self.assertEqual(target.read_bytes(), data)
 
 
 class PageTests(unittest.TestCase):
@@ -605,10 +592,11 @@ class PageTests(unittest.TestCase):
                 state = example()
                 identity = "W1-D2"
                 at = "2026-11-03T12:00:00Z"
-                settle(state, at, identity, "Never retry failures.", "resolved", basis="The original API could not retry.")
-                if transition == "reopen":
-                    reopen_decision(state, at, identity, "The API now supports retries.")
-                settle(state, at, identity, "Retry three times.", "answered", source="User message")
+                label = "prior" if transition == "reopen" else "replaced the earlier"
+                decision(state, identity).update(
+                    status="answered", answer="Retry three times.", answerSource="User message",
+                    rationale=f'{at}: {label} resolved answer "Never retry failures." (basis: The original API could not retry.).',
+                )
                 parsed = DisclosureText(need_card(decision(state, identity), state))
                 self.assertIn("Retry three times.", "".join(parsed.visible))
                 self.assertNotIn("Never retry failures.", "".join(parsed.visible))
@@ -641,8 +629,8 @@ class PageTests(unittest.TestCase):
     def test_no_open_inbox_message_precedes_settled_history_with_separate_counts(self):
         resolved = [dict(decision(self.state, "W1-D2"), id=f"CALL-{i}", status="resolved",
                          answer="Exact technical answer " * 40, basis="Original basis.") for i in range(174)]
-        html = needs_view(self.state, [], [], resolved, [])
-        self.assertTrue(html.startswith('<p class="empty">Your Inbox is empty.</p>'))
+        html = render(self.state | {"decisions": resolved, "revisits": []})
+        self.assertLess(html.index('<p class="empty">Your Inbox is empty.</p>'), html.index('aria-labelledby="resolved-heading"'))
         self.assertIn('Coordinator decided <span class="count-pill">174</span>', html)
         self.assertIn('aria-labelledby="resolved-heading"><details><summary', html)
         self.assertEqual(html.count('<details class="decision-details">'), 174)
@@ -694,9 +682,10 @@ class PageTests(unittest.TestCase):
 
     def test_pictures_count_toward_the_revision(self):
         need = decision(self.state, "W6-D1")
-        before = revision(need)
+        before = displayed_revision(self.state, "W6-D1")
         need["options"][0]["image"] = PICTURE
-        self.assertNotEqual(revision(need), before)
+        self.assertNotEqual(displayed_revision(self.state, "W6-D1"), before)
+        self.assertEqual(displayed_revision(self.state, "W6-D1"), revision(need))
 
     def test_inbox_cards_render_copy_answer_without_tap_to_answer(self):
         html = render(self.state)
@@ -762,11 +751,11 @@ class PageTests(unittest.TestCase):
 
     def test_revision_follows_what_the_page_shows(self):
         target = decision(self.state, "W6-D1")
-        before = revision(target)
+        before = displayed_revision(self.state, "W6-D1")
         target.update(date="2026-11-04", source="Another report", rationale="History.")
-        self.assertEqual(revision(target), before)
+        self.assertEqual(displayed_revision(self.state, "W6-D1"), before)
         target["options"][0]["effect"] = "Changed."
-        self.assertNotEqual(revision(target), before)
+        self.assertNotEqual(displayed_revision(self.state, "W6-D1"), before)
 
     def test_reopen_prompt_names_one_resolved_decision(self):
         prompts = decision_prompts(render(self.state), "W5-D2")
@@ -812,6 +801,7 @@ class PageTests(unittest.TestCase):
 
 class CommandTests(unittest.TestCase):
     def setUp(self):
+        require_binary()
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.program = Program(folder.name)
@@ -819,33 +809,31 @@ class CommandTests(unittest.TestCase):
 
     def test_check_reads_the_working_file_and_writes_nothing(self):
         self.program.write(self.state)
-        self.assertEqual(self.program.run("--check").returncode, 0)
+        self.assertEqual(invoke("validate", "--state", self.program.source, "--pictures").returncode, 0)
         work(self.state, "W1")["state"] = "finished"
         self.program.write(self.state)
-        self.assertIn("work[W1].state must be one of", self.program.run("--check").stderr)
+        self.assertIn("work[W1].state must be one of", invoke("validate", "--state", self.program.source, "--pictures").stderr)
         self.program.source.write_text("{not json")
-        self.assertEqual(self.program.run("--check").returncode, 2)
+        self.assertNotEqual(invoke("validate", "--state", self.program.source, "--pictures").returncode, 0)
         self.assertEqual(sorted(path.name for path in self.program.folder.iterdir()), [".git", "program.json"])
 
-    def test_check_holds_the_file_to_one_value_per_line_and_names_the_fix(self):
+    def test_load_refuses_noncanonical_record_without_rewriting_it(self):
         self.state["goal"] = "Ship exports — résumé ✓"
-        source = self.program.folder / "program file.json"
-        check = [sys.executable, str(SCRIPT), "--check", "--state", str(source)]
+        source = self.program.source
         for layout in (json.dumps(self.state), json.dumps(self.state, indent=4, ensure_ascii=False)):
             source.write_text(layout)
-            failed = subprocess.run(check, capture_output=True, text=True)
+            self.program.git("add", "program.json")
+            self.program.git("commit", "-q", "-m", "wrong layout")
+            failed = invoke("wait", "--state", source, "--on", "Release", "--event", "Approved")
             self.assertIn("not one value per line", failed.stderr)
-        fix = failed.stderr.split("rewrite it with: ", 1)[1].strip().replace("python3", shlex.quote(sys.executable), 1)
-        subprocess.run(fix, shell=True, check=True)
-        self.assertEqual(json.loads(source.read_text()), self.state)
-        self.assertEqual(subprocess.run(check, capture_output=True).returncode, 0)
+            self.assertEqual(source.read_text(), layout)
 
     def test_page_stages_head_until_it_is_published(self):
         page = self.program.folder / "command-center.html"
         staged = self.program.folder / "command-center.next.html"
 
         def render_page():
-            result = self.program.run("--page", str(page))
+            result = invoke("render", "--state", self.program.source, "--page", str(page))
             return result.stdout.strip() or result.stderr
 
         def updated(path):
@@ -855,28 +843,28 @@ class CommandTests(unittest.TestCase):
             self.state["request"]["text"] = note
             return self.state
 
-        self.assertIn("HEAD", render_page(), "a program with no commit has nothing to render")
+        self.assertNotEqual(invoke("render", "--state", self.program.source, "--page", page).returncode, 0)
         self.program.write(self.state, "2026-11-02T17:00:00Z")
-        self.assertEqual(render_page(), "changed")
+        self.assertEqual(render_page(), "behind")
         self.assertEqual(updated(staged), "2026-11-02T17:00:00Z")
         staged.replace(page)
-        self.assertEqual(render_page(), "unchanged")
+        self.assertEqual(render_page(), "current")
 
         self.program.write(record_only("Record only."), "2026-11-02T18:00:00Z")
-        self.assertEqual(render_page(), "unchanged")
+        self.assertEqual(render_page(), "current")
         self.assertFalse(staged.exists())
         self.state["title"] = "Not committed"
         self.program.write(self.state)
-        self.assertEqual(render_page(), "unchanged", "the page shows HEAD, not the edit buffer")
+        self.assertEqual(render_page(), "current", "the page shows HEAD, not the edit buffer")
 
         self.program.write(self.state, "2026-11-03T09:30:00Z")
-        self.assertEqual(render_page(), "changed")
+        self.assertEqual(render_page(), "behind")
         self.program.write(record_only("Publish skipped."), "2026-11-03T10:00:00Z")
-        self.assertEqual(render_page(), "changed", "an unpublished change stays changed")
+        self.assertEqual(render_page(), "behind", "an unpublished change stays changed")
         self.assertEqual(updated(staged), "2026-11-03T09:30:00Z", "the time is the commit that changed the page")
         staged.replace(page)
         self.assertIn("<title>Not committed</title>", page.read_text())
-        self.assertEqual(render_page(), "unchanged")
+        self.assertEqual(render_page(), "current")
 
     def test_page_serves_each_committed_result_image_beside_it_by_content(self):
         published = tempfile.TemporaryDirectory()
@@ -900,21 +888,21 @@ class CommandTests(unittest.TestCase):
         (self.program.folder / first).write_bytes(b"\x89PNG first")
         work(self.state, "W5")["results"][1]["image"] = first
         self.program.write(self.state, "2026-11-02T16:00:00Z")
-        self.assertIn(f"{first} is not committed", self.program.run("--page", str(page)).stderr)
+        self.assertNotEqual(invoke("render", "--state", self.program.source, "--page", str(page)).returncode, 0)
         commit("2026-11-02T17:00:00Z", "files")
-        self.assertEqual(self.program.run("--page", str(page)).stdout.split(), ["changed", "file:", first])
+        self.assertEqual(invoke("render", "--state", self.program.source, "--page", str(page)).stdout.split(), ["behind"])
         self.assertEqual((page.parent / first).read_bytes(), b"\x89PNG first")
         self.assertIn(f'src="{first}"', page.with_name("command-center.next.html").read_text())
         page.with_name("command-center.next.html").replace(page)
-        self.assertEqual(self.program.run("--page", str(page)).stdout.split(), ["unchanged", "file:", first])
+        self.assertEqual(invoke("render", "--state", self.program.source, "--page", str(page)).stdout.split(), ["current"])
 
         second = attach(b"\x89PNG second", "2026-11-02T18:00:00Z")
-        self.assertEqual(self.program.run("--page", str(page)).stdout.split(), ["changed", "file:", second],
+        self.assertEqual(invoke("render", "--state", self.program.source, "--page", str(page)).stdout.split(), ["behind"],
                          "a changed image has a new name, so the page changes")
 
         beside = self.program.folder / "command-center.html"
         (self.program.folder / second).write_bytes(b"\x89PNG edited after its commit")
-        self.assertIn(f"{second} does not hold the bytes its name records", self.program.run("--page", str(beside)).stderr)
+        self.assertIn(f"{second} does not hold the bytes its name records", invoke("render", "--state", self.program.source, "--page", str(beside)).stderr)
         self.assertEqual((self.program.folder / second).read_bytes(), b"\x89PNG edited after its commit", "an edit is never overwritten")
 
         misnamed = "files/0123456789abcdef.png"
@@ -922,20 +910,19 @@ class CommandTests(unittest.TestCase):
         work(self.state, "W5")["results"][1]["image"] = misnamed
         self.program.write(self.state)
         commit("2026-11-02T19:00:00Z", "program.json", misnamed)
-        proper = content_name(b"\x89PNG third", ".png")
-        self.assertIn(f"name it {proper}", self.program.run("--page", str(page)).stderr)
+        self.assertIn(f"{misnamed} is not its content's name", invoke("render", "--state", self.program.source, "--page", str(page)).stderr)
 
     def test_check_fails_on_a_missing_or_misnamed_picture(self):
         content = b"\x89PNG option"
         name = content_name(content, ".png")
         decision(self.state, "W6-D1")["options"][1]["image"] = name
         self.program.write(self.state)
-        self.assertIn(f"{name} is missing from {self.program.folder}", self.program.run("--check").stderr)
+        self.assertIn(f"{name} is missing from {self.program.folder}", invoke("validate", "--state", self.program.source, "--pictures").stderr)
         (self.program.folder / "files").mkdir()
         (self.program.folder / name).write_bytes(content)
-        self.assertEqual(self.program.run("--check").returncode, 0)
+        self.assertEqual(invoke("validate", "--state", self.program.source, "--pictures").returncode, 0)
         (self.program.folder / name).write_bytes(b"\x89PNG other")
-        self.assertIn("is not its content's name", self.program.run("--check").stderr)
+        self.assertIn("is not its content's name", invoke("validate", "--state", self.program.source, "--pictures").stderr)
 
     def test_page_stages_inbox_pictures_beside_it(self):
         published = tempfile.TemporaryDirectory()
@@ -951,8 +938,8 @@ class CommandTests(unittest.TestCase):
         self.program.write(self.state)
         self.program.git("add", "program.json", "files")
         self.program.git("commit", "-q", "-m", "write")
-        result = self.program.run("--page", str(page))
-        self.assertEqual(result.stdout.split(), ["changed", *(word for name in sorted(pictures) for word in ("file:", name))])
+        result = invoke("render", "--state", self.program.source, "--page", str(page))
+        self.assertEqual(result.stdout.split(), ["behind"])
         for name, content in pictures.items():
             self.assertEqual((page.parent / name).read_bytes(), content)
 
@@ -961,9 +948,9 @@ class CommandTests(unittest.TestCase):
         alias = self.program.folder / "alias.html"
         alias.symlink_to(self.program.source)
         for target in (self.program.source, alias):
-            result = self.program.run("--page", str(target))
+            result = invoke("render", "--state", self.program.source, "--page", str(target))
             with self.subTest(target=target.name):
-                self.assertEqual(result.returncode, 2)
+                self.assertNotEqual(result.returncode, 0)
                 self.assertIn("would overwrite the state file", result.stderr)
         self.assertEqual(json.loads(self.program.source.read_text()), self.state)
         self.assertEqual(sorted(path.name for path in self.program.folder.iterdir()), [".git", "alias.html", "program.json"])
@@ -973,13 +960,12 @@ class CommandTests(unittest.TestCase):
         committed = revision(decision(self.state, "W6-D1"))
         decision(self.state, "W6-D1")["question"] = "Uncommitted edit"
         self.program.write(self.state)
-        self.assertEqual(self.program.run("--revision", "W6-D1").stdout.strip(), committed)
+        self.assertEqual(invoke("revision", "--state", self.program.source, "--decision", "W6-D1").stdout.strip(), committed)
         self.program.source.write_text("{not json")
-        self.assertEqual(self.program.run("--revision", "W6-D1").stdout.strip(), committed)
-        self.assertIn("no decision", self.program.run("--revision", "W9-D1").stderr)
+        self.assertEqual(invoke("revision", "--state", self.program.source, "--decision", "W6-D1").stdout.strip(), committed)
+        self.assertIn("unknown decision", invoke("revision", "--state", self.program.source, "--decision", "W9-D1").stderr)
 
     def test_bounced_decision_and_inbox_cap_attention(self):
-        from render_dashboard import MAX_OPEN_DECISIONS, assess
         card_dom_id = f'id="decision-{"W6-D1".encode().hex()}"'
         before_html = render(self.state)
         self.assertIn(card_dom_id, before_html)
@@ -990,7 +976,7 @@ class CommandTests(unittest.TestCase):
         html = render(self.state)
         self.assertNotIn(card_dom_id, html)
         self.assertNotIn("Decision W6-D1", html)
-        self.assertNotIn("W6-D1", [entry["id"] for entry in assess(self.state, "2026-11-02T17:10:00Z", {})["waiting"]])
+        self.assertNotIn("W6-D1", [entry["id"] for entry in assess(self.state)["waiting"]])
 
         # Validation rejects bounced decisions without rationale or with applied=True.
         no_rationale = copy.deepcopy(self.state)
@@ -1031,7 +1017,7 @@ class CommandTests(unittest.TestCase):
             "rationale": "2026-11-02T17:05:00Z: bounced: missing renders",
             "blocks": [{"id": "W1", "phase": "landing"}],
         })
-        held_verdict = assess(held_ready, "2026-11-02T17:10:00Z", {"W1": {"status": "idle"}})
+        held_verdict = assess(with_idle_owner(held_ready, "W1"))
         self.assertNotIn("release", [e["kind"] for e in held_verdict["runnable"] if e["id"] == "W1"])
         self.assertIn("orphan", [e["kind"] for e in held_verdict["runnable"] if e["id"] == "W1"])
         self.assertNotIn("W1-HOLD", [e["id"] for e in held_verdict["waiting"]])
@@ -1043,7 +1029,6 @@ class CommandTests(unittest.TestCase):
         self.assertIn("Held pending owner re-ask for W1-HOLD.", render(held_ready))
 
         # Held bounce on ready non-land (pr-review) work never reports verdict="done" (idle -> runnable, unobserved -> waiting).
-        from render_dashboard import UNOBSERVED
         pr_only = {
             "title": "PR Only", "goal": "Goal", "chief": "c", "next": "n", "request": {"text": "r"},
             "decisions": [{
@@ -1060,10 +1045,10 @@ class CommandTests(unittest.TestCase):
                             "url": "https://example.com/app/pull/1", "head": "aaaaaaa", "base": "main"}],
             }],
         }
-        pr_idle = assess(pr_only, "2026-11-02T17:10:00Z", {"P1": {"status": "idle"}})
+        pr_idle = assess(with_idle_owner(pr_only, "P1"))
         self.assertEqual(pr_idle["verdict"], "runnable")
         self.assertIn("orphan", [e["kind"] for e in pr_idle["runnable"] if e["id"] == "P1"])
-        pr_unobs = assess(pr_only, "2026-11-02T17:10:00Z", {"P1": UNOBSERVED})
+        pr_unobs = assess(pr_only)
         self.assertEqual(pr_unobs["verdict"], "waiting")
 
         # Halting held bounce suppresses provisional start and shows in board blockers + Blocked base propagation.
@@ -1091,7 +1076,7 @@ class CommandTests(unittest.TestCase):
                 },
             ],
         }
-        halted_verdict = assess(halted_prog, "2026-11-02T17:10:00Z", {})
+        halted_verdict = assess(halted_prog)
         self.assertNotIn("provisional start", [e["kind"] for e in halted_verdict["runnable"]])
 
         stacked_prog = {
@@ -1149,21 +1134,24 @@ class CommandTests(unittest.TestCase):
             }
             for i in range(1, MAX_OPEN_DECISIONS + 1)
         ]
-        at_cap = assess(self.state, "2026-11-02T17:10:00Z", {})
+        work(self.state, "W1")["checkedAt"] = "2000-11-02T17:00:00Z"
+        at_cap = assess(self.state)
         self.assertNotIn("inbox cap", [entry["kind"] for entry in at_cap["attention"]])
 
         self.state["decisions"].append({
             "id": f"W1-D{MAX_OPEN_DECISIONS + 1}", "question": "One too many?", "date": "2026-11-02T17:00:00Z",
             "source": "reports/W1.md", "status": "open", "blocks": [{"id": "W1", "phase": "acceptance"}],
         })
-        over_cap = assess(self.state, "2026-11-02T17:10:00Z", {})
-        over_cap_later = assess(self.state, "2026-11-02T19:45:00Z", {})
+        over_cap = assess(self.state)
+        work(self.state, "W1")["checkedAt"] = "2099-11-02T17:00:00Z"
+        over_cap_later = assess(self.state)
+        self.assertIn(("stale", "W1"), [(e["kind"], e["id"]) for e in over_cap["attention"]])
+        self.assertNotIn(("stale", "W1"), [(e["kind"], e["id"]) for e in over_cap_later["attention"]])
         self.assertIn("inbox cap", [entry["kind"] for entry in over_cap["attention"]])
         self.assertEqual(over_cap["digest"], over_cap_later["digest"])
         self.assertNotEqual(at_cap["digest"], over_cap["digest"])
 
     def test_untriaged_asks_escalated_card_completeness_and_buried_blockers(self):
-        from render_dashboard import assess, stage_page
 
         # Untriaged asks surface as runnable (not waiting/Inbox), stay off rendered Inbox, and block stage_page.
         state = copy.deepcopy(self.state)
@@ -1173,7 +1161,7 @@ class CommandTests(unittest.TestCase):
             "blocks": [{"id": "W1", "phase": "acceptance"}],
         })
         validate(state)
-        verdict = assess(state, "2026-11-02T17:10:00Z", {})
+        verdict = assess(state)
         self.assertEqual(verdict["verdict"], "runnable")
         self.assertIn(("triage ask", "W1-U1"), [(e["kind"], e["id"]) for e in verdict["runnable"]])
         self.assertNotIn("W1-U1", [e["id"] for e in verdict["waiting"]])
@@ -1186,8 +1174,8 @@ class CommandTests(unittest.TestCase):
             prog.write(state, "2026-11-02T17:00:00Z")
             stale_next = prog.folder / "command-center.next.html"
             stale_next.write_text("stale")
-            with self.assertRaisesRegex(ValueError, "cannot stage page while untriaged ask"):
-                stage_page(prog.source, prog.folder / "command-center.html")
+            result = invoke("render", "--state", prog.source, "--page", prog.folder / "command-center.html")
+            self.assertEqual(result.stdout.strip(), "blocked")
             self.assertFalse(stale_next.exists())
 
         # Escalated open Inbox cards enforce 2+ options, 1 recommended, reversible bool on every option, recommendation, meanwhile.
@@ -1209,12 +1197,12 @@ class CommandTests(unittest.TestCase):
 
         for label, mutate, pattern in (
             ("fewer than 2 options", lambda d: d.update(options=[d["options"][0]]), "at least two options"),
-            ("no recommended option", lambda d: (d["options"][0].pop("recommended"), d.pop("recommendation")), "exactly one recommended"),
-            ("missing reversible flag", lambda d: d["options"][1].pop("reversible"), "explicit reversible boolean"),
+            ("no recommended option", lambda d: (d["options"][0].pop("recommended"), d.pop("recommendation")), "exactly one recommendation"),
+            ("missing reversible flag", lambda d: d["options"][1].pop("reversible"), "explicit reversibility"),
             ("missing recommendation", lambda d: d.pop("recommendation"), r"\.recommendation must be"),
             ("missing meanwhile", lambda d: d.pop("meanwhile"), r"\.meanwhile must be"),
-            ("invalid escalation class", lambda d: d["escalation"].update({"class": "nope"}), r"\.escalation\.class must be"),
-            ("escalation on untriaged", lambda d: d.update(status="untriaged"), r"\.escalation applies only after escalation"),
+            ("invalid escalation class", lambda d: d["escalation"].update({"class": "nope"}), r"\.class must be"),
+            ("escalation on untriaged", lambda d: d.update(status="untriaged"), "untriaged asks cannot have escalation"),
         ):
             bad = copy.deepcopy(self.state)
             entry = copy.deepcopy(complete_escalated)
@@ -1250,7 +1238,7 @@ class CommandTests(unittest.TestCase):
             "source": "reports/W1.md", "status": "untriaged",
             "blocks": [{"id": "W1", "phase": "proof"}],
         })
-        v_idle = assess(halted_untriaged, "2026-11-02T17:10:00Z", {"W1": {"status": "idle"}})
+        v_idle = assess(with_idle_owner(halted_untriaged, "W1"))
         self.assertIn(("triage ask", "W1-U2"), [(e["kind"], e["id"]) for e in v_idle["runnable"]])
         self.assertNotIn(("idle owner", "W1"), [(e["kind"], e["id"]) for e in v_idle["runnable"]])
 
@@ -1275,29 +1263,25 @@ class CommandTests(unittest.TestCase):
                 "finishLine": "land", "state": "planned", "checkedAt": "2026-11-02T17:00:00Z",
             }],
         }
-        v_rev = assess(rev_prog, "2026-11-02T17:10:00Z", {})
+        v_rev = assess(rev_prog)
         self.assertNotIn(("provisional start", "R1"), [(e["kind"], e["id"]) for e in v_rev["runnable"]])
 
-        # F1: stage_page and Record.render check state/page overlap before unlinking on untriaged asks.
+        # A staged page pointing to the record cannot be removed to clear an untriaged ask.
         with tempfile.TemporaryDirectory() as tmp:
             prog = Program(Path(tmp))
-            overlap_state = prog.folder / "page.next.html"
-            overlap_page = prog.folder / "page.html"
-            overlap_state.write_text(json.dumps(state, indent=2, ensure_ascii=False) + "\n")
-            prog.git("add", overlap_state.name)
-            prog.git("commit", "-q", "-m", "overlap", overlap_state.name)
-            with self.assertRaisesRegex(ValueError, "would overwrite the state file"):
-                stage_page(overlap_state, overlap_page)
-            self.assertTrue(overlap_state.exists(), "overlap guard must protect state file from untriaged unlink")
-            with contextlib.redirect_stdout(io.StringIO()):
-                self.assertEqual(Record(overlap_state, overlap_page).render(), "behind")
-            self.assertTrue(overlap_state.exists(), "Record.render must not unlink state file on overlap")
+            prog.write(state, "2026-11-02T17:00:00Z")
+            staged = prog.folder / "page.next.html"
+            staged.symlink_to(prog.source)
+            refused = invoke("render", "--state", prog.source, "--page", prog.folder / "page.html")
+            self.assertNotEqual(refused.returncode, 0)
+            self.assertTrue(staged.is_symlink())
+            self.assertEqual(json.loads(prog.source.read_text()), state)
 
         # F10: Buried blocker skips planned rows (canary holds) and is covered by open or untriaged decisions.
         buried = copy.deepcopy(self.state)
         work(buried, "W1")["blocked"] = "Needs App Store sign-in"
         work(buried, "W4")["blocked"] = "Waiting on canary W1 kickoff and proof"  # planned row
-        verdict_buried = assess(buried, "2026-11-02T17:10:00Z", {})
+        verdict_buried = assess(buried)
         self.assertIn(("buried blocker", "W1"), [(e["kind"], e["id"]) for e in verdict_buried["attention"]])
         self.assertNotIn(("buried blocker", "W4"), [(e["kind"], e["id"]) for e in verdict_buried["attention"]])
 
@@ -1307,13 +1291,13 @@ class CommandTests(unittest.TestCase):
             "source": "reports/W1.md", "status": "untriaged", "blocks": [{"id": "W1", "phase": "access"}],
         })
         self.assertNotIn(("buried blocker", "W1"),
-                         [(e["kind"], e["id"]) for e in assess(buried_untriaged, "2026-11-02T17:10:00Z", {})["attention"]])
+                         [(e["kind"], e["id"]) for e in assess(buried_untriaged)["attention"]])
 
         buried["decisions"].append({
             "id": "W1-LOGIN", "question": "Sign in to App Store?", "date": "2026-11-02T17:00:00Z",
             "source": "Coordinator", "status": "open", "blocks": [{"id": "W1", "phase": "access"}],
         })
-        verdict_covered = assess(buried, "2026-11-02T17:10:00Z", {})
+        verdict_covered = assess(buried)
         self.assertNotIn(("buried blocker", "W1"), [(e["kind"], e["id"]) for e in verdict_covered["attention"]])
 
         # F9: Legacy records with #no_universal_links or heartbeat-only grant stay readable/repairable.

@@ -63,7 +63,7 @@ outcome) in `program.json`, and show what continues in the holding decision's `m
 - **Decision answered another way:** owner rebuilds on the answer or offers the work for scrap.
 - **Base scrapped or closed without merge (dead base):** halt every dependent with its own
   scrap-or-rebase decision in the Inbox. Record the user's choice atomically with
-  `record.py work --scrap` or `--rebase-onto <base> [--stack-on <layer>]` plus `--decision`:
+  `coordinator work --scrap` or `--rebase-onto <base> [--stack-on <layer>]` plus `--decision`:
   - Onto another unmerged layer: retargets `stackedOn` and `provisional.on`.
   - Onto the target branch: drops `stackedOn` and clears dead-base `provisional`; owner restacks
     and refreshes proof.

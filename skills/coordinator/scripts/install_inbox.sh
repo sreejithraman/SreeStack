@@ -1,54 +1,53 @@
 #!/bin/bash
-# Server step of inbox_agent.py install.
+# Server step of coordinator inbox-agent install.
 set -euo pipefail
 umask 077
 cd "$(dirname "$0")"
 base=.local/state/sreestack-inbox
+binary=${1:-../bin/coordinator-native}
 ssh_opts=(-oBatchMode=yes -oConnectTimeout=6)
-url=$(python3 inbox.py url)
-dns=${url#https://}
-dns=${dns%:10443}
+dns=$(cat "$HOME/.config/sreestack/inbox-host")
+label='[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?'
+[[ $dns =~ ^$label\.$label\.ts\.net$ ]] || { echo "Expected a private Tailscale DNS name" >&2; exit 1; }
+url=https://$dns:10443
 peer=${dns%%.*}
 status=$(tailscale status --json)
-login=$(python3 -c 'import json,sys; s=json.load(sys.stdin); print(s["User"][str(s["Self"]["UserID"])]["LoginName"])' <<< "$status")
-self=$(python3 -c 'import json,sys; print(json.load(sys.stdin)["Self"].get("DNSName", "").rstrip("."))' <<< "$status")
+login=$(jq -er '.User[.Self.UserID|tostring].LoginName | strings' <<< "$status")
+self=$(jq -r '(.Self.DNSName // "") | rtrimstr(".")' <<< "$status")
 [[ $login =~ ^[a-zA-Z0-9._+@-]+$ ]]
-# On the inbox host itself, run each step in $HOME as SSH would.
 on_peer() {
   if [[ $self == "$dns" ]]; then (cd && bash -c "$*"); else ssh "${ssh_opts[@]}" "$peer" "$@"; fi
 }
-on_peer tailscale status --json | python3 -c '
-import json, sys
-if json.load(sys.stdin)["Self"]["DNSName"].rstrip(".") != sys.argv[1]:
-    sys.exit("SSH destination does not match configured inbox")
-' "$dns"
-on_peer python3 - "$dns" <<'PY'
-import json, subprocess, sys
-host = sys.argv[1] + ":10443"
-config = json.loads(subprocess.check_output(["tailscale","serve","status","--json"])) or {}
-if "10443" in (config.get("TCP") or {}):
-    handlers = (config.get("Web") or {}).get(host, {}).get("Handlers", {})
-    if handlers != {"/": {"Proxy": "http://127.0.0.1:18437"}}:
-        raise SystemExit("10443 already in use")
-if (config.get("AllowFunnel") or {}).get(host):
-    raise SystemExit("Public route refused")
-PY
-stage=$(on_peer "umask 077; mkdir -p $base/media && mktemp -d $base/release.XXXXXXXX")
+target=$(on_peer tailscale status --json | jq -er '.Self.DNSName | rtrimstr(".")')
+[[ $target == "$dns" ]] || { echo "SSH destination does not match configured inbox" >&2; exit 1; }
+on_peer tailscale serve status --json | jq -e --arg host "$dns:10443" '
+  if .AllowFunnel[$host] then error("Public route refused")
+  elif ((.TCP // {}) | has("10443")) and .Web[$host].Handlers != {"/": {"Proxy": "http://127.0.0.1:18437"}}
+  then error("10443 already in use") else true end' >/dev/null
+[[ -f $binary ]] || { echo "Supply a native Linux server binary" >&2; exit 1; }
+stage=$(on_peer "umask 077; command -v sqlite3 >/dev/null && mkdir -p $base/media && mktemp -d $base/release.XXXXXXXX")
 [[ $stage =~ ^\.local/state/sreestack-inbox/release\.[a-zA-Z0-9]+$ ]]
-read -r -a web_files <<< "$(python3 -c 'import inbox; print(*inbox.WEB_FILES)')"
+assets=(inbox.html components.html inbox.css components.js inbox.js gallery.js type)
 if [[ $self == "$dns" ]]; then
-  cp -r inbox.py "${web_files[@]}" type ~/"$stage/"
+  cp "$binary" "$HOME/$stage/coordinator"
+  cp -r "${assets[@]}" "$HOME/$stage/"
 else
-  scp "${ssh_opts[@]}" -r inbox.py "${web_files[@]}" type "$peer:$stage/"
+  scp "${ssh_opts[@]}" "$binary" "$peer:$stage/coordinator"
+  scp "${ssh_opts[@]}" -r "${assets[@]}" "$peer:$stage/"
 fi
 rollback() {
   on_peer bash -s -- "$stage" <<'RESTORE'
 set -eu
+unit=$HOME/.config/systemd/user/sreestack-inbox.service
 if test -f "$1/previous.service"; then
-  cp "$1/previous.service" ~/.config/systemd/user/sreestack-inbox.service
+  cp "$1/previous.service" "$unit"
   systemctl --user daemon-reload
   systemctl --user restart sreestack-inbox
   systemctl --user is-active --quiet sreestack-inbox
+elif test -f "$1/first-install"; then
+  systemctl --user disable --now sreestack-inbox
+  rm -f "$unit"
+  systemctl --user daemon-reload
 fi
 RESTORE
 }
@@ -56,19 +55,23 @@ trap 'rollback || echo "Could not verify inbox recovery" >&2' EXIT
 on_peer bash -s -- "$login" "$dns" "$stage" <<'REMOTE'
 set -eu
 umask 077
-python3 -m py_compile "$3/inbox.py"
+chmod 700 "$3/coordinator"
+"$3/coordinator" --help >/dev/null
 unit=$HOME/.config/systemd/user/sreestack-inbox.service
 mkdir -p ~/.config/systemd/user
-if test -f "$unit"; then cp "$unit" "$3/previous.service"; fi
+if test -f "$unit"; then cp "$unit" "$3/previous.service"; else touch "$3/first-install"; fi
 cat > "$unit" <<UNIT
 [Unit]
 Description=SreeStack private coordinator inbox
 [Service]
-ExecStart=/usr/bin/python3 %h/$3/inbox.py serve
+WorkingDirectory=%h/$3
+Environment=COORDINATOR_ROOT=%h/$3
+ExecStart=%h/$3/coordinator inbox serve
 Environment=INBOX_LOGIN=$1
 Environment=INBOX_DNS=$2
 Restart=on-failure
 NoNewPrivileges=yes
+UMask=0077
 [Install]
 WantedBy=default.target
 UNIT
@@ -81,12 +84,9 @@ tailscale serve --bg --https=10443 http://127.0.0.1:18437
 loginctl show-user "$(id -un)" -p Linger
 REMOTE
 curl -fsS --max-time 15 "$url/board" >/dev/null
-on_peer python3 - "$stage" <<'PY'
-from pathlib import Path
-import sys
-stage = Path(sys.argv[1])
-link = stage / "new-inbox"
-link.symlink_to(stage.name + "/inbox.py")
-link.replace(stage.parent / "inbox.py")
-PY
+on_peer bash -s -- "$stage" <<'ACTIVATE'
+set -eu
+ln -s "${1##*/}/coordinator" "$1/new-inbox"
+mv -Tf "$1/new-inbox" .local/state/sreestack-inbox/coordinator
+ACTIVATE
 trap - EXIT
