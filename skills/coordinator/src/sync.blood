@@ -266,9 +266,8 @@ priv fn live_board(name: str, data: str, state: str, mut reads: AgentReads) -> s
             set(mut current,"parentAlias",sha256(array([quote(name),quote(parent)])))
             put(mut current,"parentIdentity","")
         }
-        if session.starts_with("t3-thread://v2/") || session.starts_with("https://app.t3.codes/threads/") {
-            set(mut current,"thread",session)
-        }
+        let link = navigation_thread(session)
+        if !link.is_empty() { set(mut current,"thread",link) }
         set(mut current,"agent",txt(prior,"agent"))
         set(mut current,"alias",sha256(array([quote(name),quote(agent_identity(session))])))
         put(mut row,"activity",current)

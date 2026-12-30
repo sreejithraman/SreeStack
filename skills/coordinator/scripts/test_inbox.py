@@ -288,6 +288,61 @@ echo '{"thread":{"threadId":"'"$6"'","status":"running","link":"https://app.t3.c
         self.assertEqual(sum(a.get("state") == "running" for a in agents), 1)
         self.assertNotEqual(agents[0]["alias"], agents[1]["alias"])
 
+    def test_lineage_survives_completion_and_missing_observations_only_for_same_agent(self):
+        folder = self.home / ".local/state/coordinator/programs/project/record"
+        folder.mkdir(parents=True)
+        parent = dict(id="p", state="done", owner=dict(session="t3-thread://v2/env/parent"))
+        child = dict(id="c", state="building", owner=dict(session="t3-thread://v2/env/child"))
+        self.program.update(hosting=URL, work=[parent,child])
+        record = Program(folder)
+        record.write(self.program, "2026-12-26T11:00:00Z")
+        cli = self.home / "t3"
+        cli.write_text('#!/bin/sh\necho "$OBSERVATION"\n')
+        cli.chmod(0o700)
+        def refresh():
+            result = self.cli("inbox-sync", "--local", DNS)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            return [w["activity"] for w in self.board()[0]["work"]]
+        self.env["OBSERVATION"] = json.dumps(dict(thread=dict(threadId="child",parentThreadId="parent", relationshipToParent="subagent",
+            link="t3-thread://v2/env/child",status="running",pendingRequestCount=2)))
+        observation = json.loads(self.env["OBSERVATION"])
+        observation["thread"]["relationshipToParent"] = "fork"
+        self.env["OBSERVATION"] = json.dumps(observation)
+        self.assertNotIn("parentAlias",refresh()[1])
+        observation["thread"]["delegatedFrom"] = dict(environmentId="remote",threadId="parent")
+        self.env["OBSERVATION"] = json.dumps(observation)
+        remote = refresh()[1]["parentAlias"]
+        del observation["thread"]["delegatedFrom"]
+        observation["thread"]["relationshipToParent"] = "subagent"
+        self.env["OBSERVATION"] = json.dumps(observation)
+        root, current = refresh()
+        self.assertNotEqual(remote,root["alias"])
+        self.assertEqual(current["parentAlias"],root["alias"])
+        self.env["OBSERVATION"] = ""
+        stale = refresh()[1]
+        self.assertTrue(stale["stale"])
+        self.assertEqual(stale["parentAlias"], root["alias"])
+        self.assertNotIn("approvals",stale)
+        child["state"]="done"
+        record.write(self.program, "2026-12-26T11:00:00Z")
+        self.assertEqual(refresh()[1]["parentAlias"], root["alias"])
+        child["owner"]["session"]="t3-thread://v2/env/another"
+        record.write(self.program, "2026-12-26T11:00:00Z")
+        self.assertNotIn("parentAlias",refresh()[1])
+
+    def test_wrapped_thread_navigation_excludes_view_metadata(self):
+        folder = self.home / ".local/state/coordinator/programs/project/record"
+        folder.mkdir(parents=True)
+        link = "https://app.t3.codes/threads/env/thread%3Aone"
+        self.program.update(hosting=URL,chief=f"[Ops]({link}?view=1)")
+        self.program["work"][0]["owner"] = dict(session=f"<{link}?view=1>")
+        Program(folder).write(self.program, "2026-12-26T11:00:00Z")
+        result = self.cli("inbox-sync","--local",DNS)
+        self.assertEqual(result.returncode,0,result.stderr)
+        page = self.board()[0]
+        self.assertEqual(page["thread"],link)
+        self.assertEqual(page["work"][0]["activity"]["thread"],link)
+
     def test_sync_observes_each_active_agent_once_without_invalidating_feedback(self):
         folder = self.home / ".local/state/coordinator/programs/project/record"
         folder.mkdir(parents=True)
@@ -307,7 +362,7 @@ echo "$OBSERVATION"
         def refresh(status):
             self.env["OBSERVATION"] = json.dumps(dict(thread=dict(
                 link="https://app.t3.codes/threads/env/private", threadId="private", status=status,
-                model="test-model", title="hidden title", parentThreadId="parent", pendingRequestCount=2 if status == "running" else 0)))
+                model="test-model", title="hidden title", parentThreadId="parent", relationshipToParent="subagent", pendingRequestCount=2 if status == "running" else 0)))
             result = self.cli("inbox-sync", "--local", DNS)
             self.assertEqual(result.returncode, 0, result.stderr)
             rows = self.board()[0]["work"]

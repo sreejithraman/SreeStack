@@ -28,6 +28,10 @@ priv fn decode_thread_id(value: str) -> str {
 
 priv fn session_id(session: str) -> str {
     let path = session.split("?")[0].split("#")[0].clone()
+    if path.starts_with("t3-thread://v2/") {
+        let rest = path[15..].clone()
+        if (try rest.find("/")).ok() is .Some(at) { return decode_thread_id(rest[at+1..].clone()) }
+    }
     let result = ""
     for part in path.split("/") {
         if !part.is_empty() { result = part.clone() }
@@ -39,6 +43,12 @@ pub fn chief_thread_id(chief: str) -> str {
     let link = first_thread_link(chief)
     if link.is_empty() { return "" }
     session_id(link)
+}
+
+fn navigation_thread(source: str) -> str {
+    let link = first_thread_link(source).split("?")[0].split("#")[0].clone()
+    if link.starts_with("t3-thread://v2/") || link.starts_with("https://app.t3.codes/threads/") { return link }
+    ""
 }
 
 fn first_thread_link(chief: str) -> str {
@@ -681,7 +691,12 @@ fn board_observation(thread: str, session: str, at: str) -> str {
     if identity.starts_with("[") && agent_identity(txt(thread,"link")) != identity { return "" }
     let activity = owner_observation(thread, at)
     let parent = txt(thread,"parentThreadId")
-    if !parent.is_empty() && identity.starts_with("[") {
+    let origin = get(thread,"delegatedFrom")
+    let host = txt(origin,"environmentId")
+    let remote = txt(origin,"threadId")
+    if !host.is_empty() && !remote.is_empty() {
+        put(mut activity,"parentIdentity",array([quote(host),quote(remote)]))
+    } else if !parent.is_empty() && identity.starts_with("[") && txt(thread,"relationshipToParent") == "subagent" {
         put(mut activity,"parentIdentity",array([items(identity)[0].clone(),quote(parent)]))
     }
     let model = txt(thread,"model")
