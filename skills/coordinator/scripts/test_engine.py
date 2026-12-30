@@ -39,7 +39,7 @@ class EngineTests(unittest.TestCase):
 
     def test_work_and_verdict_match_existing_assessment(self):
         state = example()
-        state.update(decisions=[], discoveries=[], waits=[])
+        state.update(decisions=[], discoveries=[], waits=[], landings=[])
         row = state["work"][0]
         state["work"] = [row]
         row.update(blockedBy=[], finishLine="land", layers=[], owner={"name": "owner"})
@@ -50,6 +50,25 @@ class EngineTests(unittest.TestCase):
             self.assertTrue(shadow(state, {}, result)["matches"], phase)
         result["verdict"] = "runnable"
         self.assertFalse(shadow(state, {}, result)["matches"])
+
+    def test_snapshot_tracks_cancellation_and_approval_counts_but_not_read_times(self):
+        from engine import snapshot
+
+        state = example()
+        row = state["work"][0]
+        key = row["id"]
+        seen = row["owner"]["seen"] = dict(state="running", approvals=1, at=now())
+        landing = dict(id="L1", work=[key], state="released")
+        state["landings"] = [landing]
+        result = assess(state, now(), {})
+        before = snapshot(state, result)
+        seen["at"] = "2026-11-01T00:00:00Z"
+        self.assertEqual(snapshot(state, result), before)
+        seen["approvals"] = 2
+        self.assertEqual(shadow(state, {}, result, before)["changed"], [key])
+        before = snapshot(state, result)
+        landing["state"] = "cancelling"
+        self.assertEqual(shadow(state, {}, result, before)["changed"], [key])
 
     def test_changes_include_new_and_removed_work_and_ignore_age(self):
         from engine import snapshot

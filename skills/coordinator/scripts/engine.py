@@ -24,6 +24,11 @@ def snapshot(state, result):
         work = {key: value for key, value in row.items() if key not in {"checkedAt", "owner"}}
         work["owner"] = {key: value for key, value in row.get("owner", {}).items() if key != "seen"}
         facts[row["id"]] = [work]
+        seen = row.get("owner", {}).get("seen", {})
+        facts[row["id"]].append((seen.get("state"), seen.get("approvals")))
+    for landing in state.get("landings", []):
+        for key in landing["work"]:
+            facts[key].append((landing["id"], landing["state"]))
     for group in ("runnable", "working", "waiting", "attention"):
         for entry in result[group]:
             if entry["kind"] != "stale":
