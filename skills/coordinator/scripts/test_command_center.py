@@ -869,6 +869,16 @@ class ScrollTests(CommandCenterCase):
 
 
 class PrivateInboxTests(CommandCenterCase):
+    def test_shown_preview_accepts_wrapped_web_links(self):
+        page = self.open_page((320,720), """
+          window.fetch=async()=>({ok:true,json:async()=>[{name:'app',title:'App',decisions:[],
+            work:[{id:'A',title:'Preview',state:'shown',results:[{url:'<https://example.org/demo>'}],
+              evidence:[{url:'<https://example.org/proof>'},{url:'<file:///private>'}]}]}]})
+        """)
+        page.click('#views a[href="#reviews"]')
+        self.assertEqual(page.run("[...document.querySelectorAll('.resource')].map(a=>a.href)"),
+                         ['https://example.org/demo', 'https://example.org/proof'])
+
     def test_view_reviews_shows_evidence_and_routes_approval(self):
         page = self.open_page((320,720), r"""
           window.fetch=async(path,request)=>path==='/reply'?(window.sent=JSON.parse(request.body),{ok:true}):({ok:true,json:async()=>[{name:'app',title:'App',

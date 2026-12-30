@@ -65,9 +65,13 @@ function zoom(url,caption) {
   dialog.showModal()
 }
 const recording = file => /\.(mp4|mov|webm)$/.test(file)
+function webLink(value) {
+  const url = typeof value==='string'?value.replace(/^<(.+)>$/,'$1'):''
+  return /^https?:\/\//i.test(url)?url:''
+}
 function changeLink(parent,layer) {
-  const url = layer.url?.replace(/^<(.+)>$/,'$1')
-  if (!/^https?:\/\//i.test(url)) return
+  const url = webLink(layer.url)
+  if (!url) return
   const github = /^https:\/\/github\.com\/[^/]+\/[^/]+\/pull\/\d+\/?$/i.test(url)
   const link = el(parent,'a',(github?'View diff':'Open PR')+' · '+layer.id+' · '+layer.status,'resource')
   link.href = github?url.replace(/\/$/,'')+'/files':url
@@ -115,7 +119,8 @@ function evidence(parent,item) {
   callout(parent,'Reply',item.explanation)
 }
 function more(parent,item,notes=[],inline=false) {
-  const links = [...item.results||[], ...item.evidence||[], ...item.links||[]].filter(link=>/^https?:\/\//i.test(link.url))
+  const links = [...item.results||[], ...item.evidence||[], ...item.links||[]]
+    .map(link=>({...link,url:webLink(link.url)})).filter(link=>link.url)
   if (!notes.some(Boolean) && !links.length) return
   const panel = el(parent,inline?'div':'details',null,'more')
   if (!inline) icon(el(panel,'summary','Details'),'right')
