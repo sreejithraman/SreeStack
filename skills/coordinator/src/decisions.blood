@@ -413,7 +413,7 @@ pub fn pasted_result(mut state: str, text: str, source: str) -> PastedResult fai
             if (status != "resolved" && status != "answered") || revision(row) != digest {
                 fail Refused { message: "$id: stale reopen prompt (revision $digest does not match current settled revision); ask again"}
             }
-            fail Refused { message: "$id: verified reopen request (revision $digest); run record.py reopen --decision $id --why \"...\""}
+            fail Refused { message: "$id: verified reopen request (revision $digest); run bin/coordinator reopen --decision $id --why \"...\""}
         }
         if !line.starts_with("I choose option ") { continue }
         let label = decision_choice(row, digest, line)

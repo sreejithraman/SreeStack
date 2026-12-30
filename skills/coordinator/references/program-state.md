@@ -4,7 +4,7 @@ Specs, tickets, snips, PRs, and user decisions stay in their existing tools. `pr
 program's single coordination record, kept in its own git repo at
 `${XDG_STATE_HOME:-~/.local/state}/coordinator/programs/<YYYY-MM-DD>-<slug>/record/program.json`
 (with a `reports/` subfolder, outside any project repo or worktree so cleanup never wipes it;
-`record.py init` enforces this and populates `.git/info/exclude`). `HEAD` is authoritative; the
+`coordinator init` enforces this and populates `.git/info/exclude`). `HEAD` is authoritative; the
 git log is its history.
 
 In a new [T3 ensemble](ensembles.md), `chief` is Operations. The pinned conversation
@@ -12,25 +12,26 @@ reads HEAD and Operations confirms visible replies. Delivery state in the local 
 stays outside `program.json` and the private inbox.
 
 **One writer:** owners write only `reports/<ID>.md`. Only the current coordinator writes
-`program.json`; `record.py` enforces `chief` on `init`, writes, `status`, `--turn-end`, and
+`program.json`; `coordinator` enforces `chief` on `init`, writes, `status`, `--turn-end`, and
 `--heartbeat` whenever caller identity is known (`T3CODE_THREAD_ID` wins and refuses a conflicting
 `--chief-id`; outside T3, `--chief-id` is used) and `chief` is a thread link (a non-link `chief`
 warns with the repair command and proceeds).
 
 ## Record commands
 
-With Blood 0.0.26 on PATH, `status --brief` groups actions by ID and shows changes since the last passing `status --turn-end`. Heartbeats preserve this baseline. Use ordinary status for details or if Blood is unavailable. `status --shadow` compares Blood work actions and the verdict against Python on the same refresh. Python remains authoritative on disagreement.
+Run `status --brief` to group actions by ID and see changes since the last passing
+`status --turn-end`. Heartbeats and repeated briefings preserve this baseline.
 
-For repeated failures, use `record.py failure --work W1 --incident build-5 --kind provider --event attempt-1` with stable, non-sensitive IDs. Reuse the event ID for a replay. Choose provider, ci, unknown-owner, tooling, credentials or approval. With Blood installed, this records advice in status. Only retry safe reads within the grant. Reconcile uncertain effects first, respect holds and approvals, and change approach after two retries. Close with `failure --work W1 --incident build-5 --resolve`. Use a new incident ID for a recurrence.
+For repeated failures, use `coordinator failure --work W1 --incident build-5 --kind provider --event attempt-1` with stable, non-sensitive IDs. Reuse the event ID for a replay. Choose provider, ci, unknown-owner, tooling, credentials or approval. This records advice in status. Only retry safe reads within the grant. Reconcile uncertain effects first, respect holds and approvals, and change approach after two retries. Close with `failure --work W1 --incident build-5 --resolve`. Use a new incident ID for a recurrence.
 
 Run from this skill's folder as
-`python3 scripts/record.py <command> --state /absolute/path/record/program.json ...` (`init` defaults
+`bin/coordinator <command> --state /absolute/path/record/program.json ...` (`init` defaults
 `--state`; `programs` is read-only and takes no `--state`; add `--next "<action>"` on write commands
 to update `next` in the same commit; run `<command> --help` for full flags):
 
 | Event | Command |
 | --- | --- |
-| Create a new program | `init --title "<t>" --goal "<g>" --chief <thread link> --request "<text>" [--slug <slug>]` (omitting `--state` creates the default `.../record/program.json` and prints `state: <path>`) |
+| Create a new program | `init --title "<t>" --goal "<g>" --chief <thread link> --request "<text>" [--slug <slug>]` (omitting `--state` creates the default `.../record/program.json` and prints `created <path>`) |
 | List program folders and prune readiness | `programs [--root <dir>] [--json]` |
 | Set/update grant, landing scope, heartbeat ID, or page URL | `grant [--source "<msg>"] [--start "..."] [--resolve "..."] [--user "..."] [--heartbeat "..."] [--landing "..."] [--hosting <url>]` |
 | Add, update, scrap, or rebase a work row | `work --id W1 [--add --title "<t>" --repo "<r>" --finish-line land] [--blocked-by W0] [--provisional-basis "..." --provisional-clears "..." --provisional-on W0] [--scrap \| --rebase-onto main [--stack-on L1]] [--decision D1 --option 1 --answer-source "<msg>"]` |
@@ -51,11 +52,11 @@ to update `next` in the same commit; run `<command> --help` for full flags):
 | Transfer coordinator ownership | `move --chief <new thread link> [--takeover]` (does not prompt to publish) |
 | Check forge/threads and verdict | `status` (also `--heartbeat`, `--turn-end`, `--json`, `--exit-code`) |
 
-Each write command stamps ISO UTC times from its own clock, validates through `render_dashboard.py`,
+Each write command stamps ISO UTC times from its own clock, validates the program,
 commits, and stages `command-center.next.html` (`programs` and `approval --list` are read-only; `status` updates
 observations and `seen` state as needed; `move` commits `chief` without staging a page). A refusal
-changes nothing. If it refuses over an uncommitted `program.json` change, show the printed diff to
-the user and settle it before building on it (`render_dashboard.py --check` + commit to keep, or
+changes nothing. If it refuses over an uncommitted `program.json` change, show the output of `git diff HEAD -- program.json` to
+the user and settle it before building on it (`coordinator validate --pictures` + commit to keep, or
 `git checkout HEAD -- program.json` to discard).
 
 **Never reuse IDs** (even withdrawn or scrapped ones). Store returned T3 thread links verbatim.
@@ -66,7 +67,7 @@ The command center is written for a human scanning on a phone, **not** as coordi
 compaction scratchpad:
 
 - **`next`:** replace on every update — never append. Write **one short line (at most 280
-  characters, enforced by `record.py`)** naming only what happens next (plus cadence/wake trigger
+  characters, enforced by `coordinator`)** naming only what happens next (plus cadence/wake trigger
   when waiting). Put commit SHAs, CI run IDs, test counts, and play-by-play history in git commits,
   `work` rows, and `reports/`, never in `next`.
   - Good: `Waiting on PR #412 review and W6-D1 in Inbox (10m heartbeat; PR watch wakes sooner).`
@@ -83,7 +84,7 @@ compaction scratchpad:
 ## Missed or blocked follow-ups
 
 For a missing deferred PR reply, have the owner add the GitHub thread ID to
-`followups[].thread`. Run `record.py report` to keep the reply pending. For other prose-only
+`followups[].thread`. Run `coordinator report` to keep the reply pending. For other prose-only
 findings, use `discovery --add --origin … --work … --text … --evidence …`.
 
 If permission or a tracker is missing, add an open [Inbox decision](decisions.md#inbox-items)
@@ -99,18 +100,18 @@ For fields with no CLI flag yet (new coordinator-authored decisions,
 place — never regenerate the whole file — using `date -u +%Y-%m-%dT%H:%M:%SZ` for timestamps:
 
 1. Check `git -C /absolute/path status --porcelain -- program.json` is clean.
-2. Edit in place; check with `python3 scripts/render_dashboard.py --state /absolute/path/program.json --check`
+2. Edit in place; check with `bin/coordinator validate --state /absolute/path/program.json --pictures`
    (which enforces all keys, enums, state/layer invariants, and picture hashes).
 3. Review `git -C /absolute/path diff -- program.json`, commit naming the event, then render with
-   `python3 scripts/render_dashboard.py --state /absolute/path/program.json --page /absolute/path/command-center.html`.
+   `bin/coordinator render --state /absolute/path/program.json --page /absolute/path/command-center.html`.
 
 To add a picture by hand, copy it into `files/<first 16 hex of sha256>.<ext>` and commit it with
 `program.json`. Print a decision's current revision at `HEAD` with
-`python3 scripts/render_dashboard.py --state /absolute/path/program.json --revision <decision ID>`.
+`bin/coordinator revision --state /absolute/path/program.json --decision <decision ID>`.
 
 ## Owner reports
 
-Each owner starts `reports/<ID>.md` with a fenced `json` block (`record.py report` reads it), then
+Each owner starts `reports/<ID>.md` with a fenced `json` block (`coordinator report` reads it), then
 writes prose per [Implement's caller report](../../implement/references/caller-report.md):
 
 ```ts
@@ -145,7 +146,7 @@ Omitted fields stay unchanged.
 ingests new `asks` with `status: "untriaged"` (keeping `status` `runnable` and blocking publishing
 until triaged with `resolve`, `bounce`, or `escalate`), and ingests new `followups` into
 `discoveries` with `status: "open"` (`route: "pending"`), which makes `status` return `runnable`
-until routed via `record.py discovery` or held by an open Inbox decision.
+until routed via `coordinator discovery` or held by an open Inbox decision.
 `report` cannot mark a layer merged — run `status` afterward to read merges from GitHub. Record
 prose-only report fields (`owner.resources`, `owner.handled`, `owner.tasks`, `provisional`) when
 present.
@@ -156,7 +157,7 @@ present.
 `checkedAt` when facts move or at least half the stale window has elapsed (skipping empty
 `status: checked` commits), warns once `chief` grows large (400 runs or 8,000 items) or times out,
 and returns one verdict (`runnable`, `working`, `waiting`, `done`) with a digest. Key rules
-enforced by `record.py` and `render_dashboard.py`:
+enforced by the native CLI:
 
 - **Halting vs. non-halting phases:** `start`, `access`, and `proof` halt work; `acceptance` and
   `landing` let building/proof continue (and cover a shown Try or ready stop).
@@ -168,7 +169,7 @@ enforced by `record.py` and `render_dashboard.py`:
   untriaged decision covering it.
 - **Dead base:** an outcome that was `scrapped` or whose layers are all `closed` without landing.
   Active dependents resting on it require a halting scrap-or-rebase decision, resolved atomically
-  with `record.py work --scrap` or `--rebase-onto` plus `--decision`.
+  with `coordinator work --scrap` or `--rebase-onto` plus `--decision`.
 - **Outcome states:** `planned`, `building`, `shown` (Try with `results`), `in-review`, `ready`
   (provisional allowed only for requested `pr-draft` or `pr-review`, never `land`), `landed`,
   `scrapped`, `unknown`. Support rows use `planned`, `building`, `done`, `scrapped`, `unknown`.

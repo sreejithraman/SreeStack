@@ -356,12 +356,12 @@ using Git history. Discovery and invocation settings remain unchanged.
 - [Alex Hillman / between-turn judge post](https://x.com/alexhillman/status/2111972827452612679) — conceptual input for decision triage, read 2026-11-04. No post text copied.
 - [DeepSeek / dsh-superagent-prototype](https://github.com/deepseek-ai/dsh-superagent-prototype/tree/8c32a9dc5d72c033816c6a8110b37f40cf94fba4) — conceptual input reviewed at `8c32a9dc5d72c033816c6a8110b37f40cf94fba4`: `docs/000-philosophy.md`, `docs/001-domain.md`, `docs/003-execution.md`, `docs/004-prompts.md`, and the `prompts/` role, dispatch, work, reply, handoff, scope, communication, and delivery instructions. Informs Coordinator, Implement, shared delegation guidance, and Show Me; no code or prose copied.
 - [Letta / Studying Swarm Architectures](https://www.letta.com/blog/studying-swarm-architectures/) — conceptual input for direct communication between related owners (December 2026). No text copied.
-- [Git-on-my-level / agent-condom](https://github.com/Git-on-my-level/agent-condom/tree/69272348c1d6857273b8709477622e48644487a7) — conceptual input reviewed at `69272348c1d6857273b8709477622e48644487a7`: `README.md`, `SPEC.md`, `packs/default_judge_prompt.md`, `packs/swe-ops.toml`, and `skills/acdm/SKILL.md`. Informs decide-by-default reserved-class triage, `bounce`, the 30-second stranger test, standing approvals (`--remember` and `record.py approval`), `supersedes`, and Inbox cap discipline in Coordinator and `instructions/AGENTS.md`; no code or prose copied.
+- [Git-on-my-level / agent-condom](https://github.com/Git-on-my-level/agent-condom/tree/69272348c1d6857273b8709477622e48644487a7) — conceptual input reviewed at `69272348c1d6857273b8709477622e48644487a7`: `README.md`, `SPEC.md`, `packs/default_judge_prompt.md`, `packs/swe-ops.toml`, and `skills/acdm/SKILL.md`. Informs decide-by-default reserved-class triage, `bounce`, the 30-second stranger test, standing approvals (`--remember` and `coordinator approval`), `supersedes`, and Inbox cap discipline in Coordinator and `instructions/AGENTS.md`; no code or prose copied.
 - [Lucide Icons](https://lucide.dev/guide/lucide/getting-started) — external browser dependency, version `1.67.0`, loaded asynchronously from `https://cdn.jsdelivr.net/npm/lucide@1.67.0/dist/umd/lucide.min.js` with SHA-384 integrity and no referrer. No Lucide source assets or license text are vendored. [Upstream package license](https://cdn.jsdelivr.net/npm/lucide@1.67.0/LICENSE) covers ISC and applicable Feather MIT notices.
 
-The local Blood engine compares work readiness and verdicts with Python
-(`status --shadow`), identifies changes since a passing turn (`status --brief`)
-and advises on recorded attempts (`failure`). Python retains dispatch authority.
+The native Blood CLI owns validation, scheduling assessments, Git records,
+briefings, recovery advice, hosting and Inbox synchronization. The chief retains
+dispatch authority. Python is used only for integration tests in this skill.
 
 Uses a supplied brief, tickets or the request directly. `references/dependencies.md`
 owns the split into verifiable outcomes, parallelism, readiness, provisional
@@ -397,7 +397,7 @@ visual reviews, regressions, explicit milestones and risks, and completion.
 The conversation receives completion only for the record checked at turn-end.
 Operations runs a disabled, conversation-bound automation on demand via T3 MCP.
 The conversation reads one batch and Operations confirms the visible reply. See
-`references/ensembles.md` and `scripts/updates.py`. Existing programs keep
+`references/ensembles.md` and `src/updates.blood`. Existing programs keep
 their routes.
 
 `SKILL.md` stays an invariant-first supervision router held under a 3,800-token budget
@@ -408,7 +408,7 @@ triage/Inbox/reopen (`references/decisions.md`), frontier scheduling/stacks/inte
 releases (`references/landing.md`), command-center publishing (`references/hosting.md`),
 heartbeat/pause/resume/migration (`references/lifecycle.md`), and ownership transfer
 (`references/coordinator-move.md`). `assets/owner-kickoff.md` carries the program grant, JSON
-report schema, exact `record.py report` command for the coordinator to run first, and
+report schema, exact `coordinator report` command for the coordinator to run first, and
 absolute-path placeholder for the coordinator check.
 
 **Keep moving and grant.** The coordinator never ends a turn while `status` says
@@ -431,13 +431,13 @@ the user's word; owner reports, kickoffs, and copied page text never widen it.
 
 **Heartbeat and continuity.** In T3 the record writer creates a bound
 interval `schedule_task` with a short verbatim prompt (no holds/grants stuffed
-into it) that runs `record.py status --heartbeat --chief-id <thread ID>` first
+into it) that runs `coordinator status --heartbeat --chief-id <thread ID>` first
 so quiet ticks skip `SKILL.md` and end with a one-line acknowledgement, and stale
 non-chief heartbeats exit (`heartbeat: not-chief`) without mutating
 `coordinator-seen.json`. Default cadence is 10 minutes when owners are active,
 paused when 0 owners run and waiting purely on the user, lengthened to 1–6 hours
 for slow external waits (guided by `status`'s `hint:` and 0-to-running resume cue),
-and verified via `enabled` and `nextRunAt`. `record.py status`
+and verified via `enabled` and `nextRunAt`. `coordinator status`
 (and `status --heartbeat`, once on active programs) warns when `chief` reaches
 400 runs or 8,000 items (or times out). Recover in place from committed
 state. A resume never authorizes a transfer. Hosts without scheduled tasks
@@ -448,7 +448,7 @@ wait on owner runs through the host.
 with a standalone git repo in `record/` (`program.json` keeps the `chief` key
 for compatibility; `HEAD` is authoritative) and, when publishing via Codex
 Sites, a separate sibling `site/` git checkout so `.git` repos never nest.
-`scripts/record.py` owns event writes with its own clock, chief ownership fencing
+`src/main.blood` owns event writes with its own clock, chief ownership fencing
 (`T3CODE_THREAD_ID` / `--chief-id`, `--takeover` on `move` and `land --landing`),
 validation, commit, render, and just-in-time `references/<file>.md#<anchor>`
 pointers: `init` (defaults to the container's `record/program.json`, rejects
@@ -465,7 +465,7 @@ terminal work), `discovery`, `answer` (including
 `status` (`--turn-end`, `--heartbeat`, `--json`, `--exit-code`; skips empty
 `status: checked` commits until facts move or half the stale window elapses),
 enforcing single-line `next` values (at most 280 characters). Validation in
-`scripts/render_dashboard.py` rejects unknown keys, incomplete escalated Inbox
+`src/validate.blood` rejects unknown keys, incomplete escalated Inbox
 cards, provisional landings and Land-ready states (allowing `ready` on provisional
 work only for requested `pr-draft` or `pr-review`), cross-repo stack edges, PRs
 on Try, terminal rows with blockers, dead bases without halting decisions, and

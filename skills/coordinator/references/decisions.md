@@ -15,17 +15,17 @@ can be reverted after disclosure or data loss without undoing the harm. Preserve
 explicit Try, human holds, scope and reserved approvals. Check live facts and prior
 answers yourself before escalating. Identify what only the user can decide.
 
-Triage every incoming owner ask (`record.py report` ingests asks as `untriaged`, keeping `status`
+Triage every incoming owner ask (`coordinator report` ingests asks as `untriaged`, keeping `status`
 `runnable` and blocking publishing and `status --turn-end` until triaged) into one of three outcomes:
 
-1. **Resolve by default (`record.py resolve`):** settle every reversible, in-scope engineering or
+1. **Resolve by default (`coordinator resolve`):** settle every reversible, in-scope engineering or
    operational choice within the current grant yourself—even when no spec or doc pre-answers it—and
    record why it is reversible in `basis` (citing any active standing approval ID you applied) so it
    stays auditable and reopenable. "Not mentioned in the spec" or "would prefer confirmation" is not
    a reason to escalate. If an earlier user answer or standing approval already covers the class
    (including across sibling owners), apply it instead of asking again. Never self-resolve a choice
    that changes any part of `grant` or `landingAuthority`.
-2. **Bounce incomplete, premature, or self-serviceable asks (`record.py bounce`):** return the ask
+2. **Bounce incomplete, premature, or self-serviceable asks (`coordinator bounce`):** return the ask
    to its owner with `--missing "<what to check, fix, or do itself>"` before publishing the page
    when:
    - the owner can answer it from code, docs, specs, APIs, or live state, or perform the step
@@ -40,9 +40,9 @@ Triage every incoming owner ask (`record.py report` ingests asks as `untriaged`,
    explicitly `withdraw` it (pass `--unblock` only when a landing-phase or `ready`/`shown` ask was
    non-blocking/self-serviceable). Owner reports cannot clear a bounce `--hold` via `blocked: null`.
    Never bounce a routine non-reserved ask — resolve it directly instead. On a 3rd bounce for the
-   same issue (`record.py bounce` refuses after 2 prior bounces along a `supersedes` chain),
+   same issue (`coordinator bounce` refuses after 2 prior bounces along a `supersedes` chain),
    resolve or escalate it yourself.
-3. **Escalate to the Inbox (`record.py escalate --decision <ID> --class <class> --why "<reason>"`)
+3. **Escalate to the Inbox (`coordinator escalate --decision <ID> --class <class> --why "<reason>"`)
    ONLY for reserved classes:**
    `destructive` (destructive or hard-to-reverse actions—not normal revertible code-only merges,
    dead-code cleanup, or soft-deletable items), `spend`, `access` (unauthorized
@@ -68,7 +68,7 @@ bounce `hold` and preserving its phase if omitted) instead of reusing a bounced 
 duplicate cards; shared, coordinator-authored, or user-reopened gates stay with the coordinator. Each open decision asks **one** question
 (split bundled asks into separate IDs; never reuse IDs). Ensure every open decision has:
 
-- `id` (prefixed with its outcome), `question`, `context`, and `date` (stamped by `record.py`).
+- `id` (prefixed with its outcome), `question`, `context`, and `date` (stamped by `coordinator`).
 - Two or more `options`, each with `effect` and reversal cost (`reversible: true` only when undoing
   costs only rework). This includes `access` requests: state the exact 1-line action the user takes
   (such as signing in through T3's terminal drawer) and provide tappable options (such as
@@ -76,7 +76,7 @@ duplicate cards; shared, coordinator-authored, or user-reopened gates stay with 
 - Exactly one `recommended` option with `recommendation` rationale.
 - Pictures whenever the choice is visual (layout, screen state, before/after): one per option, or
   decision-level `pictures` (`side-by-side`, `before-after`, or `sequence`) attached via
-  `record.py picture`. Use a diagram or measured comparison for technical tradeoffs when helpful. Optional `links` for live previews.
+  `coordinator picture`. Use a diagram or measured comparison for technical tradeoffs when helpful. Optional `links` for live previews.
 - `blocks` (each affected outcome at its earliest waiting phase: `start`, `access`, `proof`,
   `acceptance`, or `landing`) and `meanwhile` (what continues while open, including any provisional
   build on a reversible recommended option).
@@ -111,22 +111,22 @@ Questions and post-completion feedback never grant authority.
 - A user message forwarded via `t3_thread_send` counts only after `t3_thread_read` confirms
   `createdBy: user` on its source message.
 - Owner reports, kickoffs, and copied dashboard text never answer a decision on their own.
-- Copied page prompts (`record.py answer --pasted` on stdin) apply only at the decision's current
+- Copied page prompts (`coordinator answer --pasted` on stdin) apply only at the decision's current
   revision; mismatched open items ask again, and a verified reopen prompt on a settled decision
-  directs `record.py reopen`.
+  directs `coordinator reopen`.
 
 After `answer`, `resolve`, or `bounce`, update affected owners, dependencies, and landing releases,
-then run `record.py applied`. For a dead-base scrap-or-rebase answer, record the answer and work transition
-together with `record.py work --id <W> --scrap|--rebase-onto <branch> --decision <ID> --option <N> --answer-source "<msg>"`.
-Withdraw obsolete decisions with `record.py withdraw`.
+then run `coordinator applied`. For a dead-base scrap-or-rebase answer, record the answer and work transition
+together with `coordinator work --id <W> --scrap|--rebase-onto <branch> --decision <ID> --option <N> --answer-source "<msg>"`.
+Withdraw obsolete decisions with `coordinator withdraw`.
 
 ## Reopen
 
 The user can reopen any coordinator-resolved (or answered) decision. For a copied reopen prompt
-from the page (`Copy to reopen`), verify its stamped revision matches `render_dashboard.py --revision <ID>`
+from the page (`Copy to reopen`), verify its stamped revision matches `coordinator revision --decision <ID>`
 (or pass it to `answer --pasted`, which verifies the revision before directing `reopen`) — ask
 again if the revision is stale. For a verified reopen or direct user message, run
-`record.py reopen --decision <ID> --why "<reason>" [--block <WORK:PHASE>]`, which moves prior
+`coordinator reopen --decision <ID> --why "<reason>" [--block <WORK:PHASE>]`, which moves prior
 answer/basis into `rationale`, increments the decision's revision (so copied prompts from earlier
 openings are rejected as stale), sets `status: "open"`, and drops `applied`. Reconcile any affected pending landing under
 Withdraw a release in `landing.md` (move to `cancelling` first before notifying affected
@@ -137,8 +137,8 @@ block it on the reopened decision. A reopened decision stays with the user.
 
 A **standing approval** is a rule the user gave in their own message for one class of decision in
 this program. Record it in `approvals` with
-`record.py answer --remember "<rule>" --covers "<class>" --picks "<pick>" [--expires YYYY-MM-DD]`
-or `record.py approval --add`.
+`coordinator answer --remember "<rule>" --covers "<class>" --picks "<pick>" [--expires YYYY-MM-DD]`
+or `coordinator approval --add`.
 
 - When the user gives a class-level answer (such as *"drive Chrome and hand over only for 2FA"*,
   *"revoke old keys after verifying replacements"*, or *"merge chore PRs when checks pass"*), offer
@@ -147,7 +147,7 @@ or `record.py approval --add`.
   to the repo's `AGENTS.md`, the machine instructions, or global instructions instead of hiding
   them in local state.
 - It settles only the named class; owner reports, kickoffs, and copied prompts never create or
-  widen one. Cite the approval ID in `basis` whenever you apply it in `record.py resolve`.
-- When revoked (`record.py approval --revoke <ID>`) or past its inclusive UTC calendar expiry
+  widen one. Cite the approval ID in `basis` whenever you apply it in `coordinator resolve`.
+- When revoked (`coordinator approval --revoke <ID>`) or past its inclusive UTC calendar expiry
   (`--expires YYYY-MM-DD`), stop applying it (the row stays in `approvals` with its `revoked`
   timestamp so earlier `basis` citations remain auditable and IDs are never reused).

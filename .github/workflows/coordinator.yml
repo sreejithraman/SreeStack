@@ -1,0 +1,56 @@
+name: Coordinator
+
+on:
+  push:
+    branches: [main]
+    paths: ['skills/coordinator/**', '.github/workflows/coordinator.yml']
+  pull_request:
+    paths: ['skills/coordinator/**', '.github/workflows/coordinator.yml']
+  merge_group:
+
+permissions:
+  contents: read
+
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            platform: linux-x86_64
+            sha: 48d8559540831112ae35d5699db990eec5176566eee8e3ac29505fd34e62c1e6
+          - os: macos-15
+            platform: macos-arm64
+            sha: d057a989731a975d68da322a5cee546b72dff5a0553ae9a7df0bf3cdbe2bf028
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Prepare Blood 0.0.26
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 'https://github.com/anomalyco/blood/releases/download/v0.0.26/blood-0.0.26-${{ matrix.platform }}.tar.gz' -o blood.tgz
+          echo "${{ matrix.sha }}  blood.tgz" | shasum -a 256 -c -
+          mkdir compiler
+          tar -xzf blood.tgz -C compiler
+          echo "$RUNNER_TEMP/compiler" >> "$GITHUB_PATH"
+      - name: Build and test Coordinator
+        working-directory: skills/coordinator
+        run: |
+          ./build.sh
+          bin/coordinator validate --state assets/example-state.json
+          cd src
+          blood test
+      - name: Check launchd installation with stubbed services
+        if: runner.os == 'macOS'
+        working-directory: skills/coordinator/scripts
+        run: python3 -m unittest test_inbox.DestinationTest.test_native_sync_installer_only_enables_jobs_after_server_success
+      - name: Exercise native CLI and browser fixtures
+        if: runner.os == 'Linux'
+        run: python3 scripts/check.py
