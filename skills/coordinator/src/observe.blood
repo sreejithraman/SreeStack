@@ -572,13 +572,13 @@ priv fn refresh_releases(mut state: str, forge: str, mut notes: Vec<str>) {
     }
 }
 
-priv fn refresh_needed(stamp: str, at: str, stale_hours: u64) -> bool {
+priv fn refresh_needed(stamp: str, at: str, stale_hours: f64) -> bool {
     if stamp.is_empty() { return true }
     let seconds = epoch(at) - epoch(stamp)
-    seconds >= 0 && seconds.to_u64() / 1800 >= stale_hours
+    seconds >= 0 && seconds.to_f64() >= stale_hours * 1800.0
 }
 
-priv fn absorb_observations(mut state: str, at: str, threads: str, forge: str, stale_hours: u64) -> Vec<str> {
+priv fn absorb_observations(mut state: str, at: str, threads: str, forge: str, stale_hours: f64) -> Vec<str> {
     let notes: Vec<str> = []
     let rows = items(get(state, "work"))
     let candidates: Vec<ForgeOptions> = []
@@ -636,7 +636,7 @@ priv fn absorb_observations(mut state: str, at: str, threads: str, forge: str, s
     notes
 }
 
-pub fn observe(mut state: str, at: str, threads: str, stale_hours: u64) -> Vec<str> needs { std.sys.Process } fails { Refused } {
+pub fn observe(mut state: str, at: str, threads: str, stale_hours: f64) -> Vec<str> needs { std.sys.Process } fails { Refused } {
     let forge = "{}"
     for row in items(get(state, "work")) {
         if final_phase(txt(row, "state")) { continue }

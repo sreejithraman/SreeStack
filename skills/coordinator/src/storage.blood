@@ -145,7 +145,7 @@ pub fn create(folder: str, state: str, message: str) needs { std.sys.Fs, std.sys
     }
 }
 
-fn picture_paths(state: str) -> Vec<str> {
+pub fn picture_paths(state: str) -> Vec<str> {
     let paths: Vec<str> = []
     for work in items(get(state, "work")) {
         for result in items(get(work, "results")) {

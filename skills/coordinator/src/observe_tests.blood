@@ -97,16 +97,16 @@ test "cancellation must precede withdrawal and a cancelled release cannot be sub
 test "failed reads leave checkedAt unchanged and refresh successful owner observations" {
     let state = r#"{"work":[{"id":"W","state":"building","checkedAt":"2026-11-01T00:00:00Z","owner":{"session":"t3-thread://worker"}}]}"#
     let at = "2026-11-02T00:00:00Z"
-    let _ = absorb_observations(mut state, at, r#"{"W":"failed"}"#, "{}", 2)
+    let _ = absorb_observations(mut state, at, r#"{"W":"failed"}"#, "{}", 2.0)
     let failed = find_id(get(state, "work"), "W")
     assert txt(failed, "checkedAt") == "2026-11-01T00:00:00Z"
     assert txt(get(get(failed, "owner"), "seen"), "state") == "unknown"
-    let _ = absorb_observations(mut state, at, r#"{"W":{"status":"running","pendingRequestCount":1}}"#, "{}", 2)
+    let _ = absorb_observations(mut state, at, r#"{"W":{"status":"running","pendingRequestCount":1}}"#, "{}", 2.0)
     let fresh = find_id(get(state, "work"), "W")
     assert txt(fresh, "checkedAt") == at
     assert get(get(get(fresh, "owner"), "seen"), "approvals") == "1"
     let before = state.clone()
-    let _ = absorb_observations(mut state, "2026-11-02T00:15:00Z", r#"{"W":{"status":"running","pendingRequestCount":1}}"#, "{}", 2)
+    let _ = absorb_observations(mut state, "2026-11-02T00:15:00Z", r#"{"W":{"status":"running","pendingRequestCount":1}}"#, "{}", 2.0)
     assert before == state
 }
 
@@ -146,4 +146,9 @@ test "partial withdrawal keeps a merged lower layer and invalidates the moved up
     assert txt(find_id(layers, "B"), "status") == "open"
     assert txt(find_id(layers, "B"), "head") == "newhead"
     assert txt(find_id(layers, "B"), "base") == "branch"
+}
+
+test "a half hour stale window refreshes after fifteen minutes" {
+    assert !refresh_needed("2026-01-01T00:00:00Z","2026-01-01T00:14:59Z",0.5)
+    assert refresh_needed("2026-01-01T00:00:00Z","2026-01-01T00:15:00Z",0.5)
 }
