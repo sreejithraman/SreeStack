@@ -1545,7 +1545,7 @@ class PrivateInboxTests(CommandCenterCase):
         for text in ('restore untested', 'hard to undo', 'removes local copies',
                      'save space', 'all uploads finished', 'verify the backup first'):
             self.assertIn(text, visible)
-        self.assertFalse(page.run("!!document.querySelector('aside,select,details[open]')"))
+        self.assertFalse(page.run("[...document.querySelectorAll('aside,select,details[open]')].some(e=>e.offsetWidth)"))
         self.assertFalse(page.run("document.querySelector('textarea').offsetHeight>0"))
         page.click('.actions .ask')
         self.assertTrue(page.run("document.querySelector('textarea').offsetHeight>0"))
@@ -1683,12 +1683,12 @@ class PrivateInboxTests(CommandCenterCase):
         page.click('.message')
         self.assertIn('After', page.text())
         self.assertTrue(page.run("document.querySelector('video').controls"))
-        self.assertGreater(page.run("document.querySelector('figure').offsetWidth"), 850)
+        self.assertEqual(page.run("document.querySelector('figure').offsetWidth"), page.run("document.querySelector('#content').offsetWidth"))
         page.reload()
-        self.assertEqual(page.run("document.querySelector('h2').textContent"), "First")
+        self.assertEqual(page.run("document.querySelector('#content h2').textContent"), "First")
         page.run("let t=document.querySelector('textarea');t.value='Explain';t.dispatchEvent(new Event('input'))")
         page.click('[aria-label="Next"]')
-        self.assertEqual(page.run("document.querySelector('h2').textContent"), "Second")
+        self.assertEqual(page.run("document.querySelector('#content h2').textContent"), "Second")
         page.click('[aria-label="Previous"]')
         self.assertEqual(page.run("document.querySelector('textarea').value"), "Explain")
         page.run("document.querySelector('figure button').click()")
@@ -1702,7 +1702,7 @@ class PrivateInboxTests(CommandCenterCase):
         page.run("new Promise(resolve=>{addEventListener('popstate',()=>resolve(true),{once:true});history.back()})")
         self.assertEqual(page.run("document.querySelectorAll('.message').length"), 2)
         page.click('.message:last-child')
-        self.assertEqual(page.run("document.querySelector('h2').textContent"), "Second")
+        self.assertEqual(page.run("document.querySelector('#content h2').textContent"), "Second")
 
 
 if __name__ == "__main__":

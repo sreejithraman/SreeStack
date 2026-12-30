@@ -328,7 +328,7 @@ article>.more{margin-top:18px}
   .briefing strong{margin-top:6px;font-size:14px}
   .briefing p{font-size:15px}
   #views{margin:12px 0}
-  #content{grid-row:6}
+  #content{grid-row:6;align-content:start}
   #stamp{grid-row:7}
   #content :is(.message,.outcome),#content h2{scroll-margin-top:100px}
   #content .outcome:focus-visible{outline-offset:-2px}
