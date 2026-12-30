@@ -657,10 +657,126 @@ function topologyView({Progress}) {
   if (!content.querySelector('.diagram')) el(content,'p','No work recorded yet.','context')
 }
 
+
+function reviewRows({Progress}) {
+  const rows = Progress.flatMap(p=>p.work.map(w=>({p,w})))
+  return rows.filter(({w})=>['shown','in-review','ready'].includes(w.state))
+    .concat(rows.filter(({w})=>complete(w) && !w.seen))
+}
+
+let reviewSelection, reviewFocus = false
+
+function stepReview(delta) {
+  const label = delta<0?'Previous change':'Next change'
+  const target = content.querySelector('.review-steps [aria-label="'+label+'"]')
+  if (!target || target.disabled || busy) return false
+  target.click()
+  return true
+}
+
+function reviewSwipe(sheet) {
+  let start
+  sheet.addEventListener('touchstart',event=>{
+    start = event.touches.length===1 && !event.target.closest('a,button,input,textarea,details,pre,video')?
+      event.touches[0]:null
+  },{passive:true})
+  sheet.addEventListener('touchend',event=>{
+    if (!start || event.touches.length || !event.changedTouches.length) return
+    const end = event.changedTouches[0]
+    const dx = end.clientX-start.clientX
+    const dy = end.clientY-start.clientY
+    start = null
+    if (Math.abs(dx)>64 && Math.abs(dx)>2*Math.abs(dy)) stepReview(dx<0?1:-1)
+  },{passive:true})
+}
+
+function reviewWorkspace(lists,project) {
+  const desktop = matchMedia('(min-width:1080px)').matches
+  const rows = reviewRows(lists)
+  const identity = ({p,w})=>JSON.stringify([p.name,w.id || w.key])
+  const index = Math.max(0,rows.findIndex(row=>identity(row)===reviewSelection))
+  function select(i) {
+    if (busy || !rows[i]) return
+    reviewSelection = identity(rows[i])
+    draw()
+    content.querySelector('.review-sheet h3')?.focus()
+  }
+  function focusToggle(parent) {
+    const toggle = button(parent,reviewFocus?'Show list':'One at a time',()=>{
+      reviewFocus = !reviewFocus
+      draw()
+      content.querySelector('.review-focus')?.focus()
+    })
+    toggle.className = 'review-focus'
+    return toggle
+  }
+  if (!rows.length || (!desktop && (!reviewFocus || rows.length===1))) {
+    reviewsView(lists)
+    if (!desktop && rows.length>1) content.querySelector('h2').after(focusToggle(content))
+    return
+  }
+  const {p,w} = rows[index]
+  reviewSelection = identity(rows[index])
+  const bar = el(content,'div',null,'review-bar')
+  el(bar,'h2','Reviews')
+  if (!desktop) focusToggle(bar)
+  const steps = el(bar,'div',null,'review-steps')
+  control(steps,'Previous change','left',()=>select(index-1)).disabled = index===0
+  el(steps,'span',(index+1)+' / '+rows.length)
+  control(steps,'Next change','right',()=>select(index+1)).disabled = index===rows.length-1
+
+  const sheet = el(content,'div',null,'review-sheet')
+  el(sheet,'small',[p.title,w.repo,w.state].filter(Boolean).join(' · '))
+  const title = el(sheet,'h3',w.title)
+  title.tabIndex = -1
+  title.setAttribute('aria-live','polite')
+  if (w.description) el(sheet,'p',w.description,'context')
+  if (w.blocked || w.blockedBy?.length) el(sheet,'p',w.blocked || 'Waiting on '+w.blockedBy.join(', '),'reply')
+  evidence(sheet,w)
+  const diff = sheet.querySelector('.patch')
+  if (diff) {
+    const panel = el(sheet,'div',null,'patch')
+    el(panel,'b','Attached diff')
+    panel.append(diff.querySelector('pre'))
+    diff.replaceWith(panel)
+  }
+  more(sheet,w,[],true)
+  if (!sheet.querySelector('.patch,.gallery,.resource,.callout')) {
+    el(sheet,'p','No evidence attached yet.','meta')
+  }
+  if (!desktop) reviewSwipe(sheet)
+
+  const target = desktop?document.querySelector('#inspector'):content
+  if (desktop) {
+    target.replaceChildren()
+    const queue = el(target,'div',null,'review-queue')
+    queue.setAttribute('role','group')
+    queue.setAttribute('aria-label','Review queue')
+    rows.forEach(({p,w},i)=>{
+      const pick = button(queue,'',()=>select(i))
+      el(pick,'small',p.title+' · '+w.state)
+      el(pick,'b',w.title)
+      if (i===index) pick.setAttribute('aria-current','true')
+    })
+    const current = queue.querySelector('[aria-current]')
+    requestAnimationFrame(()=>{
+      if (current.isConnected) queue.scrollTop = current.offsetTop-(queue.clientHeight-current.offsetHeight)/2
+    })
+  }
+  const actions = el(target,'div',null,'review-actions')
+  gates(actions,p,w)
+  respond(actions,p,w,false)
+  if (complete(w)) {
+    const mark = button(actions,'Mark reviewed',()=>submit(p,'seen',[w]),true)
+    mark.classList.add('review-mark')
+    el(actions,'small','Dismiss this version only. No merge or approval.')
+  }
+}
+
 const views = new Map([
   ['#inbox', ['Inbox',home]],
   ['#work', ['Work',workView]],
-  ['#reviews', ['Reviews',reviewsView]],
+  ['#reviews', ['Reviews',reviewWorkspace]],
   ['#topology', ['Topology',topologyView]],
 ])
 
@@ -714,7 +830,7 @@ function shell({Progress},project,active) {
   metric('needs','Needs you',decisions.filter(d=>!answerFor(d) || d.escalation && answerFor(d).sent).length,'#inbox',project)
   metric('running','Running',runningCount(Progress),'#work',project)
   metric('blocked','Blocked',work.filter(w=>!complete(w) && (w.blocked || w.held || w.blockedBy?.length)).length,'#topology',project)
-  metric('reviews','Ready to review',work.filter(w=>['shown','in-review','ready'].includes(w.state) || complete(w) && !w.seen).length,'#reviews',project)
+  metric('reviews','Ready to review',reviewRows({Progress}).length,'#reviews',project)
   const priced = agents.filter(a=>Number.isFinite(a.costUsd))
   const total = priced.reduce((sum,a)=>sum+a.costUsd,0)
   const cost = metric('cost','Agent cost',!priced.length?'Unavailable':Progress.length>1?'By project':
@@ -743,6 +859,7 @@ document.addEventListener('keydown',event=>{
   else if (key==='/') openBrowse('search',project)
   else if (key==='j' || key==='k') {
     const delta = key==='j'?1:-1
+    if (stepReview(delta)) { event.preventDefault(); return }
     const pager = nav.querySelector('[aria-label="'+(delta>0?'Next':'Previous')+'"]')
     if (pager) pager.click()
     else {

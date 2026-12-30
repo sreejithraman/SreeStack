@@ -336,3 +336,22 @@ article>.more{margin-top:18px}
 #metrics [data-metric=cost] b{font-size:18px;line-height:38px;overflow-wrap:anywhere}
 .observations .briefing strong{color:var(--active);margin:0}
 .agent-picker{justify-self:start;max-width:100%;margin-top:14px;padding:8px 12px;background:var(--canvas);border:1px solid var(--quiet);border-radius:8px}
+
+.review-bar,.review-steps{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.review-bar{justify-content:space-between;padding-bottom:12px;border-bottom:1px solid var(--quiet)}
+.review-steps{color:var(--muted);font-size:14px;font-variant-numeric:tabular-nums;gap:0}
+.review-steps button{width:44px;color:var(--ink)}
+.review-focus{justify-self:start;font-weight:700;color:var(--active);font-size:15px}
+.review-sheet,.review-actions{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;overflow-wrap:anywhere;padding-block:20px}
+.review-sheet h3{font-size:clamp(26px,2.4vw,40px)}
+.review-sheet .patch pre{max-height:none;line-height:1.65;padding-block:10px}
+.review-sheet .gallery{grid-template-columns:minmax(0,1fr);margin:0}
+.review-sheet .gallery img,.review-sheet .gallery video{max-height:none}
+.review-actions{border-top:1px solid var(--quiet)}
+.review-actions .gate{font-weight:700;color:var(--decision);text-underline-offset:3px}
+.review-actions textarea{width:100%;min-height:104px}
+.review-queue{position:relative;max-height:280px;overflow:auto;overscroll-behavior:contain;margin-bottom:16px}
+.review-queue button{width:100%;display:grid;grid-template-columns:minmax(0,1fr);justify-items:start;text-align:left;gap:4px;padding:10px 12px;border-left:3px solid transparent;line-height:1.3}
+.review-queue button:hover{background:var(--quiet)}
+.review-queue button[aria-current]{border-color:var(--active);background:color-mix(in srgb,var(--active) 9%,var(--canvas))}
+.review-queue button:focus-visible{outline-offset:-3px}
