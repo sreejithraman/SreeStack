@@ -81,6 +81,9 @@ fn mutate(args: Vec<str>, folder: str, root: str, at: str) -> i32
         "report" | "picture" | "discovery" | "wait" => report_event(mut state,args,at,folder,mut files)?,
         "answer" if has(args,"--pasted") => {
             if has(args, "--text") || has(args, "--option") { fail Refused { message: "--pasted excludes --text and --option" } }
+            for flag in ["--remember", "--covers", "--picks", "--approval-id", "--expires"] {
+                if has(args, flag) { fail Refused { message: "--pasted excludes $flag. Record a separately authorized rule with approval --add." } }
+            }
             let pasted = try { std.sys.Stdio.read_all_bytes(std.u64.MAX)?.to_str()? } catch {
                 _ => fail Refused { message: "cannot read pasted choices" }
             }
