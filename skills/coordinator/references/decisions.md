@@ -61,19 +61,19 @@ Keep request clarification and live design exploration in chat. When the program
 needs a user choice or approval under Triage, put it in the Inbox even during
 live discussion. Only use a blocking question tool in live back-and-forth.
 
-Before asking a new decision question, the pinned conversation sends Operations
-the Inbox item below, including options, recommendation and pictures for visual choices.
-Forward chat answers immediately with the user's source message. A chief
-talking directly to the user handles both steps itself.
+For a new decision, send Operations the question, options, recommendation and
+pictures for visual choices from the pinned conversation first. Ask in chat
+in the same turn without waiting for a reply or an Inbox slot. Forward chat
+answers immediately with the user's source message. A chief talking directly
+to the user posts and asks in the same pass. Only say a card is in the Inbox
+after verifying it.
 
-Before posting, the chief checks for later replies and matches existing
-decisions by substance across threads. For a missing
-decision, apply Triage and use [the hand edit](program-state.md#rare-hand-edits)
-for a chief-authored card.
-If already answered, verify the source and record the answer in the same pass,
-without asking again. Ask in chat only after verifying the card is open.
-At the cap, use `coordinator wait` with the question's source and affected
-gate. When a slot opens, post the outstanding choice and clear the wait.
+Before posting, the chief checks for later replies and matches decisions by
+substance across threads. For a missing decision, apply Triage and use
+[the hand edit](program-state.md#rare-hand-edits) for a chief-authored card.
+If already answered, verify and record the answer without asking again.
+At the cap, defer only the card. Record its source and gate with `coordinator wait`.
+Clear the wait when answered or when a slot opens and you post the card.
 
 ## Inbox items
 
@@ -132,8 +132,13 @@ Questions and post-completion feedback never grant authority.
   revision; mismatched open items ask again, and a verified reopen prompt on a settled decision
   directs `coordinator reopen`.
 
-After `answer`, `resolve`, or `bounce`, update affected owners, dependencies, and landing releases,
-then run `coordinator applied`. For a dead-base scrap-or-rebase answer, record the answer and work transition
+After `answer`, `resolve`, or `bounce`, update affected owners, dependencies and
+landing releases. If the user answered elsewhere, deliver the verified answer
+to the asking thread. For a still-pending T3 question, recheck the thread,
+request ID and options. Use `t3_pending_request` with `action: "respond"` only
+with the user's verified answer to that exact question. Then run `coordinator applied`.
+
+For a dead-base scrap-or-rebase answer, record the answer and work transition
 together with `coordinator work --id <W> --scrap|--rebase-onto <branch> --decision <ID> --option <N> --answer-source "<msg>"`.
 Withdraw obsolete decisions with `coordinator withdraw`.
 

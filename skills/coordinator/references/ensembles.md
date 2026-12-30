@@ -102,10 +102,10 @@ even with a paused heartbeat.
 
 - Send new work and directions with the user's source message before starting
   or delegating anything. Operations records and dispatches the work. If the
-  user explicitly wants you to handle it here, have Operations record the
-  assignment to you first so it won't dispatch twice. Send it owner links
-  as they start and relay their reports. Operations still records the owners, runs
-  routine checks and alone writes the record.
+  user explicitly assigns it to you here, tell Operations to record it and
+  leave dispatch to you. Then start without waiting for a reply. Send Operations
+  owner links as they start and relay their reports. Operations alone writes
+  the record and runs routine checks.
 - Follow [chat decisions](decisions.md#chat-decisions) for questions and answers.
 
 On an automation wake, run `coordinator updates read` as prompted. Verify each returned
