@@ -652,7 +652,7 @@ class StatusTests(RecordCase):
         self.assertEqual(self.head()["next"], "Wait for approval")
         self.assertIn("retry-safe-read", fail("b"))
         self.assertIn("escalate", fail("c"))
-        self.assertIn("escalate", self.run_record("status", "--json").stdout)
+        self.assertIn("escalate", self.run_record("status", "--brief").stdout)
         closed = self.run_record("failure", "--work", "W1", "--incident", "build", "--resolve")
         self.assertEqual(closed.returncode, 0, closed.stderr)
         self.assertIn("unchanged", fail("c"))

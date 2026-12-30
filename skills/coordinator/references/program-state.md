@@ -1,9 +1,5 @@
 # Program record and CLI
 
-With Blood 0.0.26 on PATH, `status --brief` groups actions by ID and shows changes since the last passing `status --turn-end`. Heartbeats preserve this baseline. Use ordinary status for details or if Blood is unavailable. `status --shadow` compares Blood work actions and the verdict against Python on the same refresh. Python remains authoritative on disagreement.
-For repeated failures, use `record.py failure --work W1 --incident build-5 --kind provider --event attempt-1` with stable, non-sensitive IDs. Reuse the event ID for a replay. Choose provider, ci, unknown-owner, tooling, credentials or approval. With Blood installed, this records advice in status. Only retry safe reads within the grant. Reconcile uncertain effects first, respect holds and approvals, and change approach after two retries. Close with `failure --work W1 --incident build-5 --resolve`. Use a new incident ID for a recurrence.
-
-
 Specs, tickets, snips, PRs, and user decisions stay in their existing tools. `program.json` is the
 program's single coordination record, kept in its own git repo at
 `${XDG_STATE_HOME:-~/.local/state}/coordinator/programs/<YYYY-MM-DD>-<slug>/record/program.json`
@@ -22,6 +18,10 @@ stays outside `program.json` and the private inbox.
 warns with the repair command and proceeds).
 
 ## Record commands
+
+With Blood 0.0.26 on PATH, `status --brief` groups actions by ID and shows changes since the last passing `status --turn-end`. Heartbeats preserve this baseline. Use ordinary status for details or if Blood is unavailable. `status --shadow` compares Blood work actions and the verdict against Python on the same refresh. Python remains authoritative on disagreement.
+
+For repeated failures, use `record.py failure --work W1 --incident build-5 --kind provider --event attempt-1` with stable, non-sensitive IDs. Reuse the event ID for a replay. Choose provider, ci, unknown-owner, tooling, credentials or approval. With Blood installed, this records advice in status. Only retry safe reads within the grant. Reconcile uncertain effects first, respect holds and approvals, and change approach after two retries. Close with `failure --work W1 --incident build-5 --resolve`. Use a new incident ID for a recurrence.
 
 Run from this skill's folder as
 `python3 scripts/record.py <command> --state /absolute/path/record/program.json ...` (`init` defaults

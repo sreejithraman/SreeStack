@@ -359,6 +359,10 @@ using Git history. Discovery and invocation settings remain unchanged.
 - [Git-on-my-level / agent-condom](https://github.com/Git-on-my-level/agent-condom/tree/69272348c1d6857273b8709477622e48644487a7) — conceptual input reviewed at `69272348c1d6857273b8709477622e48644487a7`: `README.md`, `SPEC.md`, `packs/default_judge_prompt.md`, `packs/swe-ops.toml`, and `skills/acdm/SKILL.md`. Informs decide-by-default reserved-class triage, `bounce`, the 30-second stranger test, standing approvals (`--remember` and `record.py approval`), `supersedes`, and Inbox cap discipline in Coordinator and `instructions/AGENTS.md`; no code or prose copied.
 - [Lucide Icons](https://lucide.dev/guide/lucide/getting-started) — external browser dependency, version `1.67.0`, loaded asynchronously from `https://cdn.jsdelivr.net/npm/lucide@1.67.0/dist/umd/lucide.min.js` with SHA-384 integrity and no referrer. No Lucide source assets or license text are vendored. [Upstream package license](https://cdn.jsdelivr.net/npm/lucide@1.67.0/LICENSE) covers ISC and applicable Feather MIT notices.
 
+The local Blood engine compares work readiness and verdicts with Python
+(`status --shadow`), identifies changes since a passing turn (`status --brief`)
+and advises on recorded attempts (`failure`). Python retains dispatch authority.
+
 Uses a supplied brief, tickets or the request directly. `references/dependencies.md`
 owns the split into verifiable outcomes, parallelism, readiness, provisional
 starts and wide migrations. The ensemble passes decisions and proof to

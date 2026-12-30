@@ -2347,7 +2347,8 @@ def check_status(args, record, read_pr, read_thread):
     if brief:
         print(result["verdict"], f"({len(state['work'])} outcomes)")
         for group in ("runnable", "working", "waiting", "attention"):
-            entries = [f"{entry['id']} {entry['kind']}" for entry in result[group]]
+            entries = [f"{entry['id']} {entry['text'] if entry['kind'] == 'failure' else entry['kind']}"
+                       for entry in result[group]]
             if entries:
                 print(f"{group}: {', '.join(entries)}")
     else:
