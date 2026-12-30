@@ -927,6 +927,31 @@ class PrivateInboxTests(CommandCenterCase):
         page.run("document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'/',bubbles:true}))")
         self.assertEqual(page.run("location.hash"), "#search")
 
+    def test_graph_switches_to_agent_tree_and_zooms_with_wheel(self):
+        page = self.open_page(DESKTOP, """
+          window.fetch=async()=>({ok:true,json:async()=>[{name:'one',title:'Atlas',decisions:[],work:[
+            {id:'A',title:'Cache',state:'building',activity:{agent:'Agent 1',model:'claude'}},
+            {id:'B',title:'Map',state:'planned',activity:{agent:'Agent 1'},blockedBy:['A']},
+            {id:'C',title:'Search',state:'planned'}]}]})
+        """)
+        page.click('#views a[href="#topology"]')
+        page.click('.graph-node[data-work="B"]')
+        page.click('[aria-label="Group by agent"]')
+        self.assertEqual(page.run("document.querySelectorAll('.graph-group').length"), 3)
+        self.assertIn("Unassigned", page.text())
+        self.assertEqual(page.run("document.querySelectorAll('.graph-node').length"), 3)
+        self.assertEqual(page.run("document.querySelector('.graph-node[aria-pressed=true]').dataset.work"), "B")
+        start = page.run("document.querySelector('.graph-scale').textContent")
+        page.run("""document.querySelector('.graph-window').dispatchEvent(
+            new WheelEvent('wheel',{deltaY:-160,clientX:560,clientY:480,bubbles:true,cancelable:true}))
+            new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true))))""")
+        self.assertNotEqual(page.run("document.querySelector('.graph-scale').textContent"), start)
+        page.click('[aria-label="Fit graph"]')
+        self.assertEqual(page.run("document.querySelector('.graph-scale').textContent"), start)
+        page.click('[aria-label="Show dependencies"]')
+        self.assertEqual(page.run("document.querySelectorAll('.graph-edge').length"), 1)
+        self.assertEqual(page.run("pageErrors"), [])
+
     def test_long_edges_leave_the_middle_column_clear(self):
         page = self.open_page((1080,800), """
           window.fetch=async()=>({ok:true,json:async()=>[{name:'one',title:'One',decisions:[],work:[

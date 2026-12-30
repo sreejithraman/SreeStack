@@ -680,6 +680,7 @@ uses and adapts:
 
 - [Savi Singh / Morse](https://github.com/minor-inventions/morse) — `concept-loop` storyboard divergence, comparison matrix, and visual-critique patterns adapted into `prototype` and `ui-design`. [MIT notice](licenses/minor-inventions-morse.txt).
 - [DeepSeek Harness Team](https://github.com/deepseek-ai/dsh-superagent-prototype) — coordination, attention, handoff, and visual-comparison ideas; instructions are independently written.
+- [D3](https://d3js.org/) and [d3-dag](https://github.com/erikbrinkman/d3-dag) — Coordinator topology layouts and navigation.
 - [React](https://react.dev/) and [LobeHub icons](https://github.com/lobehub/lobe-icons) — private Coordinator UI and model icons.
 - [Josh Puckett’s Allo](https://allo.joshpuckett.me/) — private coordinator inbox typeface.
 - [Lucide Icons and Contributors](https://github.com/lucide-icons/lucide), with Feather-derived work by Cole Bemis — coordinator command center icons.

@@ -395,3 +395,9 @@ article>.more{margin-top:18px}
 .graph-identity>span{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .graph-node .graph-identity{width:100%}
 .graph-identity :is(.project-icon,.model-icon){width:16px;height:16px;margin:0}
+.graph-modes{display:flex;gap:4px;margin-top:12px;justify-self:start;background:var(--quiet);border-radius:10px;padding:3px}
+.graph-modes button{font-size:14px;padding:6px 12px;min-height:34px;border-radius:8px}
+.graph-modes button[aria-pressed=true]{background:var(--canvas);color:var(--active);font-weight:700}
+.graph-group{position:absolute;display:flex;align-items:center;height:44px;padding:0 10px;background:var(--canvas);border:1px solid var(--quiet);border-radius:10px;font-size:15px;font-weight:700}
+.graph-group>span:last-child{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.graph-owner{--wire:var(--muted)}

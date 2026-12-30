@@ -343,6 +343,8 @@ using Git history. Discovery and invocation settings remain unchanged.
 
 ## coordinator
 
+- [D3](https://github.com/d3/d3) hierarchy 3.1.3, selection 3.0.1 and zoom 3.0.1, plus [d3-dag](https://github.com/erikbrinkman/d3-dag) 2.0.0, drive agent and dependency views. The UI lockfile pins transitive versions. The bundle includes their notices.
+
 - [React](https://github.com/facebook/react) and React DOM 19.3.1, plus their locked Scheduler dependency, power the private Command Center and component gallery. TypeScript and esbuild produce the committed browser bundle from `skills/coordinator/ui`.
 - [LobeHub icons](https://github.com/lobehub/lobe-icons) via `@lobehub/icons-static-svg` 1.107.0 supply the Claude, Codex and Gemini color marks. The bundle scopes gradient IDs per instance and removes inline styles. MIT notices accompany the bundle.
 
