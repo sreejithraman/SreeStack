@@ -19,7 +19,11 @@ def run_engine(facts):
 
 
 def snapshot(state, result):
-    facts = {row["id"]: [row["state"], row["title"], row.get("layers")] for row in state["work"]}
+    facts = {}
+    for row in state["work"]:
+        owner = row.get("owner", {})
+        facts[row["id"]] = [row["state"], row["title"], row.get("layers"),
+                            owner.get("session"), owner.get("route"), owner.get("name")]
     for group in ("runnable", "working", "waiting", "attention"):
         for entry in result[group]:
             if entry["kind"] != "stale":

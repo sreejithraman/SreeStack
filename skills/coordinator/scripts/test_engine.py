@@ -59,6 +59,9 @@ class EngineTests(unittest.TestCase):
         before = snapshot(state, result)
         self.assertEqual(shadow(state, {}, result, before)["changed"], [])
         key = state["work"][0]["id"]
+        owner = state["work"][0]["owner"]
+        owner["session"] = "replacement"
+        self.assertEqual(shadow(state, {}, result, before)["changed"], [key])
         del before[key]
         before["removed"] = "old"
         self.assertEqual(set(shadow(state, {}, result, before)["changed"]), {key, "removed"})
