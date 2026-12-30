@@ -132,10 +132,11 @@ fn show_status(mut lines: Vec<str>, state: str, result: str, root: str, bound: b
     }
 }
 
-fn stage_status(mut lines: Vec<str>, args: Vec<str>, folder: str, root: str, at: str) -> str
+fn stage_status(mut lines: Vec<str>, args: Vec<str>, folder: str, root: str) -> str
     needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { Refused } {
     let page = arg(args, "--page")
-    let stage = try { stage_page(folder, root, at, page)? } catch {
+    let images: Vec<str> = []
+    let stage = try { stage_page(folder, root, page, mut images)? } catch {
         Refused { message } => {
             lines.push("page: blocked. $message")
             return "blocked"
@@ -145,7 +146,7 @@ fn stage_status(mut lines: Vec<str>, args: Vec<str>, folder: str, root: str, at:
         let target = if page.is_empty() { "$folder/command-center.html" } else { page }
         let ext = std.path.extension(target) ?? ""
         let staged = if ext.is_empty() { "$target.next" } else { std.path.with_extension(target, "next.$ext") ?? "$target.next" }
-        for name in picture_paths(committed(folder)?) { lines.push("publish: $name") }
+        for name in images { lines.push("publish: $name") }
         lines.push("page: behind record. Publish $staged, then move it over $target (see $root/references/hosting.md#render-and-publish).")
     } else if stage == "blocked" {
         lines.push("page: blocked. Check untriaged decisions and the configured Inbox source.")
@@ -171,7 +172,7 @@ fn turn_end(mut result: str, state: str, threads: str, args: Vec<str>, folder: s
     let verdict = txt(result, "verdict")
     let hb = txt(get(state, "grant"), "heartbeat")
     let active = verdict == "done" && !automation_cleared(hb)
-    let page = stage_status(mut lines, args, folder, root, at)?
+    let page = stage_status(mut lines, args, folder, root)?
     put(mut result, "uncommitted", std.json.encode(uncommitted))
     put(mut result, "unrecorded", std.json.encode(moved))
     put(mut result, "heartbeatActive", std.json.encode(active))
@@ -278,13 +279,13 @@ fn refresh_status(mut result: str, state: str, original: str, args: Vec<str>, mu
     }
     for note in notes { lines.push("note: $note") }
     show_status(mut lines, state, result, root, updates_bound(folder)?, brief)
-    let page = stage_status(mut lines, args, folder, root, at)?
+    let page = stage_status(mut lines, args, folder, root)?
     set(mut result, "page", page)
     put(mut result, "notes", std.json.encode(notes))
 }
 
 fn check_status(args: Vec<str>, folder: str, root: str, at: str, mut lines: Vec<str>) -> str
-    needs { std.sys.Process, std.sys.Env, std.sys.Fs, std.sys.Clock, std.sys.Random } fails { Refused } {
+    needs { std.sys.Stdio, std.sys.Process, std.sys.Env, std.sys.Fs, std.sys.Clock, std.sys.Random } fails { Refused } {
     let heartbeat = has(args, "--heartbeat")
     let end = has(args, "--turn-end")
     let stale = if has(args, "--stale-hours") {
@@ -298,7 +299,7 @@ fn check_status(args: Vec<str>, folder: str, root: str, at: str, mut lines: Vec<
     let original = if heartbeat || end { committed(folder)? } else { load(folder)? }
     let caller = std.sys.Env.var("T3CODE_THREAD_ID") ?? ""
     if (!caller.is_empty() || has(args,"--chief-id")) && chief_thread_id(txt(original, "chief")).is_empty() {
-        lines.push("warning: no thread link for chief")
+        std.sys.Stdio.eprintln("warning: no thread link for chief")
     }
     if chief_mismatch(original, arg(args, "--chief-id"), caller)? {
         let chief = chief_thread_id(txt(original, "chief"))

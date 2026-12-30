@@ -8,9 +8,10 @@ fn read_only(args: Vec<str>, root: str, at: str)
     let file = absolute(path)?
     let folder = std.path.parent(file) ?? "/"
     if args[0] == "render" && !has(args,"--html") {
-        let stage = stage_page(folder, root, at, arg(args, "--page"))?
+        let images: Vec<str> = []
+        let stage = stage_page(folder, root, arg(args, "--page"), mut images)?
         if stage == "behind" {
-            for name in picture_paths(committed(folder)?) { std.sys.Stdio.eprintln("publish: $name") }
+            for name in images { std.sys.Stdio.eprintln("publish: $name") }
         }
         output(stage)?
         return
@@ -120,7 +121,7 @@ fn mutate(args: Vec<str>, folder: str, root: str, at: str) -> i32
     }
     if cmd != "move" {
         let lines: Vec<str> = []
-        let _ = stage_status(mut lines, args, folder, root, at)?
+        let _ = stage_status(mut lines, args, folder, root)?
         for line in lines { output(line)? }
     }
     if partial { 1 } else { 0 }
