@@ -24,7 +24,7 @@ let state = {
   error: false,
   offline: false,
   deferred: false,
-  changed: '',
+  changed: new Set<string>(),
   wide: desktop.matches,
   visit: 0,
 }
@@ -159,25 +159,19 @@ export async function load(force = false) {
     const next: Project[] = await res.json()
     if (current.signal.aborted) return
     const version = document.querySelector<HTMLElement>('.review-sheet')?.dataset.version
-    if (
-      !force &&
-      version &&
-      !reviewRows(next).some((row) => reviewVersion(row) === version)
-    ) {
-      update({ changed: version })
-      return
-    }
-    if (
-      !force &&
-      signature(next) !== signature(state.pages) &&
-      (document.querySelector('textarea:focus,input:focus,details[open],dialog[open]') ||
-        [...document.querySelectorAll('video')].some((v) => !v.paused))
-    ) {
-      update({ deferred: true })
-      return
+    if (!force && signature(next) !== signature(state.pages)) {
+      const incoming = new Set(reviewRows(next).map(reviewVersion))
+      const editing =
+        document.querySelector('textarea:focus,input:focus,details[open],dialog[open]') ||
+        [...document.querySelectorAll('video')].some((v) => !v.paused)
+      if ((version && !incoming.has(version)) || editing) {
+        const retained = reviewRows(state.pages).map(reviewVersion)
+        update({ changed: new Set(retained.filter((key) => !incoming.has(key))), deferred: !!editing })
+        return
+      }
     }
     recordActivity(state.pages, next)
-    update({ pages: next, offline: false, deferred: false, changed: '' })
+    update({ pages: next, offline: false, deferred: false, changed: new Set<string>() })
   } catch {
     if (request === current && !state.busy) update({ offline: true })
   } finally {

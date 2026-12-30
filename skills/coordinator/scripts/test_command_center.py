@@ -1229,6 +1229,8 @@ class PrivateInboxTests(CommandCenterCase):
         self.assertTrue(page.run("!!document.querySelector('.refresh-review')"))
         page.click('.review-queue button:nth-child(2)')
         self.assertTrue(page.run("!!document.querySelector('.review-mark')"))
+        page.run("board[0].work[1].key='b2';Coordinator.load()")
+        self.assertTrue(page.run("!!document.querySelector('.refresh-review')"))
         page.click('.review-queue button:first-child')
         self.assertTrue(page.run("!!document.querySelector('.refresh-review')"))
 

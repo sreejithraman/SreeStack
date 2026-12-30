@@ -13,7 +13,7 @@ type ReviewProps = {
   submit: Submit
   wide: boolean
   busy: boolean
-  changed: string
+  changed: ReadonlySet<string>
   refresh: () => void
 }
 
@@ -64,11 +64,11 @@ function ReviewActions({
   p,
   w,
   submit,
-  changed: staleVersion,
+  changed: staleVersions,
   refresh,
   busy,
 }: Row & Omit<ReviewProps, 'projects' | 'wide' | 'scope'>) {
-  const changed = staleVersion === reviewVersion({ p, w })
+  const changed = staleVersions.has(reviewVersion({ p, w }))
   return (
     <>
       {changed && (
