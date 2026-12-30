@@ -43,7 +43,10 @@ pub fn inbox_digest(raw: str) -> str { sha256(sorted_dump(raw)) }
 
 pub fn inbox_key(group: str, row: str) -> str {
     let filtered = row.clone()
-    if group == "work" { put(mut filtered, "activity", "") }
+    if group == "work" {
+        put(mut filtered, "activity", "")
+        if final_phase(txt(row,"state")) { put(mut filtered, "layers", "") }
+    }
     for k in ["checkedAt", "explanation", "batchable"] {
         put(mut filtered, k, "")
     }

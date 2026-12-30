@@ -287,3 +287,8 @@ article>.more{margin-top:18px}
 .outcome .row{flex-wrap:wrap;font-size:var(--label)}
 .outcome a{color:var(--active);text-underline-offset:3px}
 .outcome .gate{color:var(--decision);font-weight:700}
+.outcome{grid-template-columns:minmax(0,1fr)}
+.patch pre{max-height:26rem;overflow:auto;font:13px/1.6 ui-monospace,monospace;background:var(--quiet);border-radius:8px}
+.patch span{display:block;min-width:100%;width:max-content;padding:0 10px}
+.patch .add{color:var(--finished);background:color-mix(in srgb,var(--finished) 8%,var(--canvas))}
+.patch .remove{color:var(--blocked);background:color-mix(in srgb,var(--blocked) 8%,var(--canvas))}

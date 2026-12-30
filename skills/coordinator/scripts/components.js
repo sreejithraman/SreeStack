@@ -65,7 +65,35 @@ function zoom(url,caption) {
   dialog.showModal()
 }
 const recording = file => /\.(mp4|mov|webm)$/.test(file)
+function webLink(value) {
+  const url = typeof value==='string'?value.replace(/^<(.+)>$/,'$1'):''
+  return /^https?:\/\//i.test(url)?url:''
+}
+function changeLink(parent,layer) {
+  const url = webLink(layer.url)
+  if (!url) return
+  const github = /^https:\/\/github\.com\/[^/]+\/[^/]+\/pull\/\d+\/?$/i.test(url)
+  const link = el(parent,'a',(github?'View diff':'Open PR')+' · '+layer.id+' · '+layer.status,'resource')
+  link.href = github?url.replace(/\/$/,'')+'/files':url
+  link.target = '_blank'
+  link.rel = 'noreferrer'
+  icon(link,'link')
+}
+
+function patch(parent,diff) {
+  const panel = el(parent,'details',null,'patch')
+  el(panel,'summary','Attached diff')
+  const code = el(panel,'pre')
+  code.tabIndex = 0
+  for (const line of diff.split('\n')) {
+    const style = line.startsWith('+')?'add':line.startsWith('-')?'remove':''
+    el(code,'span',line+'\n',style)
+  }
+}
+
 function evidence(parent,item) {
+  for (const layer of item.layers || []) changeLink(parent,layer)
+  if (item.diff) patch(parent,item.diff)
   if (item.media?.length) {
     const gallery = el(parent,'div',null,'gallery')
     for (const m of item.media) {
@@ -91,7 +119,8 @@ function evidence(parent,item) {
   callout(parent,'Reply',item.explanation)
 }
 function more(parent,item,notes=[],inline=false) {
-  const links = [...item.results||[], ...item.evidence||[], ...item.links||[]].filter(link=>/^https?:\/\//i.test(link.url))
+  const links = [...item.results||[], ...item.evidence||[], ...item.links||[]]
+    .map(link=>({...link,url:webLink(link.url)})).filter(link=>link.url)
   if (!notes.some(Boolean) && !links.length) return
   const panel = el(parent,inline?'div':'details',null,'more')
   if (!inline) icon(el(panel,'summary','Details'),'right')
@@ -406,5 +435,5 @@ function createViews(submit) {
     const index = selections.get(key)?.index
     return Boolean(drafts.get(key)) || (index!=null && index!==d.batchChoice)
   }
-  return {decision,review,progress,clearDraft,hasOverride}
+  return {decision,review,progress,clearDraft,hasOverride,respond}
 }

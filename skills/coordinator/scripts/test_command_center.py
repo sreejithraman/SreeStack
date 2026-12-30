@@ -869,6 +869,37 @@ class ScrollTests(CommandCenterCase):
 
 
 class PrivateInboxTests(CommandCenterCase):
+    def test_shown_preview_accepts_wrapped_web_links(self):
+        page = self.open_page((320,720), """
+          window.fetch=async()=>({ok:true,json:async()=>[{name:'app',title:'App',decisions:[],
+            work:[{id:'A',title:'Preview',state:'shown',results:[{url:'<https://example.org/demo>'}],
+              evidence:[{url:'<https://example.org/proof>'},{url:'<file:///private>'}]}]}]})
+        """)
+        page.click('#views a[href="#reviews"]')
+        self.assertEqual(page.run("[...document.querySelectorAll('.resource')].map(a=>a.href)"),
+                         ['https://example.org/demo', 'https://example.org/proof'])
+
+    def test_view_reviews_shows_evidence_and_routes_approval(self):
+        page = self.open_page((320,720), r"""
+          window.fetch=async(path,request)=>path==='/reply'?(window.sent=JSON.parse(request.body),{ok:true}):({ok:true,json:async()=>[{name:'app',title:'App',
+            decisions:[{id:'D',key:'d',question:'Ship?',blocks:[{id:'A',phase:'landing'}],replies:[]}],
+            work:[{id:'A',key:'current',title:'Build',state:'ready',diff:'-old\n+<img onerror=alert()>',
+              layers:[{id:'L',status:'open',url:'<https://github.com/org/repo/pull/2>'}]}]}]})
+        """)
+        page.click('#views a[href="#reviews"]')
+        page.click('.patch summary')
+        self.assertIn('+<img onerror=alert()>', page.text())
+        self.assertFalse(page.run("!!document.querySelector('.patch img,.seen')"))
+        self.assertEqual(page.run("document.querySelector('.outcome .resource').href"), "https://github.com/org/repo/pull/2/files")
+        self.assertNotIn('Mark reviewed', page.text())
+        page.click('.feedback summary')
+        page.run("document.querySelector('textarea').value='Adjust spacing'")
+        page.click('.composer .primary')
+        self.assertEqual(page.run("window.sent"), dict(name='app', action='feedback', keys=['current'], text='Adjust spacing'))
+        page.click('.gate')
+        self.assertEqual(page.run("location.hash"), '#inbox/app%2FD?project=app')
+        self.assertEqual(page.run("document.querySelector('article h2').textContent"), 'Ship?')
+
     def test_view_work_updates_activity_and_blockers(self):
         page = self.open_page((320,720), """
           window.board=[{name:'app',title:'App',decisions:[],work:[
@@ -1560,10 +1591,12 @@ class PrivateInboxTests(CommandCenterCase):
         page = self.open_page(PHONE, """
           window.fetch = async () => ({ok:true,json:async()=>[{
             title:'Photos',name:'photos',goal:'Sync',synced:1000,decisions:[],
-            work:['App','Server'].map(repo=>({repo,key:repo,title:repo,state:'done',replies:[]}))
+            work:['App','Server'].map(repo=>({repo,key:repo,title:repo,diff:"+change",state:'done',replies:[]}))
           }]})
         """)
         page.click('.batch')
+        page.click(".patch summary")
+        self.assertIn("+change", page.text())
         self.assertEqual(page.run("document.querySelector('article h3').innerText"), "App")
         page.click('nav [aria-label="Next"]')
         self.assertEqual(page.run("document.querySelector('article h3').innerText"), "Server")

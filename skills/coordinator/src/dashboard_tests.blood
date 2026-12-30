@@ -57,3 +57,13 @@ test "equivalent T3 links share an alias only in the same environment" {
     assert get(rows[0],"activity") != get(rows[2],"activity")
     assert !data.contains("thread")
 }
+
+test "retargeting changes active feedback keys but legacy finished reviews stay dismissed" {
+    let state = r#"{"work":[{"id":"A","state":"in-review","layers":[{"id":"L","base":"main"}]}]}"#
+    let row = items(get(projection(state),"work"))[0].clone()
+    let next = items(get(projection(state.replace("main","base2")),"work"))[0].clone()
+    assert inbox_key("work",row) != inbox_key("work",next)
+    assert !next.contains("base2")
+    set(mut row,"state","landed")
+    assert inbox_key("work",row) == inbox_key("work",r#"{"id":"A","state":"landed"}"#)
+}
