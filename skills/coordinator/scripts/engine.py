@@ -13,7 +13,7 @@ def run_engine(facts):
     except (OSError, subprocess.TimeoutExpired) as error:
         raise ValueError("Cannot run Coordinator engine. Check blood -V and the compiler installation.") from error
     if process.returncode:
-        raise ValueError("Blood assessment failed. Check blood check engine.blood and the input schema.")
+        raise ValueError("Blood assessment failed. Verify the Blood version and input schema.")
     return json.loads(process.stdout)
 
 
