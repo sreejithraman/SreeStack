@@ -638,6 +638,14 @@ class LandingTests(RecordCase):
 
 
 class StatusTests(RecordCase):
+    @unittest.skipUnless(shutil.which("blood"), "Blood compiler required")
+    def test_brief_has_no_baseline_before_a_passing_turn(self):
+        result = self.run_record("status", "--brief", "--json")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        data = json.loads(result.stdout)
+        self.assertIsNone(data["changed"])
+        self.assertTrue(data["shadow"]["matches"])
+
     def test_the_page_shows_the_verdict_and_counts_status_prints(self):
         self.serve(threads={"w1": {"status": "idle"}, "w2": {"status": "running"}, "w5": {"status": "idle"},
                             "w6": {"status": "idle"}})
@@ -1427,6 +1435,26 @@ class TurnEndTests(RecordCase):
             if row["state"] not in {"landed", "done", "scrapped", "planned"}:
                 row["owner"]["session"] = SESSION.format(row["id"])
         work(state, "W4")["blockedBy"] = ["W1"]
+
+    @unittest.skipUnless(shutil.which("blood"), "Blood compiler required")
+    def test_heartbeat_and_briefs_preserve_passing_turn_baseline(self):
+        self.commit(self.covered)
+        live = {f"thread:{row['id']}": {"status": "running"} for row in self.state["work"]}
+        self.serve(threads=live)
+        self.run_record("status")
+        self.publish()
+        self.assertEqual(self.turn_end().returncode, 0)
+
+        def changes():
+            result = self.run_record("status", "--brief", "--json")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            return json.loads(result.stdout)["changed"]
+
+        self.assertEqual(changes(), [])
+        self.serve(threads=live | {"thread:W3": {"status": "idle"}})
+        self.run_record("status", "--heartbeat")
+        self.assertIn("W3", changes())
+        self.assertIn("W3", changes())
 
     def test_turn_end_fails_on_an_orphaned_item_and_passes_once_it_is_covered(self):
         self.commit(self.covered)

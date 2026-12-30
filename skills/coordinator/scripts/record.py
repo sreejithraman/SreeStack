@@ -1753,15 +1753,17 @@ class Record:
         try:
             data = json.loads(self.seen_file().read_text())
             if isinstance(data, dict):
-                return {"digest": data.get("digest"), "notes": data.get("notes", []), "running": data.get("running")}
+                return {"digest": data.get("digest"), "notes": data.get("notes", []), "running": data.get("running"),
+                        "snapshot": data.get("snapshot")}
         except (OSError, ValueError):
             pass
         return {"digest": None, "notes": [], "running": None}
 
-    def remember(self, digest, notes=None, running=None):
+    def remember(self, digest, notes=None, running=None, snapshot=None):
         """Record what was seen; notes and running default to prior values when omitted."""
         prior = self.seen()
         seen = {
+            "snapshot": prior.get("snapshot") if snapshot is None else snapshot,
             "digest": digest,
             "notes": prior["notes"] if notes is None else notes,
             "running": prior["running"] if running is None else running,
@@ -2139,6 +2141,7 @@ def arguments():
                       help="Commit nothing; fail while the verdict is runnable, the record is dirty, an owner's thread state moved, or the page is behind")
     mode.add_argument("--heartbeat", action="store_true",
                       help="Commit nothing; print heartbeat: quiet, wake, or done against what was last seen")
+    mode.add_argument("--brief", action="store_true", help="Summarize work and changes since the last passing turn-end")
     mode.add_argument("--shadow", action="store_true", help="Compare Blood work actions and verdict with Python")
     mode.add_argument("--exit-code", action="store_true", help="Exit 0 done, 3 waiting, 4 working, 5 runnable")
     command.add_argument("--stale-hours", type=float, default=STALE_HOURS)
@@ -2270,7 +2273,8 @@ def check_status(args, record, read_pr, read_thread):
             if notice:
                 result["update"] = notice
                 print(f"coordinator update: {notice}. Follow {ref('ensembles.md', 'delivery')} before ending.")
-            record.remember(result["digest"], running=len(result["working"]))
+            from engine import snapshot
+            record.remember(result["digest"], running=len(result["working"]), snapshot=snapshot(state, result))
             print("turn-end: pass. Reminder: show user-facing times in local time (never UTC), "
                   "and end routine wakes with a one-line acknowledgement (never empty text or a long recap).")
         else:
@@ -2283,10 +2287,18 @@ def check_status(args, record, read_pr, read_thread):
     notes = observe(state, at, read_pr, threads, args.stale_hours)
     set_next(state, args.next)
     result = assess(state, at, threads, args.stale_hours)
-    if getattr(args, "shadow", False):
+    brief = args.brief
+    if brief or args.shadow:
         from engine import shadow
-        result["shadow"] = shadow(state, threads, result)
-        print("Blood comparison:", json.dumps(result["shadow"]))
+        baseline = record.seen().get("snapshot")
+        comparison = shadow(state, threads, result, baseline)
+        changed = comparison.pop("changed")
+        result["shadow"] = comparison
+        if not brief or not comparison["matches"]:
+            print("Blood comparison:", json.dumps(comparison))
+        if brief:
+            result["changed"] = changed if baseline is not None else None
+            print("Changed since turn-end:", (", ".join(changed) or "none") if baseline is not None else "no baseline")
     if state != before:
         summary = "; ".join(notes[:3]) + (f"; {len(notes) - 3} more" if len(notes) > 3 else "")
         record.save(state, f"status: {summary or 'checked'}")
@@ -2296,7 +2308,14 @@ def check_status(args, record, read_pr, read_thread):
         notes.append(chief_note)
     for line in notes:
         print(f"note: {line}")
-    show(result, state, bound=updates.path(record).exists())
+    if brief:
+        print(result["verdict"], f"({len(state['work'])} outcomes)")
+        for group in ("runnable", "working", "waiting", "attention"):
+            entries = [f"{entry['id']} {entry['kind']}" for entry in result[group]]
+            if entries:
+                print(f"{group}: {', '.join(entries)}")
+    else:
+        show(result, state, bound=updates.path(record).exists())
     page_status = record.render()
     return result | {"notes": notes, "page": page_status}
 

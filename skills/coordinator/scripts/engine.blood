@@ -6,13 +6,19 @@ struct Work {
 }
 
 @derive(std.Json)
+struct Change {
+    id: str, before: str, after: str
+}
+
+@derive(std.Json)
 struct Facts {
+    snapshots: Vec<Change>,
     work: Vec<Work>, other_actions: bool, waiting: bool, held: bool
 }
 
 @derive(std.Json)
 struct Assessment {
-    actions: Vec<str>, verdict: str
+    actions: Vec<str>, verdict: str, changed: Vec<str>
 }
 
 fn assess(facts: Facts) -> Assessment {
@@ -38,7 +44,13 @@ fn assess(facts: Facts) -> Assessment {
     }
     let verdict = if facts.other_actions || !actions.is_empty() { "runnable" }
         else if working { "working" } else if done { "done" } else { "waiting" }
-    Assessment { actions, verdict }
+    let changed: Vec<str> = []
+    for entry in facts.snapshots {
+        if entry.before != entry.after {
+            changed.push(entry.id.clone())
+        }
+    }
+    Assessment { actions, verdict, changed }
 }
 
 pub fn main() fails { std.sys.IoError, std.Malformed, std.json.Bad } {
