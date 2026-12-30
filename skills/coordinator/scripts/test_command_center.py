@@ -904,6 +904,76 @@ class PrivateInboxTests(CommandCenterCase):
         page.run("document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'/',bubbles:true}))")
         self.assertEqual(page.run("location.hash"), "#search")
 
+    def review_workspace_page(self, size):
+        return self.open_page(size, r"""
+          window.sent=[]
+          window.board=[{name:'app',title:'Photos',decisions:[],work:[
+            {id:'A',key:'a1',title:'Sync',state:'in-review',diff:'@@ tile @@\n-old\n+<b>new</b>'},
+            {id:'B',key:'b1',title:'Export',state:'landed',results:[{url:'<https://example.org/demo>'}]}]}]
+          window.fetch=async(path,request)=>{
+            if (path==='/reply') {
+              const payload=JSON.parse(request.body)
+              window.sent.push(payload)
+              if(payload.action==='seen') board[0].work[1].seen=true
+            }
+            return {ok:true,json:async()=>structuredClone(board)}
+          }
+        """)
+
+    def test_review_refresh_cannot_replace_an_unseen_version_or_advance_on_removal(self):
+        page = self.review_workspace_page((1320,860))
+        page.click('#views a[href="#reviews"]')
+        page.click('.review-queue button:nth-child(2)')
+        page.run("board[0].work[1].key='b2';board[0].work[1].diff='+replacement';load()")
+        self.assertNotIn('+replacement', page.text())
+        self.assertFalse(page.run("!!document.querySelector('.review-mark')"))
+        page.click('.refresh-review')
+        self.assertIn('+replacement', page.text())
+        self.assertTrue(page.run("!!document.querySelector('.review-mark')"))
+        page.run("board[0].work.pop();load()")
+        self.assertIn('Export', page.run("document.querySelector('.review-sheet h3').innerText"))
+        self.assertFalse(page.run("!!document.querySelector('.review-mark')"))
+        page.click('.refresh-review')
+        self.assertIn('Sync', page.run("document.querySelector('.review-sheet h3').innerText"))
+        self.assertEqual(page.run('window.sent'), [])
+
+    def test_review_workspace_selects_a_change_and_keeps_actions_scoped(self):
+        page = self.review_workspace_page((1320,860))
+        page.click('#views a[href="#reviews"]')
+        self.assertIn('+<b>new</b>', page.text())
+        self.assertFalse(page.run("!!document.querySelector('.patch pre b,.review-mark')"))
+        page.click('#inspector .feedback summary')
+        page.run("""const draft=document.querySelector('#inspector textarea')
+                    draft.value='Check retries';draft.dispatchEvent(new Event('input'))""")
+        page.click('.review-queue button:nth-child(2)')
+        self.assertIn('Export', page.run("document.querySelector('.review-sheet h3').innerText"))
+        self.assertEqual(page.run("document.querySelector('.review-sheet .resource').href"), 'https://example.org/demo')
+        page.run("document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'k',bubbles:true}))")
+        self.assertEqual(page.run("document.querySelector('#inspector textarea').value"), 'Check retries')
+        page.run("document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'j',bubbles:true}))")
+        page.click('#inspector .review-mark')
+        self.assertEqual(page.run("window.sent"), [dict(name='app',action='seen',keys=['b1'],text='')])
+        self.assertIn('Sync', page.run("document.querySelector('.review-sheet h3').innerText"))
+
+    def test_review_phone_steps_are_optional_and_do_not_send_replies(self):
+        page = self.review_workspace_page((320,720))
+        page.click('#views a[href="#reviews"]')
+        self.assertEqual(page.run("document.querySelectorAll('.outcome').length"), 2)
+        page.click('.review-focus')
+        page.click('.review-steps [aria-label="Next change"]')
+        self.assertIn('Export', page.run("document.querySelector('.review-sheet h3').innerText"))
+        page.run("""const sheet=document.querySelector('.review-sheet')
+                    for(const [type,x] of [['touchstart',55],['touchend',215]]){
+                      const finger=new Touch({identifier:1,target:sheet,clientX:x,clientY:140})
+                      sheet.dispatchEvent(new TouchEvent(type,{touches:type==='touchstart'?[finger]:[],changedTouches:[finger]}))
+                    }""")
+        self.assertIn('Sync', page.run("document.querySelector('.review-sheet h3').innerText"))
+        self.assertTrue(page.run("document.body.scrollWidth<=innerWidth"))
+        self.assertEqual(page.run("window.sent"), [])
+        page.click('.review-focus')
+        self.assertEqual(page.run("document.querySelectorAll('.outcome').length"), 2)
+
+
     def test_stream_refreshes_work_with_one_cost_per_agent(self):
         page = self.open_page(DESKTOP, """
           window.EventSource=class {constructor(url){window.stream=this;this.url=url} close(){}}

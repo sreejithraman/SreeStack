@@ -567,26 +567,18 @@ function workView({Progress}) {
   }
 }
 
-function reviewsView({Progress}) {
+function reviewsView(rows) {
   el(content,'h2','Reviews')
-  const rows = Progress.flatMap(p=>p.work.map(w=>({p,w})))
-  const pending = rows.filter(({w})=>['shown','in-review','ready'].includes(w.state))
-  const finished = rows.filter(({w})=>complete(w) && !w.seen)
+  const pending = rows.filter(({w})=>!complete(w))
+  const finished = rows.filter(({w})=>complete(w))
   if (!pending.length && !finished.length) el(content,'p','No changes waiting for review.','context')
   for (const [label,group] of [['Ready to inspect',pending],['Recently finished',finished]]) {
     if (!group.length) continue
     el(content,'p',label+' · '+group.length,'eyebrow')
     for (const {p,w} of group) {
       const card = el(content,'section',null,'outcome')
-      el(card,'small',[p.title,w.repo,w.state].filter(Boolean).join(' · '))
-      el(card,'h3',w.title)
-      if (w.description) el(card,'p',w.description)
-      if (w.blocked || w.blockedBy?.length) el(card,'p',w.blocked || 'Waiting on '+w.blockedBy.join(', '),'reply')
-      evidence(card,w)
-      more(card,w,[],true)
-      gates(card,p,w)
-      respond(card,p,w,false)
-      if (complete(w)) button(card,'Mark reviewed',()=>submit(p,'seen',[w]),true)
+      reviewDetails(card,p,w,false)
+      reviewActions(card,p,w)
     }
   }
 }
@@ -657,10 +649,131 @@ function topologyView({Progress}) {
   if (!content.querySelector('.diagram')) el(content,'p','No work recorded yet.','context')
 }
 
+
+function reviewRows({Progress}) {
+  const rows = Progress.flatMap(p=>p.work.map(w=>({p,w})))
+  return rows.filter(({w})=>['shown','in-review','ready'].includes(w.state))
+    .concat(rows.filter(({w})=>complete(w) && !w.seen))
+}
+
+let reviewSelection, reviewFocus = false
+
+function stepReview(delta) {
+  const label = delta<0?'Previous change':'Next change'
+  const target = content.querySelector('.review-steps [aria-label="'+label+'"]')
+  if (!target || target.disabled || busy) return false
+  target.click()
+  return true
+}
+
+function reviewSwipe(sheet) {
+  let start
+  sheet.addEventListener('touchstart',event=>{
+    start = event.touches.length===1 && !event.target.closest('a,button,input,textarea,details,pre,video')?
+      event.touches[0]:null
+  },{passive:true})
+  sheet.addEventListener('touchend',event=>{
+    if (!start || event.touches.length || !event.changedTouches.length) return
+    const end = event.changedTouches[0]
+    const dx = end.clientX-start.clientX
+    const dy = end.clientY-start.clientY
+    start = null
+    if (Math.abs(dx)>64 && Math.abs(dx)>2*Math.abs(dy)) stepReview(dx<0?1:-1)
+  },{passive:true})
+}
+
+function reviewWorkspace(lists,project) {
+  const wide = desktop.matches
+  const rows = reviewRows(lists)
+  const identity = ({p,w})=>JSON.stringify([p.name,w.id || w.key])
+  const index = Math.max(0,rows.findIndex(row=>identity(row)===reviewSelection))
+  function select(i) {
+    if (busy || !rows[i]) return
+    reviewSelection = identity(rows[i])
+    draw()
+    content.querySelector('.review-sheet h3')?.focus()
+  }
+  function focusToggle(parent) {
+    const toggle = button(parent,reviewFocus?'Show list':'One at a time',()=>{
+      reviewFocus = !reviewFocus
+      draw()
+      content.querySelector('.review-focus')?.focus()
+    })
+    toggle.className = 'review-focus'
+    return toggle
+  }
+  if (!rows.length || (!wide && (!reviewFocus || rows.length===1))) {
+    reviewsView(rows)
+    if (!wide && rows.length>1) content.querySelector('h2').after(focusToggle(content))
+    return
+  }
+  const {p,w} = rows[index]
+  reviewSelection = identity(rows[index])
+  const bar = el(content,'div',null,'review-bar')
+  el(bar,'h2','Reviews')
+  if (!wide) focusToggle(bar)
+  const steps = el(bar,'div',null,'review-steps')
+  control(steps,'Previous change','left',()=>select(index-1)).disabled = index===0
+  el(steps,'span',(index+1)+' / '+rows.length)
+  control(steps,'Next change','right',()=>select(index+1)).disabled = index===rows.length-1
+
+  const sheet = el(content,'div',null,'review-sheet')
+  sheet.dataset.version = JSON.stringify([p.name,w.id,w.key])
+  reviewDetails(sheet,p,w,true)
+  if (!wide) reviewSwipe(sheet)
+
+  const target = wide?inspector:content
+  if (wide) {
+    target.replaceChildren()
+    const queue = el(target,'div',null,'review-queue')
+    queue.setAttribute('role','group')
+    queue.setAttribute('aria-label','Review queue')
+    rows.forEach(({p,w},i)=>{
+      const pick = button(queue,'',()=>select(i))
+      pick.dataset.focus = 'queue'+identity({p,w})
+      el(pick,'small',p.title+' · '+w.state)
+      el(pick,'b',w.title)
+      if (i===index) pick.setAttribute('aria-current','true')
+    })
+    const current = queue.querySelector('[aria-current]')
+    requestAnimationFrame(()=>{
+      if (current.isConnected) queue.scrollTop = current.offsetTop-(queue.clientHeight-current.offsetHeight)/2
+    })
+  }
+  const actions = el(target,'div',null,'review-actions')
+  reviewActions(actions,p,w)
+}
+
+function reviewDetails(sheet,p,w,inline) {
+  el(sheet,'small',[p.title,w.repo,w.state].filter(Boolean).join(' · '))
+  const title = el(sheet,'h3',w.title)
+  if (inline) {
+    title.tabIndex = -1
+    title.dataset.focus = reviewSelection
+    title.setAttribute('aria-live','polite')
+  }
+  if (w.description) el(sheet,'p',w.description,'context')
+  if (w.blocked || w.blockedBy?.length) el(sheet,'p',w.blocked || 'Waiting on '+w.blockedBy.join(', '),'reply')
+  const before = sheet.childElementCount
+  evidence(sheet,w,inline)
+  more(sheet,w,[],true)
+  if (before===sheet.childElementCount) el(sheet,'p','No evidence attached yet.','meta')
+}
+
+function reviewActions(actions,p,w) {
+  gates(actions,p,w)
+  respond(actions,p,w,false)
+  if (complete(w)) {
+    const mark = button(actions,'Mark reviewed',()=>submit(p,'seen',[w]),true)
+    mark.classList.add('review-mark')
+    el(actions,'small','Dismiss this version only. No merge or approval.')
+  }
+}
+
 const views = new Map([
   ['#inbox', ['Inbox',home]],
   ['#work', ['Work',workView]],
-  ['#reviews', ['Reviews',reviewsView]],
+  ['#reviews', ['Reviews',reviewWorkspace]],
   ['#topology', ['Topology',topologyView]],
 ])
 
@@ -714,7 +827,7 @@ function shell({Progress},project,active) {
   metric('needs','Needs you',decisions.filter(d=>!answerFor(d) || d.escalation && answerFor(d).sent).length,'#inbox',project)
   metric('running','Running',runningCount(Progress),'#work',project)
   metric('blocked','Blocked',work.filter(w=>!complete(w) && (w.blocked || w.held || w.blockedBy?.length)).length,'#topology',project)
-  metric('reviews','Ready to review',work.filter(w=>['shown','in-review','ready'].includes(w.state) || complete(w) && !w.seen).length,'#reviews',project)
+  metric('reviews','Ready to review',reviewRows({Progress}).length,'#reviews',project)
   const priced = agents.filter(a=>Number.isFinite(a.costUsd))
   const total = priced.reduce((sum,a)=>sum+a.costUsd,0)
   const cost = metric('cost','Agent cost',!priced.length?'Unavailable':Progress.length>1?'By project':
@@ -743,6 +856,7 @@ document.addEventListener('keydown',event=>{
   else if (key==='/') openBrowse('search',project)
   else if (key==='j' || key==='k') {
     const delta = key==='j'?1:-1
+    if (stepReview(delta)) { event.preventDefault(); return }
     const pager = nav.querySelector('[aria-label="'+(delta>0?'Next':'Previous')+'"]')
     if (pager) pager.click()
     else {
@@ -833,6 +947,17 @@ async function load(force=false) {
     if (!res.ok) throw Error()
     const next = await res.json()
     if (request.signal.aborted) return
+    const version = content.querySelector('.review-sheet')?.dataset.version
+    if (!force && version && !reviewRows({Progress:next}).some(({p,w})=>JSON.stringify([p.name,w.id,w.key])===version)) {
+      const actions = document.querySelector('.review-actions')
+      actions.querySelector('.review-mark')?.remove()
+      if (!actions.querySelector('.refresh-review')) {
+        const refresh = button(actions,'Review changed · Refresh',()=>load(true),true)
+        refresh.classList.add('refresh-review')
+        actions.prepend(refresh)
+      }
+      return
+    }
     const same = signature(next)===signature(pages)
     if (!force && !same && (document.querySelector('textarea:focus,input:focus,details[open],dialog[open]') ||
         [...document.querySelectorAll('video')].some(v=>!v.paused))) {

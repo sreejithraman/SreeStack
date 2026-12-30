@@ -80,9 +80,9 @@ function changeLink(parent,layer) {
   icon(link,'link')
 }
 
-function patch(parent,diff) {
-  const panel = el(parent,'details',null,'patch')
-  el(panel,'summary','Attached diff')
+function patch(parent,diff,inline=false) {
+  const panel = el(parent,inline?'div':'details',null,'patch')
+  el(panel,inline?'b':'summary','Attached diff')
   const code = el(panel,'pre')
   code.tabIndex = 0
   for (const line of diff.split('\n')) {
@@ -91,9 +91,9 @@ function patch(parent,diff) {
   }
 }
 
-function evidence(parent,item) {
+function evidence(parent,item,inline=false) {
   for (const layer of item.layers || []) changeLink(parent,layer)
-  if (item.diff) patch(parent,item.diff)
+  if (item.diff) patch(parent,item.diff,inline)
   if (item.media?.length) {
     const gallery = el(parent,'div',null,'gallery')
     for (const m of item.media) {
