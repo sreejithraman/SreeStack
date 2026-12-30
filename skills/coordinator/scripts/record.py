@@ -2139,6 +2139,7 @@ def arguments():
                       help="Commit nothing; fail while the verdict is runnable, the record is dirty, an owner's thread state moved, or the page is behind")
     mode.add_argument("--heartbeat", action="store_true",
                       help="Commit nothing; print heartbeat: quiet, wake, or done against what was last seen")
+    mode.add_argument("--shadow", action="store_true", help="Compare Blood work actions and verdict with Python")
     mode.add_argument("--exit-code", action="store_true", help="Exit 0 done, 3 waiting, 4 working, 5 runnable")
     command.add_argument("--stale-hours", type=float, default=STALE_HOURS)
     command.add_argument("--json", action="store_true", help="Print one JSON object on stdout; other output goes to stderr")
@@ -2281,10 +2282,14 @@ def check_status(args, record, read_pr, read_thread):
     threads = read_owners(state, read_thread)
     notes = observe(state, at, read_pr, threads, args.stale_hours)
     set_next(state, args.next)
+    result = assess(state, at, threads, args.stale_hours)
+    if getattr(args, "shadow", False):
+        from engine import shadow
+        result["shadow"] = shadow(state, threads, result)
+        print("Blood comparison:", json.dumps(result["shadow"]))
     if state != before:
         summary = "; ".join(notes[:3]) + (f"; {len(notes) - 3} more" if len(notes) > 3 else "")
         record.save(state, f"status: {summary or 'checked'}")
-    result = assess(state, at, threads, args.stale_hours)
     if resume_cue := record.track_running(state, len(result["working"])):
         notes.append(resume_cue)
     if result["verdict"] != "done" and (chief_note := check_chief_thread(state, read_thread)):
