@@ -904,6 +904,20 @@ class PrivateInboxTests(CommandCenterCase):
         page.run("document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'/',bubbles:true}))")
         self.assertEqual(page.run("location.hash"), "#search")
 
+    def test_long_edges_leave_the_middle_column_clear(self):
+        page = self.open_page((1080,800), """
+          window.fetch=async()=>({ok:true,json:async()=>[{name:'one',title:'One',decisions:[],work:[
+            {id:'A',title:'Source',state:'building'},
+            {id:'B',title:'Middle',state:'planned',blockedBy:['A']},
+            {id:'D',title:'Other',state:'planned',blockedBy:['A']},
+            {id:'C',title:'End',state:'planned',blockedBy:['A','B']}]}]})
+        """)
+        page.click('#views a[href="#topology"]')
+        self.assertTrue(page.run("""const edge=document.querySelectorAll('.graph-edge')[2]
+          const card=document.querySelector('.graph-node[data-work="B"]')
+          Array.from({length:101},(_,i)=>edge.getPointAtLength(edge.getTotalLength()*i/100))
+            .every(p=>p.x<card.offsetLeft || p.x>card.offsetLeft+card.offsetWidth || p.y<card.offsetTop || p.y>card.offsetTop+card.offsetHeight)"""))
+
     def test_desktop_graph_uses_project_local_edges_and_selection(self):
         page = self.open_page(DESKTOP, """
           window.fetch=async()=>({ok:true,json:async()=>[
@@ -928,6 +942,8 @@ class PrivateInboxTests(CommandCenterCase):
         page.click('#inspector .relation')
         self.assertEqual(page.run("document.activeElement.dataset.work"), "A")
         page.run("document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}))")
+        self.assertEqual(page.run("document.activeElement.dataset.work"), "B")
+        page.run("load(true)")
         self.assertEqual(page.run("document.activeElement.dataset.work"), "B")
         start = page.run("document.querySelector('.graph-scale').textContent")
         page.click('[aria-label="Zoom in"]')

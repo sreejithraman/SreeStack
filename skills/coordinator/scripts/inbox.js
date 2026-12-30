@@ -772,7 +772,6 @@ function reviewActions(actions,p,w) {
 
 
 function graphView({Progress},project) {
-  const inspector = document.querySelector('#inspector')
   inspector.replaceChildren()
   const nodes = [], edges = []
   let width = 0, height = 0
@@ -816,6 +815,7 @@ function graphView({Progress},project) {
     const rows = Math.max(...columns.map(c=>c.length))
     columns.forEach((column,i)=>column.forEach((n,j)=>{
       n.x = 36+i*stride
+      n.lane = height+10
       n.y = height+20+(j+(rows-column.length)/2)*pitch
     }))
     width = Math.max(width,columns.length*stride+12)
@@ -840,7 +840,7 @@ function graphView({Progress},project) {
     const x = from.x+cardWidth, y = from.y+cardHeight/2+offset
     const target = to.y+cardHeight/2+offset
     const line = document.createElementNS(chart.namespaceURI,'path')
-    const lane = to.y-14+offset/2
+    const lane = to.lane+offset/2
     const path = to.col===from.col+1 ?
       `M${x} ${y} C${x+38} ${y} ${to.x-38} ${target} ${to.x} ${target}` :
       `M${x} ${y} H${x+22} V${lane} H${to.x-22} V${target} H${to.x}`
@@ -921,6 +921,7 @@ function graphView({Progress},project) {
     const b = n.button = button(scene,'',()=>select(n))
     b.className = 'graph-node'
     b.dataset.work = w.id
+    b.dataset.focus = n.key
     b.style.cssText = `left:${n.x}px;top:${n.y}px;width:${cardWidth}px;height:${cardHeight}px`
     el(b,'small',p.title+' · '+w.id)
     el(b,'b',w.title)
