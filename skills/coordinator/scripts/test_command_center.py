@@ -920,6 +920,23 @@ class PrivateInboxTests(CommandCenterCase):
           }
         """)
 
+    def test_review_refresh_cannot_replace_an_unseen_version_or_advance_on_removal(self):
+        page = self.review_workspace_page((1320,860))
+        page.click('#views a[href="#reviews"]')
+        page.click('.review-queue button:nth-child(2)')
+        page.run("board[0].work[1].key='b2';board[0].work[1].diff='+replacement';load()")
+        self.assertNotIn('+replacement', page.text())
+        self.assertFalse(page.run("!!document.querySelector('.review-mark')"))
+        page.click('.refresh-review')
+        self.assertIn('+replacement', page.text())
+        self.assertTrue(page.run("!!document.querySelector('.review-mark')"))
+        page.run("board[0].work.pop();load()")
+        self.assertIn('Export', page.run("document.querySelector('.review-sheet h3').innerText"))
+        self.assertFalse(page.run("!!document.querySelector('.review-mark')"))
+        page.click('.refresh-review')
+        self.assertIn('Sync', page.run("document.querySelector('.review-sheet h3').innerText"))
+        self.assertEqual(page.run('window.sent'), [])
+
     def test_review_workspace_selects_a_change_and_keeps_actions_scoped(self):
         page = self.review_workspace_page((1320,860))
         page.click('#views a[href="#reviews"]')

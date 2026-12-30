@@ -718,6 +718,7 @@ function reviewWorkspace(lists,project) {
   control(steps,'Next change','right',()=>select(index+1)).disabled = index===rows.length-1
 
   const sheet = el(content,'div',null,'review-sheet')
+  sheet.dataset.version = JSON.stringify([p.name,w.id,w.key])
   reviewDetails(sheet,p,w,true)
   if (!wide) reviewSwipe(sheet)
 
@@ -946,6 +947,17 @@ async function load(force=false) {
     if (!res.ok) throw Error()
     const next = await res.json()
     if (request.signal.aborted) return
+    const version = content.querySelector('.review-sheet')?.dataset.version
+    if (!force && version && !reviewRows({Progress:next}).some(({p,w})=>JSON.stringify([p.name,w.id,w.key])===version)) {
+      const actions = document.querySelector('.review-actions')
+      actions.querySelector('.review-mark')?.remove()
+      if (!actions.querySelector('.refresh-review')) {
+        const refresh = button(actions,'Review changed · Refresh',()=>load(true),true)
+        refresh.classList.add('refresh-review')
+        actions.prepend(refresh)
+      }
+      return
+    }
     const same = signature(next)===signature(pages)
     if (!force && !same && (document.querySelector('textarea:focus,input:focus,details[open],dialog[open]') ||
         [...document.querySelectorAll('video')].some(v=>!v.paused))) {
