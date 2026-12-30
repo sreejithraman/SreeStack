@@ -49,3 +49,11 @@ test "finished outcomes keep the agent alias without stale requests" {
     assert txt(activity,"agent") == "Agent 1"
     assert get(activity,"approvals").is_empty() && get(activity,"state").is_empty()
 }
+
+test "equivalent T3 links share an alias only in the same environment" {
+    let data = projection(r#"{"work":[{"id":"A","owner":{"session":"t3-thread://v2/env/thread:one"}},{"id":"B","owner":{"session":"<https://app.t3.codes/threads/env/thread%3Aone?view=1>"}},{"id":"C","owner":{"session":"t3-thread://v2/other/thread:one"}}]}"#)
+    let rows = items(get(data,"work"))
+    assert get(rows[0],"activity") == get(rows[1],"activity")
+    assert get(rows[0],"activity") != get(rows[2],"activity")
+    assert !data.contains("thread")
+}
