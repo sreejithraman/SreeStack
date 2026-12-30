@@ -580,7 +580,7 @@ function draw() {
   const lists = queues(project?[project]:pages)
   document.title = 'Coordinator'
   for (const container of [scope,nav,content,tools]) container.replaceChildren()
-  const active = path==='#progress'?'#work':path.startsWith('#review/') || path==='#review'?'#reviews':
+  const active = path==='#progress' && project?'#work':path.startsWith('#review/') || path==='#review'?'#reviews':
     views.has(path)?path:'#inbox'
   const bar = document.querySelector('#views')
   bar.replaceChildren()
@@ -619,6 +619,7 @@ function draw() {
       return pageThrough(list,list[index],project,reviewRoute)
     }
     history.replaceState(null,'','#inbox'+suffix(project))
+    return draw()
   }
   if (active==='#inbox') {
     const reserved = lists.Inbox.filter(({d})=>d.escalation)
