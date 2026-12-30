@@ -1,4 +1,4 @@
-import { Fragment, useState, type ReactNode } from 'react'
+import { Fragment, useLayoutEffect, useState, type ReactNode } from 'react'
 import { ProjectIcon } from './identity'
 import { messageURL, navigate, queueName, suffix } from './routes'
 import { decisionTime, Icon, MessageRow, ProjectRow, recording } from './shared'
@@ -193,6 +193,8 @@ function HistoryRow({ p, d }: { p: Project; d: RecordItem }) {
   )
 }
 
+const filters = new Map<string, { search: string; author: string }>()
+
 export function Browse({
   lists,
   project,
@@ -202,8 +204,12 @@ export function Browse({
   project?: Project
   historyOnly: boolean
 }) {
-  const [search, setSearch] = useState('')
-  const [author, setAuthor] = useState('All')
+  const scope = JSON.stringify([project?.name, historyOnly])
+  const [search, setSearch] = useState(filters.get(scope)?.search ?? '')
+  const [author, setAuthor] = useState(filters.get(scope)?.author ?? 'All')
+  useLayoutEffect(() => {
+    filters.set(scope, { search, author })
+  }, [scope, search, author])
   const placeholder = historyOnly ? 'Find a decision or answer' : 'Find a project, decision or update'
   const query = search.trim().toLowerCase()
   const has = (...terms: unknown[]) => terms.join(' ').toLowerCase().includes(query)

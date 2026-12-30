@@ -127,7 +127,7 @@ function Metrics({ projects, project }: { projects: Project[]; project?: Project
       work.filter((w) => !complete(w) && (w.blocked || w.held || w.blockedBy?.length)).length,
       '#topology',
     ],
-    ['reviews', 'Ready to review', reviewRows({ Progress: projects }).length, '#reviews'],
+    ['reviews', 'Ready to review', reviewRows(projects).length, '#reviews'],
     ['cost', 'Agent cost', cost, '#work'],
   ] as const
   return cells.map(([id, label, value, route]) => (
@@ -204,7 +204,7 @@ export function Shell({ project, active, path, projects }: Scope & { path: strin
   const show = wide && pages.length > 0
   const context =
     !['#work', '#topology'].includes(path) &&
-    (path !== '#reviews' || !reviewRows({ Progress: projects }).length)
+    (path !== '#reviews' || !reviewRows(projects).length)
   return (
     <>
       <header>
@@ -253,7 +253,7 @@ export function Shell({ project, active, path, projects }: Scope & { path: strin
                     <p>{p.next}</p>
                   </>
                 )}
-                {p.synced != null && <time data-project={p.name}>{syncTime(p)}</time>}
+                {p.synced != null && <time>{syncTime(p)}</time>}
               </div>
             ))}
           </>

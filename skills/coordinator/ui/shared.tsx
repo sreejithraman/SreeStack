@@ -256,7 +256,6 @@ export function MessageRow({ p, d, url, onClick, current }: MessageProps) {
       className="message"
       onClick={onClick}
       aria-current={current || undefined}
-      data-focus={p.name + '/' + (d.id || d.key)}
     >
       <div>
         <Heading title={p.title} project={p} />

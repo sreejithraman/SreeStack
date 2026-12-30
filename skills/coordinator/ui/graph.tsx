@@ -344,7 +344,6 @@ function DesktopTopology({ graph, scope }: { graph: Graph; scope?: string }) {
               key={card.key}
               className="graph-node"
               data-work={card.w.id}
-              data-focus={card.key}
               aria-pressed={card === selected}
               tabIndex={card === selected ? 0 : -1}
               style={{ left: card.x, top: card.y, width: cardWidth, height: cardHeight }}

@@ -263,11 +263,13 @@ export function App() {
     if (active === '#reviews')
       return (
         <Reviews
+          key={project?.name}
+          scope={project?.name}
           projects={projects}
           wide={wide}
           busy={busy}
           submit={submit}
-          changed={!!changed}
+          changed={changed}
           refresh={() => load(true)}
         />
       )

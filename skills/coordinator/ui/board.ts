@@ -4,6 +4,7 @@ import {
   inboxRoute,
   isLater,
   laterChanged,
+  laterKey,
   messageURL,
   navigate,
   queueName,
@@ -12,7 +13,7 @@ import {
 } from './routes'
 import { clearDraft, hasOverride } from './details'
 import { recordActivity } from './work'
-import { reviewRows } from './reviews'
+import { reviewRows, reviewVersion } from './reviews'
 import type { Entry, Project, Submit } from './types'
 
 const desktop = matchMedia('(min-width:1080px)')
@@ -114,8 +115,10 @@ export function canAccept(entry: Entry) {
     !hasOverride(p, d)
   )
 }
-export async function accept(batch: Entry[], project?: Project) {
-  if (!batch.length || !batch.every(canAccept)) {
+export async function accept(preview: Entry[], project?: Project) {
+  const entries = new Map(queues(state.pages).Inbox.map((entry) => [laterKey(entry), entry]))
+  const batch = preview.map((entry) => entries.get(laterKey(entry)))
+  if (!batch.length || !batch.every((entry) => entry !== undefined) || !batch.every(canAccept)) {
     notify('Selection changed. Nothing saved. Review again.')
     return
   }
@@ -123,10 +126,18 @@ export async function accept(batch: Entry[], project?: Project) {
   const picks = batch.map(({ p, d }) => [p.name, d.key])
   const label = batch.length === 1 ? '1 recommendation' : batch.length + ' recommendations'
   if (!(await save({ action: 'accept-recommendations', picks }, label))) return
-  for (const { p, d } of batch) {
-    clearDraft(p, d)
-    d.replies = [{ action: 'answer', text: d.options![d.batchChoice!].label, sent: false }]
-  }
+  const accepted = new Set(batch.map(({ d }) => d))
+  for (const { p, d } of batch) clearDraft(p, d)
+  update({
+    pages: state.pages.map((p) => ({
+      ...p,
+      decisions: p.decisions.map((d) => {
+        if (!accepted.has(d)) return d
+        const text = d.options![d.batchChoice!].label
+        return { ...d, replies: [{ action: 'answer', text, sent: false }] }
+      }),
+    })),
+  })
   if (location.hash === route) navigate(inboxRoute() + suffix(project), true)
   acknowledge('Saved · ' + label)
 }
@@ -151,7 +162,7 @@ export async function load(force = false) {
     if (
       !force &&
       version &&
-      !reviewRows({ Progress: next }).some(({ p, w }) => JSON.stringify([p.name, w.id, w.key]) === version)
+      !reviewRows(next).some((row) => reviewVersion(row) === version)
     ) {
       update({ changed: version })
       return

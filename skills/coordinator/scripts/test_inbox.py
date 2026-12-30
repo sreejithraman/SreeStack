@@ -360,9 +360,12 @@ echo "$OBSERVATION"
         self.assertEqual(self.request("/media/" + name)[2], image.read_bytes())
         self.assertEqual(current["work"][0]["key"], initial["work"][0]["key"])
         asset = state.parent / "files" / name
+        run("validate", "--pictures")
         asset.write_bytes(b"changed")
+        self.assertNotEqual(self.cli("validate", "--state", str(state), "--pictures").returncode, 0)
         self.assertNotIn("logo", snapshot())
         asset.unlink()
+        self.assertNotEqual(self.cli("validate", "--state", str(state), "--pictures").returncode, 0)
         self.assertNotIn("logo", snapshot())
         run("logo", "--clear")
         self.assertNotIn("logo", json.loads(state.read_text()))

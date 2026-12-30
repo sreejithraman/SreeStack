@@ -17,7 +17,7 @@ import {
 } from './shared'
 
 type Context = { p: Project; submit: Submit }
-type ResponseProps = Context & { item: Item; decision: boolean; later?: ReactNode }
+type ResponseProps = Context & { item: Item; later?: ReactNode }
 
 const draftKey = (p: Project, item: Item) => JSON.stringify([p.name, item.key])
 const drafts = new Map<string, { text?: string; choice?: number }>()
@@ -67,10 +67,11 @@ export function Respond(props: ResponseProps) {
   return <Response key={draftKey(p, item) + ':' + (item.replies?.length ?? 0)} {...props} />
 }
 
-function Response({ p, item, decision, submit, later }: ResponseProps) {
+function Response({ p, item, submit, later }: ResponseProps) {
   const id = draftKey(p, item)
   const draft = drafts.get(id)
-  const d = decision && 'question' in item ? item : undefined
+  const decision = 'question' in item
+  const d = decision ? item : undefined
   const saved = d && answerFor(d)
   const [index, setIndex] = useState(
     () => draft?.choice ?? d?.options?.findIndex((o) => o.recommended && o.reversible) ?? -1
@@ -227,7 +228,7 @@ export function DecisionView({ p, d, submit, later }: Context & { d: Decision; l
       <p className="pending">
         {d.escalation ? 'Confirm this action in T3.' : 'Confirm reserved actions in T3.'}
       </p>
-      <Respond p={p} item={d} decision submit={submit} later={later} />
+      <Respond p={p} item={d} submit={submit} later={later} />
     </>
   )
 }
@@ -254,7 +255,7 @@ function WorkDetails({ p, w, submit, review = false }: Context & { w: Work; revi
       <Evidence item={w} />
       <div className="tools">
         <More item={w} notes={review ? [w.description] : []} />
-        {complete(w) && <Respond p={p} item={w} decision={false} submit={submit} />}
+        {complete(w) && <Respond p={p} item={w} submit={submit} />}
       </div>
     </section>
   )
@@ -290,7 +291,7 @@ const groups = {
 export function Progress({ p, submit }: Context) {
   const included = p.work.filter((w) => w.state !== 'scrapped')
   const synced = (
-    <time key="synced" data-project={p.name}>
+    <time key="synced">
       {syncTime(p)}
     </time>
   )

@@ -23,7 +23,10 @@ fn read_only(args: Vec<str>, root: str, at: str)
     validate(state)?
     if has(args, "--pictures") {
         if state != layout(state)? { fail Refused { message: "$file is not one value per line" } }
-        check_pictures(folder, state)?
+        let paths = picture_paths(state)
+        let logo = txt(state,"logo")
+        if !logo.is_empty() { paths.push(logo) }
+        check_files(folder, paths)?
     }
     match args[0] {
         "assess" => output(assess(state, at, recorded_threads(state), 2))?,

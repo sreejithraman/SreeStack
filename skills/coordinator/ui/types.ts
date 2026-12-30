@@ -114,4 +114,3 @@ export interface Lists {
   Review: Batch[]
 }
 export type Submit = (p: Project, action: string, items: Item[], text?: string) => Promise<void>
-export type Navigate = (url: string, replace?: boolean) => void

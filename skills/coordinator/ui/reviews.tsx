@@ -8,19 +8,20 @@ import { Gates } from './work'
 
 type Row = { p: Project; w: Work }
 type ReviewProps = {
+  scope?: string
   projects: Project[]
   submit: Submit
   wide: boolean
   busy: boolean
-  changed: boolean
+  changed: string
   refresh: () => void
 }
 
 const identity = ({ p, w }: Row) => JSON.stringify([p.name, w.id || w.key])
-const version = ({ p, w }: Row) => JSON.stringify([p.name, w.id, w.key])
+export const reviewVersion = ({ p, w }: Row) => JSON.stringify([p.name, w.id, w.key])
 
-export function reviewRows({ Progress }: { Progress: Project[] }): Row[] {
-  const rows = Progress.flatMap((p) => p.work.map((w) => ({ p, w })))
+export function reviewRows(projects: Project[]): Row[] {
+  const rows = projects.flatMap((p) => p.work.map((w) => ({ p, w })))
   return rows
     .filter(({ w }) => ['shown', 'in-review', 'ready'].includes(w.state))
     .concat(rows.filter(({ w }) => complete(w) && !w.seen))
@@ -47,7 +48,6 @@ function ReviewDetails({ p, w, inline }: Row & { inline: boolean }) {
       <h3
         tabIndex={inline ? -1 : undefined}
         aria-live={inline ? 'polite' : undefined}
-        data-focus={inline ? identity({ p, w }) : undefined}
       >
         {w.title}
       </h3>
@@ -64,10 +64,11 @@ function ReviewActions({
   p,
   w,
   submit,
-  changed,
+  changed: staleVersion,
   refresh,
   busy,
-}: Row & Omit<ReviewProps, 'projects' | 'wide'>) {
+}: Row & Omit<ReviewProps, 'projects' | 'wide' | 'scope'>) {
+  const changed = staleVersion === reviewVersion({ p, w })
   return (
     <>
       {changed && (
@@ -76,7 +77,7 @@ function ReviewActions({
         </button>
       )}
       <Gates p={p} w={w} />
-      <Respond p={p} item={w} decision={false} submit={submit} />
+      <Respond p={p} item={w} submit={submit} />
       {complete(w) && !changed && (
         <>
           <button className="primary review-mark" disabled={busy} onClick={() => submit(p, 'seen', [w])}>
@@ -112,7 +113,6 @@ function ReviewQueue({
         return (
           <button
             key={id}
-            data-focus={'queue' + id}
             aria-current={i === index ? 'true' : undefined}
             onClick={() => select(i)}
           >
@@ -128,10 +128,12 @@ function ReviewQueue({
   )
 }
 
-export function Reviews({ projects, wide, ...actions }: ReviewProps) {
-  const rows = reviewRows({ Progress: projects })
-  const [focused, setFocused] = useState(false)
-  const [selected, setSelected] = useState<string>()
+const positions = new Map<string | undefined, { selected?: string; focused: boolean }>()
+
+export function Reviews({ projects, wide, scope, ...actions }: ReviewProps) {
+  const rows = reviewRows(projects)
+  const [focused, setFocused] = useState(positions.get(scope)?.focused ?? false)
+  const [selected, setSelected] = useState(positions.get(scope)?.selected)
   const index = Math.max(
     0,
     rows.findIndex((row) => identity(row) === selected)
@@ -143,11 +145,12 @@ export function Reviews({ projects, wide, ...actions }: ReviewProps) {
   const start = useRef<{ clientX: number; clientY: number } | null>(null)
   const focusAfterMove = useRef<'toggle' | 'title' | null>(null)
   useLayoutEffect(() => {
+    positions.set(scope, { selected: current, focused })
     if (selected !== current) setSelected(current)
     if (focusAfterMove.current === 'toggle') toggle.current?.focus()
     if (focusAfterMove.current === 'title') sheet.current?.querySelector('h3')?.focus()
     focusAfterMove.current = null
-  }, [current, selected, focused])
+  }, [scope, current, selected, focused])
 
   function select(i: number) {
     if (actions.busy || !rows[i]) return
@@ -187,7 +190,7 @@ export function Reviews({ projects, wide, ...actions }: ReviewProps) {
             {label} · {items.length}
           </p>
           {items.map((item) => (
-            <section className="outcome" key={version(item)}>
+            <section className="outcome" key={reviewVersion(item)}>
               <ReviewDetails {...item} inline={false} />
               <ReviewActions {...item} {...actions} />
             </section>
@@ -210,7 +213,7 @@ export function Reviews({ projects, wide, ...actions }: ReviewProps) {
     )
   }
 
-  const key = version(row)
+  const key = reviewVersion(row)
   const controls = (
     <div className="review-actions" key={'actions' + key}>
       <ReviewActions {...row} {...actions} />

@@ -122,7 +122,7 @@ function Usage({ activity: a, history = false }: { activity: Activity; history?:
   return (
     <>
       {!history && !Number.isFinite(duration) && created <= Date.now() && (
-        <small data-created={a.createdAt}>Thread age {elapsed(Date.now() - created)}</small>
+        <small>Thread age {elapsed(Date.now() - created)}</small>
       )}
       {parts.length > 0 && (
         <p className="meta">
@@ -177,9 +177,8 @@ const observed = (w: Work) => Date.parse(w.activity?.at || '') || 0
 
 function WorkCard({ p, w }: Row) {
   const a = w.activity
-  const focus = JSON.stringify([p.name, w.id])
   return (
-    <section className="outcome" data-focus={focus} tabIndex={-1}>
+    <section className="outcome" tabIndex={-1}>
       <div className="row">
         <a href={'#progress' + suffix(p)}>
           <ProjectIcon project={p} />
@@ -194,7 +193,7 @@ function WorkCard({ p, w }: Row) {
           <p className="meta">
             {a.agent} · {a.state || 'unobserved'}
             {!!observed(w) && (
-              <time dateTime={a.at} data-observation={focus}>
+              <time dateTime={a.at}>
                 {' '}
                 · {new Date(observed(w)).toLocaleString()}
               </time>

@@ -1196,6 +1196,42 @@ class PrivateInboxTests(CommandCenterCase):
           }
         """)
 
+    def test_batch_tracks_current_decisions_after_an_unchanged_poll(self):
+        page = self.recommendation_page()
+        page.click('.accept-all')
+        page.run("projects[0].synced++;Coordinator.load()")
+        page.run("""
+          const save=window.fetch
+          window.fetch=(path,req)=>path==='/board'?new Promise(()=>{}):save(path,req)
+        """)
+        page.click('#recommendations .primary')
+        self.assertEqual(len(page.run('picks')), 1)
+        self.assertFalse(page.run("!!document.querySelector('.accept-all')"))
+
+    def test_search_and_review_selection_survive_navigation(self):
+        page = self.review_workspace_page((1320,860))
+        page.click('#views a[href="#reviews"]')
+        page.click('.review-queue button:nth-child(2)')
+        page.click('#views a[href="#work"]')
+        page.click('#views a[href="#reviews"]')
+        self.assertIn('Export', page.run("document.querySelector('.review-sheet h3').innerText"))
+        page.click('[aria-label="Search"]')
+        page.run("const q=document.querySelector('input[type=search]');q.value='Photos';q.dispatchEvent(new Event('input',{bubbles:true}))")
+        page.click('#views a[href="#work"]')
+        page.run("new Promise(resolve=>{addEventListener('popstate',()=>resolve(true),{once:true});history.back()})")
+        self.assertEqual(page.run("document.querySelector('input[type=search]').value"), 'Photos')
+
+    def test_stale_review_is_scoped_to_its_version(self):
+        page = self.review_workspace_page((1320,860))
+        page.run("board[0].work[0].state='landed';Coordinator.load()")
+        page.click('#views a[href="#reviews"]')
+        page.run("board[0].work[0].key='a2';Coordinator.load()")
+        self.assertTrue(page.run("!!document.querySelector('.refresh-review')"))
+        page.click('.review-queue button:nth-child(2)')
+        self.assertTrue(page.run("!!document.querySelector('.review-mark')"))
+        page.click('.review-queue button:first-child')
+        self.assertTrue(page.run("!!document.querySelector('.refresh-review')"))
+
     def test_review_accepts_only_previewed_recommendations_across_projects(self):
         page = self.recommendation_page()
         page.click('.hero button')
