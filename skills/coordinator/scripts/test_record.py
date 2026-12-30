@@ -642,12 +642,14 @@ class StatusTests(RecordCase):
     def test_failure_history_survives_replays_and_resolution(self):
         def fail(event):
             result = self.run_record("failure", "--work", "W1", "--incident", "build",
-                                     "--kind", "provider", "--event", event)
+                                     "--kind", "provider", "--event", event, "--next", "Retry read")
             self.assertEqual(result.returncode, 0, result.stderr)
             return result.stdout
 
         self.assertIn("retry-safe-read", fail("a"))
+        self.run_record("status", "--next", "Wait for approval")
         self.assertIn("unchanged", fail("a"))
+        self.assertEqual(self.head()["next"], "Wait for approval")
         self.assertIn("retry-safe-read", fail("b"))
         self.assertIn("escalate", fail("c"))
         self.assertIn("escalate", self.run_record("status", "--json").stdout)

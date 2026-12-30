@@ -2552,7 +2552,8 @@ def main(argv=None):
         before = copy.deepcopy(state)
         files = {}
         message, notes = event(args, state, now(), files)
-        set_next(state, args.next)
+        if args.command != "failure" or state != before:
+            set_next(state, args.next)
         if state == before:
             print(f"unchanged: {message}")
         else:
