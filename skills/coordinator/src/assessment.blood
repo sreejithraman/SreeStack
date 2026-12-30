@@ -1,0 +1,431 @@
+namespace coord
+
+// Keep stored heartbeat digests and decision revisions stable across the CLI migration.
+fn digest_quote(value: str) -> str {
+    let bytes = std.bytes.Bytes.new()
+    std.json.push_str_with(mut bytes, value, escape_del: true, escape_non_ascii: true)
+    bytes.to_str() ?? ""
+}
+
+pub fn sorted_dump(raw: str) -> str {
+    let parts: Vec<str> = []
+    if raw.starts_with("{") {
+        let names = keys(raw)
+        names.sort()
+        for name in names {
+            parts.push("${digest_quote(name)}: ${sorted_dump(get(raw, name))}")
+        }
+        return "{${std.text.join(parts, ", ")}}"
+    }
+    if raw.starts_with("[") {
+        for child in items(raw) {
+            parts.push(sorted_dump(child))
+        }
+        return "[${std.text.join(parts, ", ")}]"
+    }
+    if raw.starts_with("\"") { return digest_quote(unquote(raw)) }
+    if raw.is_empty() { return "null" }
+    raw.clone()
+}
+
+fn final_phase(phase: str) -> bool {
+    phase == "landed" || phase == "done" || phase == "scrapped"
+}
+
+fn should_land(row: str) -> bool {
+    txt(row, "finishLine") == "land" && get(row, "provisional").is_empty()
+}
+
+pub fn at_stop(row: str) -> bool {
+    let phase = txt(row, "state")
+    final_phase(phase) || phase == "shown" || (phase == "ready" && !should_land(row))
+        || (phase == "planned" && get(row, "required") == "false")
+}
+
+pub fn recorded_threads(state: str) -> str {
+    let threads = "{}"
+    for row in items(get(state, "work")) {
+        let owner = get(row, "owner")
+        if final_phase(txt(row, "state")) || get(owner, "session").is_empty() { continue }
+        let seen = get(owner, "seen")
+        let status = txt(seen, "state")
+        let id = txt(row, "id")
+        if seen.is_empty() { put(mut threads, id, r#"{"status":"not observed yet"}"#) }
+        else if status == "unknown" { set(mut threads, id, "its thread could not be read") }
+        else {
+            let thread = "{}"
+            set(mut thread, "status", status)
+            let count = get(seen, "approvals")
+            put(mut thread, "pendingRequestCount", if count.is_empty() { "0" } else { count })
+            put(mut threads, id, thread)
+        }
+    }
+    threads
+}
+
+fn status_age(since: str, at: str) -> str {
+    let minutes = std.num.max(0, (epoch(at) - epoch(since)) / 60)
+    let d = minutes / 1440
+    let h = minutes / 60 % 24
+    let m = minutes % 60
+    if d > 0 { return "${d}d${h}h" }
+    if h == 0 { return "${m}m" }
+    let pad = if m < 10 { "0" } else { "" }
+    "${h}h$pad${m}m"
+}
+
+struct StatusItem {
+    kind: str, id: str, text: str, since: str = "", detail: str = ""
+}
+
+fn status_line(kind: str, id: str, text: str) -> StatusItem {
+    StatusItem { kind: kind.clone(), id: id.clone(), text: text.clone() }
+}
+
+fn dated_line(kind: str, id: str, text: str, since: str) -> StatusItem {
+    StatusItem { since: since.clone(), ..status_line(kind, id, text) }
+}
+
+struct StatusGroups {
+    runnable: Vec<StatusItem> = [], working: Vec<StatusItem> = [],
+    waiting: Vec<StatusItem> = [], attention: Vec<StatusItem> = []
+}
+
+fn held_decision(decision: str) -> bool {
+    txt(decision, "status") == "bounced" && get(decision, "hold") == "true"
+}
+
+fn halting_phase(phase: str) -> bool {
+    phase == "start" || phase == "access" || phase == "proof"
+}
+
+fn can_build_on(decision: str) -> bool {
+    if txt(decision, "status") != "open" { return false }
+    for option in items(get(decision, "options")) {
+        if get(option, "recommended") == "true" && get(option, "reversible") == "true" { return true }
+    }
+    false
+}
+
+struct WorkGates {
+    any: bool = false, halt: bool = false, can_build: bool = true, open: bool = false,
+    waits: bool = false, bounced: Vec<str> = []
+}
+
+fn work_gates(decisions: Vec<str>, id: str, phase: str) -> WorkGates {
+    let gates = WorkGates {}
+    for decision in decisions {
+        let status = txt(decision, "status")
+        let held = held_decision(decision)
+        if !held && status != "open" && status != "untriaged" { continue }
+        for block in items(get(decision, "blocks")) {
+            if txt(block, "id") != id { continue }
+            gates.any = true
+            if !held { gates.open = true }
+            if halting_phase(txt(block, "phase")) {
+                gates.halt = true
+                if !can_build_on(decision) { gates.can_build = false }
+            } else if phase != "shown" && phase != "ready" { continue }
+            if held { gates.bounced.push(txt(decision, "id")) }
+            else { gates.waits = true }
+        }
+    }
+    gates
+}
+
+fn missing_work(work: str, row: str) -> Vec<str> {
+    let missing: Vec<str> = []
+    for key in items(get(row, "blockedBy")) {
+        let id = unquote(key)
+        let phase = txt(find_id(work, id), "state")
+        if phase != "landed" && phase != "done" { missing.push(id) }
+    }
+    missing
+}
+
+fn active_landing(landings: Vec<str>, id: str) -> str {
+    for landing in landings {
+        let phase = txt(landing, "state")
+        if phase != "released" && phase != "submitted" && phase != "cancelling" { continue }
+        if items(get(landing, "work")).contains(quote(id)) { return landing.clone() }
+    }
+    ""
+}
+
+fn orphan_line(row: str, thread: str, landing: str, bounced: Vec<str>) -> StatusItem {
+    let phase = txt(row, "state")
+    let status = txt(thread, "status")
+    let detail = unquote(thread)
+    let why = if !bounced.is_empty() && (phase == "planned" || phase == "shown" || phase == "ready") && landing.is_empty() {
+        let suffix = if status.is_empty() { "" } else { " (owner $status)" }
+        "$phase, held by bounced ${std.text.join(bounced, ", ")}$suffix"
+    } else if phase == "planned" { "not started" }
+    else if phase == "ready" && landing.is_empty() { "ready with no landing release" }
+    else if !detail.is_empty() { "owner thread could not be read" }
+    else if !status.is_empty() { "owner $status" }
+    else if !get(row, "owner").is_empty() { "owner has no session to read" }
+    else { "no owner" }
+    if !landing.is_empty() { why.push(" with landing ${txt(landing, "id")} ${txt(landing, "state")}") }
+    StatusItem { detail, ..status_line("orphan", txt(row, "id"), "($phase) $why") }
+}
+
+fn id_char(text: str, offset: u64) -> bool {
+    let c = std.text.decode_char(text, offset).c
+    c == 45 || c == 95 || std.text.is_alphanumeric(c)
+}
+
+fn already_assumed(row: str, id: str) -> bool {
+    let provisional = get(row, "provisional")
+    if provisional.is_empty() || id.is_empty() { return false }
+    let text = "${txt(provisional, "basis")} ${txt(provisional, "clears")}"
+    loop (offset: u64 = 0) {
+        let start = text.find_from(id, offset) ?? text.len()
+        if start == text.len() { break false }
+        let end = start + id.len()
+        if (start == 0 || !id_char(text, std.text.char_start_before(text, start))) && (end == text.len() || !id_char(text, end)) {
+            break true
+        }
+        continue(end)
+    }
+}
+
+fn assess_work(mut groups: StatusGroups, state: str, at: str, threads: str, stale_hours: u64) {
+    let work = get(state, "work")
+    let landings = items(get(state, "landings"))
+    let decisions = items(get(state, "decisions"))
+    let waits: Vec<str> = []
+    for wait in items(get(state, "waits")) { waits.push(txt(wait, "work")) }
+    let provisional: Vec<str> = []
+    let orphans: Vec<StatusItem> = []
+    for row in items(work) {
+        let phase = txt(row, "state")
+        if final_phase(phase) { continue }
+        let id = txt(row, "id")
+        for failure in items(get(row, "failures")) {
+            if !get(failure, "resolved").is_empty() { continue }
+            let count = items(get(failure, "events")).len()
+            let reason = "${txt(failure, "incident")} (${txt(failure, "kind")}, $count failures): ${txt(failure, "recovery")}"
+            groups.attention.push(status_line("failure", id, reason))
+        }
+        let thread = get(threads, id)
+        let status = txt(thread, "status")
+        let name = txt(get(row, "owner"), "name")
+        let running = status == "running" || status == "waiting"
+        if running {
+            groups.working.push(StatusItem { detail: status.clone(), ..status_line("running", id, "$name is working") })
+        }
+        let required = get(row, "required") != "false"
+        let blockers = missing_work(work, row)
+        let blocked = txt(row, "blocked")
+        let free = blockers.is_empty() && blocked.is_empty()
+        let gates = work_gates(decisions, id, phase)
+        let landing = active_landing(landings, id)
+        if required && free && gates.can_build && gates.halt { provisional.push(id.clone()) }
+        if phase == "planned" && required && free && !gates.halt {
+            groups.runnable.push(status_line("start", id, txt(row, "title")))
+        }
+        if phase == "ready" && should_land(row) && !gates.any && free && landing.is_empty() {
+            groups.runnable.push(status_line("release", id, txt(row, "title")))
+        }
+        if !running && status != "not observed yet" && free && !waits.contains(id) && !gates.waits {
+            let owes = phase == "building" || phase == "in-review" || (phase == "ready" && !landing.is_empty())
+            if owes {
+                let detail = unquote(thread)
+                let reason = if !status.is_empty() { "$name is $status with no recorded wait" }
+                    else if !detail.is_empty() { "$name's thread could not be read" }
+                    else { "$name has no session to read" }
+                groups.runnable.push(StatusItem { detail, ..dated_line("idle owner", id, reason, txt(thread, "updatedAt")) })
+            } else if !(phase == "planned" && !required) && !(phase == "ready" && !should_land(row) && gates.bounced.is_empty()) {
+                orphans.push(orphan_line(row, thread, landing, gates.bounced))
+            }
+        }
+        let requests = get(thread, "pendingRequestCount")
+        if !requests.is_empty() && requests != "0" && requests != "null" {
+            groups.attention.push(status_line("approval", id, "$name waits on an approval in its thread"))
+        }
+        if !blocked.is_empty() {
+            groups.waiting.push(status_line("blocked", id, blocked))
+            if phase != "planned" && !gates.open {
+                groups.attention.push(status_line("buried blocker", id,
+                    "work.blocked is set with no open Inbox decision covering it; if only the user can lift it, open an Inbox decision instead"))
+            }
+        }
+        if !at_stop(row) && !blockers.is_empty() {
+            groups.waiting.push(status_line("dependency", id, "needs ${std.text.join(blockers, ", ")}"))
+        }
+        let checked = txt(row, "checkedAt")
+        if !checked.is_empty() && std.num.max(0, epoch(at) - epoch(checked)).to_u64() > std.num.min(stale_hours, std.u64.MAX / 3600) * 3600 {
+            groups.attention.push(dated_line("stale", id, "not observed recently", checked))
+        }
+    }
+    for decision in decisions {
+        if !can_build_on(decision) { continue }
+        let decision_id = txt(decision, "id")
+        for block in items(get(decision, "blocks")) {
+            let id = txt(block, "id")
+            let phase = txt(block, "phase")
+            if provisional.contains(id) && halting_phase(phase) && !already_assumed(find_id(work, id), decision_id) {
+                groups.runnable.push(status_line("provisional start", id,
+                    "build on $decision_id's recommended option provisionally; it halts $phase"))
+            }
+        }
+    }
+    let listed: Vec<str> = []
+    for entry in groups.runnable { listed.push(entry.id.clone()) }
+    for entry in move orphans {
+        if !listed.contains(entry.id) { groups.runnable.push(entry) }
+    }
+}
+
+fn assess_decisions(mut groups: StatusGroups, state: str) -> bool {
+    let open: u64 = 0
+    let held = false
+    let deferred: Vec<str> = []
+    for decision in items(get(state, "decisions")) {
+        let id = txt(decision, "id")
+        let status = txt(decision, "status")
+        let question = txt(decision, "question")
+        let date = txt(decision, "date")
+        if held_decision(decision) { held = true }
+        if status == "untriaged" {
+            groups.runnable.push(dated_line("triage ask", id, "$question (resolve, bounce, or escalate)", date))
+        } else if status == "open" {
+            open = open + 1
+            groups.waiting.push(dated_line("need", id, question, date))
+            for key in items(get(decision, "holdsDiscoveries")) { deferred.push(unquote(key)) }
+        } else if get(decision, "applied") == "false" {
+            let owners: Vec<str> = []
+            for entry in items(get(decision, "blocks")) { owners.push(txt(entry, "id")) }
+            let affected = if owners.is_empty() { "the owners it affects" } else { std.text.join(owners, ", ") }
+            let label = if status == "answered" { "the user's answer" }
+                else if status == "resolved" { "your call" } else { "your bounce" }
+            groups.runnable.push(status_line("apply answer", id, "pass $label to $affected, then run applied"))
+        }
+    }
+    if open > 5 {
+        groups.attention.push(status_line("inbox cap", "Inbox",
+            "$open open decisions exceed 5; resolve routine asks, bounce incomplete ones, or batch non-blocking picks"))
+    }
+    for discovery in items(get(state, "discoveries")) {
+        let id = txt(discovery, "id")
+        if deferred.contains(id) { continue }
+        let status = txt(discovery, "status")
+        let date = txt(discovery, "date")
+        if status == "open" {
+            let impact = txt(discovery, "impact")
+            let prefix = if impact.is_empty() { "" } else { "[$impact] " }
+            groups.runnable.push(dated_line("route discovery", id, "$prefix${txt(discovery, "text")}", date))
+        } else if status == "routed" && txt(discovery, "reply") == "pending" {
+            let owner = txt(discovery, "work")
+            let target = if owner.is_empty() { "PR owner" } else { owner }
+            let route = txt(discovery, "route")
+            let thread = txt(discovery, "thread")
+            groups.runnable.push(dated_line("send deferred reply", id,
+                "send recorded route ($route) to $target for thread $thread, then run discovery --reply-sent", date))
+        }
+    }
+    held
+}
+
+fn status_group(lines: Vec<StatusItem>, at: str, mut facts: Vec<str>) -> str {
+    let entries: Vec<str> = []
+    for line in lines {
+        let entry = "{}"
+        set(mut entry, "id", line.id)
+        set(mut entry, "kind", line.kind)
+        set(mut entry, "text", line.text)
+        if line.kind != "stale" { facts.push(entry.clone()) }
+        if !line.since.is_empty() {
+            set(mut entry, "since", line.since)
+            set(mut entry, "age", status_age(line.since, at))
+        }
+        if !line.detail.is_empty() { set(mut entry, "detail", line.detail) }
+        entries.push(entry)
+    }
+    array(entries)
+}
+
+fn nullable_json(value: str) -> str {
+    if value.is_empty() { "null" } else { value.clone() }
+}
+
+pub fn assess(state: str, at: str, threads: str, stale_hours: u64) -> str {
+    let groups = StatusGroups {}
+    assess_work(mut groups, state, at, threads, stale_hours)
+    let held = assess_decisions(mut groups, state)
+    let stopped = true
+    let open_rows: Vec<str> = []
+    let rows: Vec<str> = []
+    for row in items(get(state, "work")) {
+        if final_phase(txt(row, "state")) { continue }
+        open_rows.push(txt(row, "id"))
+        if !at_stop(row) { stopped = false }
+        let layers: Vec<str> = []
+        for layer in items(get(row, "layers")) {
+            layers.push(array([get(layer, "id"), get(layer, "status"), nullable_json(get(layer, "head")), nullable_json(get(layer, "base"))]))
+        }
+        rows.push(array([get(row, "id"), get(row, "state"), array(layers)]))
+    }
+    for wait in items(get(state, "waits")) {
+        let key = txt(wait, "work")
+        let id = if key.is_empty() { "program" } else { key }
+        if id == "program" || open_rows.contains(id) {
+            groups.waiting.push(dated_line("wait", id, "${txt(wait, "on")} until ${txt(wait, "event")}", txt(wait, "date")))
+        }
+    }
+    let verdict = if !groups.runnable.is_empty() { "runnable" }
+        else if !groups.working.is_empty() { "working" }
+        else if stopped && groups.waiting.is_empty() && !held { "done" }
+        else { "waiting" }
+    let result = "{}"
+    let facts: Vec<str> = []
+    set(mut result, "verdict", verdict)
+    put(mut result, "runnable", status_group(groups.runnable, at, mut facts))
+    put(mut result, "working", status_group(groups.working, at, mut facts))
+    put(mut result, "waiting", status_group(groups.waiting, at, mut facts))
+    put(mut result, "attention", status_group(groups.attention, at, mut facts))
+    let digest = sha256(sorted_dump(array([quote(verdict), array(facts), array(rows)])))
+    set(mut result, "digest", digest[0..12])
+    result
+}
+
+fn append_fact(mut facts: Map<str, Vec<str>>, key: str, value: str) {
+    let row = facts.get(key) ?? []
+    row.push(value.clone())
+    facts.insert(key.clone(), row)
+}
+
+pub fn snapshot(state: str, result: str) -> str {
+    let facts = Map.new<str, Vec<str>>()
+    for raw in items(get(state, "work")) {
+        let row = raw.clone()
+        let id = txt(row, "id")
+        let owner = get(row, "owner")
+        let seen = get(owner, "seen")
+        put(mut owner, "seen", "")
+        put(mut row, "checkedAt", "")
+        put(mut row, "owner", owner)
+        let observed = array([nullable_json(get(seen, "state")), nullable_json(get(seen, "approvals"))])
+        facts.insert(id, [row, observed])
+    }
+    for landing in items(get(state, "landings")) {
+        let pair = array([get(landing, "id"), get(landing, "state")])
+        for key in items(get(landing, "work")) {
+            append_fact(mut facts, unquote(key), pair)
+        }
+    }
+    let groups: Vec<str> = ["runnable", "working", "waiting", "attention"]
+    for group in groups {
+        for entry in items(get(result, group)) {
+            if txt(entry, "kind") != "stale" {
+                let line = array([quote(group), get(entry, "kind"), get(entry, "text")])
+                append_fact(mut facts, txt(entry, "id"), line)
+            }
+        }
+    }
+    let hashes = Map.new<str, str>()
+    for id in facts.keys_view() {
+        hashes.insert(id.clone(), sha256(sorted_dump(array(facts.get(id) ?? []))))
+    }
+    std.json.encode(hashes)
+}

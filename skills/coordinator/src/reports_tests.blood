@@ -1,0 +1,128 @@
+namespace coord
+
+test "report reads only a leading json object" {
+    let source = "\n```json \r\n{\"state\":\"building\"}\r\n```\nbody"
+    assert report_block(source)? == r#"{"state":"building"}"#
+    assert (try report_block("before $source")).is_err()
+    assert (try report_block("```json\n{broken}\n```")).is_err()
+}
+
+test "report images use content names and preserve the bytes" {
+    provide { std.sys.MemFs } {
+        let files = Map.new<str,Vec<u8>>()
+        std.sys.write_text("/demo.PNG","abc")?
+        let name = report_image("/demo.PNG", mut files)?
+        assert name == "files/ba7816bf8f01cfea.png"
+        assert files.get(name)? == std.bytes.of_str("abc")
+        assert (try report_image("demo.png", mut files)).is_err()
+    }
+}
+
+test "report waits preserve shared waits, original dates, and disappear when cleared" {
+    let state = r#"{"work":[{"id":"W1"}]}"#
+    let _ = report_wait(mut state, ["wait","--on","Program","--event","User responds"], "t1")?
+    let _ = report_wait(mut state, ["wait","--work","W1","--on","CI","--event","Checks finish"], "t2")?
+    sync_report_waits(mut state, "W1", r#"[{"on":"CI","event":"Checks finish"}]"#, "t3")?
+    assert items(get(state, "waits")).len() == 2
+    assert txt(items(get(state, "waits"))[1], "date") == "t2"
+    sync_report_waits(mut state, "W1", "[]", "t4")?
+    assert items(get(state, "waits")).len() == 1
+    let _ = report_wait(mut state, ["wait","--on","Program","--clear"], "t5")?
+    assert get(state, "waits") == ""
+}
+
+test "discovery routes respect decision holds and retryable replies" {
+    let state = r#"{"decisions":[{"id":"A","status":"open","holdsDiscoveries":["D1"]}]}"#
+    let _ = report_discovery(mut state, ["discovery","--add","--origin","review","--text","new work"], "now")?
+    let route: Vec<str> = ["discovery","--id","D1","--route","issue"]
+    assert (try report_discovery(mut state, route, "later")).is_err()
+    put(mut state, "decisions", "[]")
+    let _ = report_discovery(mut state, route, "later")?
+    assert (try report_discovery(mut state, route, "later")).is_err()
+    assert txt(find_id(get(state, "discoveries"), "D1"), "route") == "issue"
+}
+
+test "report proof cannot rewrite a merged layer and preserves finish line" {
+    provide { std.sys.MemFs } {
+        let state = r#"{"work":[{"id":"W1","state":"building","finishLine":"try","layers":[{"id":"L","status":"merged"}]}],"decisions":[]}"#
+        let files = Map.new<str,Vec<u8>>()
+        let rewrite = r#"{"outcome":"W1","state":"building","layers":[]}"#
+        assert (try apply_report(mut state, "W1", rewrite, "now", mut files)).is_err()
+        let update = r#"{"outcome":"W1","state":"building","layers":[{"status":"merged","id":"L"}],"finishLine":"land","proof":[{"assertion":"Smoke","verdict":"fail","url":"https://example.org"}]}"#
+        let _ = apply_report(mut state, "W1", update, "now", mut files)?
+        let work = report_work(state,"W1")?
+        assert txt(work,"finishLine") == "try"
+        assert txt(work,"acceptance") == "fail: Smoke"
+        assert txt(items(get(work,"evidence"))[0],"label") == "Smoke"
+    }
+}
+
+test "delayed followups preserve terminal work and reopen only on impact changes" {
+    provide { std.sys.MemFs } {
+        let files = Map.new<str,Vec<u8>>()
+        let state = r#"{"work":[{"id":"W1","state":"landed"}],"decisions":[]}"#
+        let report = r#"{"outcome":"W1","state":"building","followups":[{"id":"F","text":"improve","impact":"unrelated","thread":"review"}]}"#
+        let _ = apply_report(mut state, "W1", report, "t1", mut files)?
+        let _ = report_discovery(mut state, ["discovery","--id","F","--route","ticket","--reply-sent"], "t2")?
+        let before = state.clone()
+        let _ = apply_report(mut state, "W1", report, "t3", mut files)?
+        assert before == state
+        let _ = apply_report(mut state, "W1", report.replace("unrelated","requested-scope"), "t4", mut files)?
+        let routed = find_id(get(state,"discoveries"), "F")
+        assert txt(routed,"status") == "open"
+        assert txt(routed,"reply") == "pending"
+        assert txt(report_work(state,"W1")?, "state") == "landed"
+    }
+}
+
+test "an ask may replace a bounced owner ask but never a user-reopened decision" {
+    provide { std.sys.MemFs } {
+        let files = Map.new<str,Vec<u8>>()
+        let state = r#"{"work":[{"id":"W1","state":"building"}],"decisions":[{"id":"A","status":"bounced","hold":true,"source":"reports/W1.md","blocks":[{"id":"W1","phase":"proof"}]}]}"#
+        let reopened = state.replace("\"bounced\"", "\"open\",\"reopened\":1")
+        let block = r#"{"outcome":"W1","state":"building","asks":[{"id":"B","question":"New?","supersedes":"A"}]}"#
+        assert (try apply_report(mut reopened, "W1", block, "now", mut files)).is_err()
+        let _ = apply_report(mut state, "W1", block, "now", mut files)?
+        let prior = find_id(get(state, "decisions"), "A")
+        let current = find_id(get(state, "decisions"), "B")
+        assert txt(prior, "status") == "withdrawn"
+        assert get(prior,"hold") == ""
+        assert txt(current, "status") == "untriaged"
+        assert txt(items(get(current, "blocks"))[0], "phase") == "proof"
+    }
+}
+
+test "picture pairs captions and option labels with adopted files" {
+    provide { std.sys.MemFs } {
+        std.sys.write_text("/a.jpg","a")?
+        std.sys.write_text("/b.png","b")?
+        let state = r#"{"decisions":[{"id":"D","status":"open","options":[{"label":"A"}]}]}"#
+        let files = Map.new<str,Vec<u8>>()
+        let _ = picture_command(mut state, ["picture","--decision","D","--image","/a.jpg","--caption","first","--image","/b.png"], mut files)?
+        let _ = picture_command(mut state, ["picture","--decision","D","--image","/b.png","--option","1"], mut files)?
+        let row = find_id(get(state,"decisions"), "D")
+        let images = items(get(get(row,"pictures"),"images"))
+        assert files.len() == 2
+        assert txt(images[0],"caption") == "first"
+        assert txt(items(get(row,"options"))[0],"image") == txt(images[1],"image")
+    }
+}
+
+test "owner reports read from the work path without changing grants" {
+    provide { std.sys.Host } {
+        let temp = std.r#test.TempDir.with_prefix("coordinator-report")?
+        defer temp.close()?
+        let folder = temp.path()
+        std.sys.Fs.create_dir("$folder/reports")?
+        let state = r#"{"work":[{"id":"W1","state":"building"}],"decisions":[]}"#
+        let files = Map.new<str,Vec<u8>>()
+        let args: Vec<str> = ["report","--work","W1"]
+        let report = "$folder/reports/W1.md"
+        std.sys.write_text(report, "```json\n{\"outcome\":\"W1\",\"state\":\"building\",\"grant\":{}}\n```")?
+        assert (try report_event(mut state, args, "now", folder, mut files)).is_err()
+        std.sys.write_text(report, "```json\n{\"outcome\":\"W1\",\"state\":\"shown\"}\n```")?
+        let _ = report_event(mut state, args, "now", folder, mut files)?
+        assert txt(report_work(state, "W1")?, "state") == "shown"
+        assert get(state, "grant") == ""
+    }
+}

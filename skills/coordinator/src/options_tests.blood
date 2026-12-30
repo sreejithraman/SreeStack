@@ -1,0 +1,7 @@
+namespace coord
+test "CLI rejects ambiguous status and incomplete commands before making changes" {
+    check_args(["status","--state","/tmp/program.json","--turn-end","--json"])?
+    assert (try check_args(["status","--state","x","--brief","--heartbeat"])).is_err()
+    assert (try check_args(["work","--state","x","--add"])).is_err()
+    assert (try check_args(["grant","--state","x","--source","--start"])).is_err()
+}
