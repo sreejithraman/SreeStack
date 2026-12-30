@@ -267,7 +267,7 @@ fn inbox_source(folder: str) -> bool needs { std.sys.Fs, std.sys.Env } fails { s
     (std.path.file_name(record) ?? "") == "record" && (std.path.parent(program) ?? "") == root
 }
 
-fn stage_record(folder: str, root: str, page: str) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { Refused, std.sys.IoError } {
+fn stage_record(folder: str, root: str, page: str, mut images: Vec<str>) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { Refused, std.sys.IoError } {
     let target = if page.is_empty() { "$folder/command-center.html" } else { page.clone() }
     let suffix = std.path.extension(target) ?? ""
     let staged = if suffix.is_empty() { "$target.next" }
@@ -292,14 +292,15 @@ fn stage_record(folder: str, root: str, page: str) -> str needs { std.sys.Fs, st
         check_pictures(folder, state)?
         return "current"
     }
-    let dest = std.path.parent(target) ?? "."
-    for name in picture_paths(state) {
-        let bytes = record_git(folder, ["cat-file", "blob", "HEAD:./$name"])?
-        place_image(dest, name, bytes)?
-    }
     let stamp = git(folder, ["log", "-1", "--format=%h %cI"])?.trim().split(" ")
     if stamp.len() != 2 { fail Refused { message: "missing record stamp" } }
     let html = render(state, root, folder, stamp[0], stamp[1])?
+    images = site_images(html)?
+    let dest = std.path.parent(target) ?? "."
+    for name in images {
+        let bytes = record_git(folder, ["cat-file", "blob", "HEAD:./$name"])?
+        place_image(dest, name, bytes)?
+    }
     if holds_page(target, html)? {
         if std.sys.Fs.exists(staged)? { std.sys.Fs.remove(staged)? }
         return "current"
@@ -308,8 +309,8 @@ fn stage_record(folder: str, root: str, page: str) -> str needs { std.sys.Fs, st
     "behind"
 }
 
-pub fn stage_page(folder: str, root: str, at: str, page: str) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { Refused } {
-    try { stage_record(folder, root, page)? } catch {
+pub fn stage_page(folder: str, root: str, page: str, mut images: Vec<str>) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { Refused } {
+    try { stage_record(folder, root, page, mut images)? } catch {
         std.sys.IoError { path, kind } => fail storage_failure(std.sys.IoError { path, kind })
         _ => ?
     }

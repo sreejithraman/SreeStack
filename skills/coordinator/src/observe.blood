@@ -37,16 +37,22 @@ priv fn session_id(session: str) -> str {
 
 pub fn chief_thread_id(chief: str) -> str {
     let prefixes: Vec<str> = ["t3-thread://", "https://", "http://"]
-    for prefix in prefixes {
-        let start = chief.find(prefix) ?? chief.len()
-        if start == chief.len() { continue }
+    let offset: u64 = 0
+    while offset < chief.len() {
+        let start = chief.len()
+        for prefix in prefixes {
+            let pos = chief.find_from(prefix, offset) ?? chief.len()
+            if pos < start { start = pos }
+        }
+        if start == chief.len() { break }
         let end = chief.len()
         for stop in [" ", "\t", "\n", "\r", ")", ">", "]"] {
             let pos = chief.find_from(stop, start) ?? end
             if pos < end { end = pos }
         }
         let link = chief[start..end].clone()
-        if prefix == "t3-thread://" || link.contains("/threads/") { return session_id(link) }
+        if link.starts_with("t3-thread://") || link.contains("/threads/") { return session_id(link) }
+        offset = end
     }
     ""
 }

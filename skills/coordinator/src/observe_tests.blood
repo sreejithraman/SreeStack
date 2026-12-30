@@ -3,6 +3,8 @@ namespace coord
 test "T3 thread identity handles encoded delegated IDs and Markdown" {
     assert chief_thread_id("[link](t3-thread://v2/env/mcp%3Achild%3A4)") == "mcp:child:4"
     assert chief_thread_id("<https://host/threads/task%3A123?view=1>") == "task:123"
+    assert chief_thread_id("https://host/project https://host/threads/current t3-thread://v2/env/next") == "current"
+    assert chief_mismatch(r#"{"chief":"https://host/project https://host/threads/current"}"#, "", "wrong")?
     let state = r#"{"chief":"t3-thread://v2/env/run%3A1"}"#
     assert !chief_mismatch(state, "run:1", "run%3A1")?
     assert chief_mismatch(state, "", "run:2")?

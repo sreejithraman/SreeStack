@@ -382,7 +382,7 @@ priv fn site_wrap(page: str, refresh: str) -> str fails { Refused } {
     "${wrapped[0..end]}<script>\n$refresh</script>\n${wrapped[end..wrapped.len()]}"
 }
 
-priv fn site_images(page: str) -> Vec<str> fails { Refused } {
+pub fn site_images(page: str) -> Vec<str> fails { Refused } {
     let result: Vec<str> = []
     let chunks = page.split("<img ")
     for i in 1..chunks.len() {

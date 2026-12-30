@@ -49,10 +49,11 @@ test "git-backed records reject uncommitted changes and restore state on failed 
         let root = "$folder/reports/test-root"
         std.sys.Fs.make_dir_all("$root/assets")?
         std.sys.write_text("$root/assets/command-center.html", "<!--TITLE--><!--CONTENT-->")?
-        assert (try stage_page(folder, root, "", path)).is_err()
-        assert stage_page(folder, root, "", "")? == "behind"
+        let images: Vec<str> = []
+        assert (try stage_page(folder, root, path, mut images)).is_err()
+        assert stage_page(folder, root, "", mut images)? == "behind"
         std.sys.Fs.rename("$folder/command-center.next.html", "$folder/command-center.html")?
-        assert stage_page(folder, root, "", "")? == "current"
+        assert stage_page(folder, root, "", mut images)? == "current"
         assert git(folder, ["status", "--porcelain"])?.is_empty()
     }
 }
