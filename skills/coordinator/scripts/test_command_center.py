@@ -869,6 +869,21 @@ class ScrollTests(CommandCenterCase):
 
 
 class PrivateInboxTests(CommandCenterCase):
+    def test_agent_filter_survives_renumbering(self):
+        page = self.open_page(DESKTOP, """
+          window.rows=[{id:'A',title:'Maps',state:'building',activity:{agent:'Agent 1',alias:'original',state:'running'}}]
+          window.fetch=async()=>({ok:true,json:async()=>[{name:'a',title:'Atlas',decisions:[],work:structuredClone(rows)}]})
+        """)
+        page.click('#views a[href="#work"]')
+        page.run("const picker=document.querySelector('.agent-picker');picker.selectedIndex=1;picker.onchange()")
+        page.run("""rows[0].activity.agent='Agent 2'
+            rows.unshift({id:'B',title:'Other',state:'building',activity:{agent:'Agent 1',alias:'new',state:'idle'}})
+            load()""")
+        self.assertIn('Agent 2 · running', page.run("inspector.innerText"))
+        self.assertNotIn('Other', page.run("inspector.innerText + document.querySelector('.outcome').innerText"))
+        page.run("document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'/',bubbles:true}))")
+        self.assertEqual(page.run("location.hash"), "#search")
+
     def test_stream_refreshes_work_with_one_cost_per_agent(self):
         page = self.open_page(DESKTOP, """
           window.EventSource=class {constructor(url){window.stream=this;this.url=url} close(){}}
@@ -880,7 +895,10 @@ class PrivateInboxTests(CommandCenterCase):
         self.assertEqual(page.run('stream.url'), '/events')
         self.assertEqual(page.run("document.querySelector('[data-metric=cost] b').textContent"), '$1.25')
         self.assertIn('Example', page.text())
-        self.assertIn('1m 24s', page.text())
+        self.assertIn('1m 24s', page.run("inspector.innerText"))
+        page.run("activity.costUsd=2;stream.onmessage()")
+        self.assertIn('$2.00', page.run("inspector.innerText"))
+        self.assertIn('$1.25', page.run("inspector.innerText"))
         page.run("activity.state='idle';delete activity.costUsd;stream.onmessage()")
         self.assertIn('Agent 1 · idle', page.run("document.querySelector('#inspector').innerText"))
         self.assertIn('Unavailable', page.text())

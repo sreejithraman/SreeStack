@@ -166,6 +166,7 @@ function inbox(parent,list,project) {
   const messages = el(parent,'div',null,'messages')
   for (const {id,p,d} of list) {
     const a = messageRow(messages,p,d,messageURL(id,project))
+    a.dataset.focus = id
     a.onclick = event => {
       if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
       event.preventDefault()
@@ -457,6 +458,7 @@ function elapsed(ms) {
   return Math.floor(seconds/3600)+'h '+Math.floor(seconds/60)%60+'m'
 }
 
+const agentKey = a=>a?.alias || a?.agent
 function recordActivity(before,after) {
   const names = new Set(after.map(p=>p.name))
   for (let i=activityLog.length-1;i>=0;i--) if (!names.has(activityLog[i].name)) activityLog.splice(i,1)
@@ -466,10 +468,11 @@ function recordActivity(before,after) {
       const prior = previous?.work.find(x=>x.id===w.id)
       const a = w.activity
       if (!a && !prior) continue
-      const facts = row=>[row.state,row.blocked,row.activity?.state,row.activity?.approvals,row.activity?.updatedAt]
+      const facts = row=>[row.state,row.blocked,agentKey(row.activity),row.activity?.state,row.activity?.approvals,row.activity?.updatedAt,
+        row.activity?.model,row.activity?.durationMs,row.activity?.costUsd,row.activity?.stale]
       if (prior && JSON.stringify(facts(prior))===JSON.stringify(facts(w))) continue
-      const label = a?.state && !complete(w)?a.agent+' · '+a.state:w.state
-      activityLog.push({agent:a?.agent,name:p.name,title:p.title,work:w.title,label,at:Date.parse(a?.updatedAt || a?.at) || p.synced*1000 || Date.now()})
+      const label = a?.state && !complete(w)?a.state:w.state
+      activityLog.push({agent:agentKey(a),usage:a && {...a},name:p.name,title:p.title,work:w.title,label,at:Date.parse(a?.at || a?.updatedAt) || p.synced*1000 || Date.now()})
     }
   }
   activityLog.sort((a,b)=>a.at-b.at)
@@ -485,18 +488,26 @@ function activityFeed(Progress) {
   const names = new Set(Progress.map(p=>p.name))
   for (const event of activityLog.slice().reverse().filter(e=>names.has(e.name) && (!selectedAgent || JSON.stringify([e.name,e.agent])===selectedAgent)).slice(0,40)) {
     const item = el(log,'div',null,'briefing')
-    el(item,'strong',event.label)
+    const owner = Progress.find(p=>p.name===event.name).work.find(w=>agentKey(w.activity)===event.agent)
+    const agent = owner?.activity?.agent || 'Previous agent'
+    el(item,'strong',event.agent?agent+' · '+event.label:event.label)
+    if (event.usage) usage(item,event.usage,true)
     el(item,'span',event.work)
     el(item,'small',event.title+' · '+new Date(event.at).toLocaleString())
   }
   if (!log.childElementCount) el(log,'p','No observations yet.','context')
 }
 
-function usage(card,a) {
+function usage(card,a,history=false) {
   const parts = []
   if (a.model) parts.push(a.model)
   if (Number.isFinite(a.durationMs)) parts.push(elapsed(a.durationMs))
-  else if (Date.parse(a.createdAt)<=Date.now()) parts.push('Thread age '+elapsed(Date.now()-Date.parse(a.createdAt)))
+  else if (!history && Date.parse(a.createdAt)<=Date.now()) {
+    const age = el(card,'small','Thread age '+elapsed(Date.now()-Date.parse(a.createdAt)))
+    age.dataset.created = a.createdAt
+  }
+  if (a.stale) parts.push('Last known · refresh unavailable')
+  if (history && a.approvals) parts.push('Pending approvals · '+a.approvals)
   if (Number.isFinite(a.costUsd)) parts.push(usd.format(a.costUsd))
   if (parts.length) el(card,'p',parts.join(' · '),'meta')
 }
@@ -505,7 +516,7 @@ let selectedAgent = ''
 function workView({Progress}) {
   el(content,'h2','Work')
   let rows = Progress.flatMap(p=>p.work.filter(w=>w.state!=='scrapped').map(w=>({p,w})))
-  const channel = ({p,w})=>JSON.stringify([p.name,w.activity?.agent])
+  const channel = ({p,w})=>JSON.stringify([p.name,agentKey(w.activity)])
   const agents = new Map(rows.filter(({w})=>w.activity?.agent).map(row=>[channel(row),row]))
   if (!agents.has(selectedAgent)) selectedAgent = ''
   if (agents.size) {
@@ -532,6 +543,7 @@ function workView({Progress}) {
     el(content,'p',title+' · '+group.length,'eyebrow')
     for (const {p,w} of group) {
       const card = el(content,'section',null,'outcome')
+      card.dataset.focus = JSON.stringify([p.name,w.id])
       const head = el(card,'div',null,'row')
       el(head,'a',p.title).href = '#progress'+suffix(p)
       state(head,workRole(w),w.state)
@@ -691,7 +703,7 @@ function shell({Progress},project,active) {
   const agents = Progress.flatMap(p=>[...new Map(p.work.filter(w=>w.activity && !complete(w) && w.state!=='scrapped')
     .map(w=>[w.activity.agent,w.activity])).values()])
   metric('needs','Needs you',decisions.filter(d=>!answerFor(d) || d.escalation && answerFor(d).sent).length,'#inbox',project)
-  metric('running','Running',agents.filter(a=>a.state==='running').length,'#work',project)
+  metric('running','Running',agents.filter(a=>!a.stale && a.state==='running').length,'#work',project)
   metric('blocked','Blocked',work.filter(w=>!complete(w) && (w.blocked || w.held || w.blockedBy?.length)).length,'#topology',project)
   metric('reviews','Ready to review',work.filter(w=>['shown','in-review','ready'].includes(w.state) || complete(w) && !w.seen).length,'#reviews',project)
   const priced = agents.filter(a=>Number.isFinite(a.costUsd))
@@ -708,7 +720,7 @@ function shell({Progress},project,active) {
       el(item,'strong','Next')
       el(item,'p',p.next)
     }
-    if (Number.isFinite(p.synced)) el(item,'small',syncTime(p))
+    if (Number.isFinite(p.synced)) el(item,'time',syncTime(p)).dataset.project = p.name
   }
 }
 
@@ -840,8 +852,10 @@ async function load(force=false) {
         time.dateTime = at
         time.textContent = ' · '+new Date(at).toLocaleString()
       }
-      const time = content.querySelector('time[data-project]')
-      if (time) time.textContent = syncTime(pages.find(p=>p.name===time.dataset.project))
+      for (const time of document.querySelectorAll('time[data-project]'))
+        time.textContent = syncTime(pages.find(p=>p.name===time.dataset.project))
+      for (const age of content.querySelectorAll('[data-created]'))
+        age.textContent = 'Thread age '+elapsed(Date.now()-Date.parse(age.dataset.created))
       return
     }
     recordActivity(pages,next)
@@ -855,7 +869,19 @@ async function load(force=false) {
     clearTimeout(timeout)
     if (request===refresh) refresh = null
   }
+  const focus = document.activeElement?.dataset.focus
+  const patch = content.querySelector('.patch pre')
+  const offset = patch?.scrollLeft
   draw()
+  if (focus) {
+    const target = document.querySelector('[data-focus="'+CSS.escape(focus)+'"]')
+    if (target) {
+      if (!target.matches('a,button')) target.tabIndex = -1
+      target.focus({preventScroll:true})
+    }
+  }
+  const updated = content.querySelector('.patch pre')
+  if (patch && updated && patch.textContent===updated.textContent) updated.scrollLeft = offset
   return true
 }
 load(true)

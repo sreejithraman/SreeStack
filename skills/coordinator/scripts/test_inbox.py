@@ -267,6 +267,26 @@ class InboxTest(unittest.TestCase):
         status, _, body = self.request("/media/0123456789abcdef.mp4", Range="bytes=1-2")
         self.assertEqual((status, body), (206, b"ov"))
 
+    def test_timeout_keeps_other_owners_live(self):
+        folder = self.home / ".local/state/coordinator/programs/project/record"
+        folder.mkdir(parents=True)
+        self.program.update(hosting=URL, work=[
+            dict(id=str(i), state="building", owner=dict(session="t3-thread://v2/env/"+agent))
+            for i, agent in enumerate(["first", "second"])])
+        Program(folder).write(self.program, "2026-12-26T11:00:00Z")
+        cli = self.home / "t3"
+        cli.write_text("""#!/bin/sh
+if mkdir "$HOME/first" 2>/dev/null; then exec sleep 4; fi
+echo '{"thread":{"threadId":"'"$6"'","status":"running","link":"https://app.t3.codes/threads/env/'"$6"'"}}'
+""")
+        cli.chmod(0o700)
+        result = self.cli("inbox-sync", "--local", DNS)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        agents = [w["activity"] for w in self.board()[0]["work"]]
+        self.assertEqual(sum(bool(a.get("stale")) for a in agents), 1)
+        self.assertEqual(sum(a.get("state") == "running" for a in agents), 1)
+        self.assertNotEqual(agents[0]["alias"], agents[1]["alias"])
+
     def test_sync_observes_each_active_agent_once_without_invalidating_feedback(self):
         folder = self.home / ".local/state/coordinator/programs/project/record"
         folder.mkdir(parents=True)

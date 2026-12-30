@@ -205,6 +205,7 @@ priv fn sync_upload(peer: str, name: str, path: str) needs { std.sys.Process, st
 }
 
 priv struct AgentReads {
+    turn: u64,
     cache: Map<str,str>,
     remaining: i64 = 8_000_000_000,
 }
@@ -219,28 +220,35 @@ priv fn sync_activity(session: str, mut reads: AgentReads) -> str
     let start = std.sys.Clock.wall().ns
     let raw = sync_command(cli,["thread","show","--json","--messages","0",id],"",2) ?? ""
     let elapsed = std.sys.Clock.wall().ns - start
-    reads.remaining -= if elapsed >= 2_000_000_000 || elapsed < 0 { reads.remaining } else { elapsed }
+    reads.remaining -= if elapsed < 0 { reads.remaining } else { elapsed }
     let result = if valid_json(raw) { board_observation(get(raw,"thread"),session,now()) } else { "" }
     reads.cache.insert(key,result.clone())
     result
 }
 
-priv fn live_board(data: str, state: str, mut reads: AgentReads) -> str
+priv fn live_board(name: str, data: str, state: str, mut reads: AgentReads) -> str
     needs { std.sys.Process, std.sys.Env, std.sys.Clock } {
     let board = data.clone()
-    let rows: Vec<str> = []
-    for item in items(get(data,"work")) {
-        let row = item.clone()
-        if !final_phase(txt(row,"state")) && !get(row,"activity").is_empty() {
-            let source = find_id(get(state,"work"),txt(row,"id"))
-            let session = dash_url(txt(get(source,"owner"),"session"))
-            let current = sync_activity(session,mut reads)
-            if !current.is_empty() {
-                set(mut current,"agent",txt(get(row,"activity"),"agent"))
-                put(mut row,"activity",current)
-            }
+    let rows = items(get(data,"work"))
+    let start = reads.turn
+    let i: u64 = 0
+    while i < rows.len() {
+        let index = (start + i) % rows.len()
+        i += 1
+        let row = rows[index].clone()
+        let prior = get(row,"activity")
+        if final_phase(txt(row,"state")) || prior.is_empty() { continue }
+        let source = find_id(get(state,"work"),txt(row,"id"))
+        let session = dash_url(txt(get(source,"owner"),"session"))
+        let current = sync_activity(session,mut reads)
+        if current.is_empty() {
+            current = prior.clone()
+            put(mut current,"stale","true")
         }
-        rows.push(row)
+        set(mut current,"agent",txt(prior,"agent"))
+        set(mut current,"alias",sha256(array([quote(name),quote(agent_identity(session))])))
+        put(mut row,"activity",current)
+        rows[index] = row
     }
     put(mut board,"work",array(rows))
     board
@@ -263,7 +271,7 @@ priv fn sync_program(name: str, dns: str, peer: str, mut reads: AgentReads) need
         sync_upload(peer, filename, path)?
         sync_write(marker, "")?
     }
-    let pending = sync_exchange(peer, name, live_board(data,state,mut reads), [])?
+    let pending = sync_exchange(peer, name, live_board(name,data,state,mut reads), [])?
     let chief = chief_thread_id(txt(data,"chief"))
     if chief.is_empty() { return }
     let delivered: Vec<str> = []
@@ -385,11 +393,14 @@ pub fn sync(args: Vec<str>, root: str) -> i32 needs { std.sys.Fs, std.sys.Env, s
     let folder = programs_root()
     if !sync_exists(folder)? { return 0 }
     let .Ok(entries) = try std.sys.Fs.list(folder) else { fail Refused { message: "Cannot list program folders" } }
-    let reads = AgentReads { cache: Map.new() }
     let rc: i32 = 0
-    let i = entries.len()
-    while i > 0 {
-        i -= 1
+    let turn = epoch(now()).to_u64() / 60
+    if entries.is_empty() { return 0 }
+    let reads = AgentReads { cache: Map.new(), turn: turn / entries.len() }
+    let left = entries.len()
+    while left > 0 {
+        left -= 1
+        let i = (left + turn) % entries.len()
         if entries[i].kind != .Dir { continue }
         let name = entries[i].name.clone()
         if (try sync_program(name,dns,peer,mut reads)) is .Err(error) {
