@@ -346,6 +346,7 @@ using Git history. Discovery and invocation settings remain unchanged.
 - [mattpocock/skills / skills/engineering/to-tickets](https://github.com/mattpocock/skills/tree/d81f3a183412e71a5b1e84ca21bc1a35eea03a60/skills/engineering/to-tickets) — v1.2.3, commit `d81f3a183412e71a5b1e84ca21bc1a35eea03a60`.
 - [Josh Puckett / Allo 1.2.5](https://allo.joshpuckett.me/downloads/Allo-1.2.5.zip), unchanged Regular and Bold WOFF2 files from `fonts/webfonts/` shipped with OFL notices under `skills/coordinator/scripts/type/`.
 - [Particle](https://particle.ai/) and [Allo](https://allo.joshpuckett.me/) inspired the private inbox palette.
+- [Noodle](https://github.com/poteto/noodle) informed the private Coordinator views for work, reviews and dependencies. No code or prose copied.
 
 - Local: `skills/coordinator` (SreeStack). Original program workflow and
   dashboard implementation, informed by the user-supplied `chief-of-staff.zip`
