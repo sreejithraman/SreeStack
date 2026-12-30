@@ -26,6 +26,9 @@ leaves earlier media in the record history and Inbox cache.
 - Reviews shows attached evidence and PR links. To include a reviewed, redacted UTF-8
   diff, place up to 64 KiB in `<program>/visuals/work/<outcome ID>/inbox-review.diff`.
   It syncs to the private Inbox. Remove or replace stale patches when the work changes.
+  Label an interactive result “Preview”, “Demo” or “Try” to give it a direct link.
+  Pair screenshots with captions starting “Before” and “After” or filenames like
+  `01-before.png` and `02-after.png`. Keep one pair per outcome.
   Feedback goes to the coordinator. Open the linked decision to answer an approval request.
 - For a recording, additional image or diagram, copy approved evidence beside the
   record into `<program>/visuals/decisions/<decision ID>/` or

@@ -1,8 +1,8 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Respond } from './details'
-import { ProjectIcon } from './identity'
-import { complete, Control, Evidence, More, webLink } from './shared'
+import { ProjectIcon, ThreadLink, threadLink } from './identity'
+import { complete, Control, ReviewEvidence, webLink } from './shared'
 import type { Project, Submit, Work } from './types'
 import { Gates } from './work'
 
@@ -45,16 +45,12 @@ function ReviewDetails({ p, w, inline }: Row & { inline: boolean }) {
         <ProjectIcon project={p} />
         {[p.title, w.repo, w.state].filter(Boolean).join(' · ')}
       </small>
-      <h3
-        tabIndex={inline ? -1 : undefined}
-        aria-live={inline ? 'polite' : undefined}
-      >
+      <h3 tabIndex={inline ? -1 : undefined} aria-live={inline ? 'polite' : undefined}>
         {w.title}
       </h3>
       {w.description && <p className="context">{w.description}</p>}
       {blocked && <p className="reply">{blocked}</p>}
-      <Evidence item={w} inline={inline} />
-      <More item={w} inline />
+      <ReviewEvidence key={reviewVersion({ p, w })} work={w} />
       {!hasEvidence && <p className="meta">No evidence attached yet.</p>}
     </>
   )
@@ -76,8 +72,16 @@ function ReviewActions({
           Review changed · Refresh
         </button>
       )}
-      <Gates p={p} w={w} />
-      <Respond p={p} item={w} submit={submit} />
+      {!changed && (
+        <>
+          <Gates p={p} w={w} review />
+          <Respond p={p} item={w} submit={submit} />
+        </>
+      )}
+      <ThreadLink
+        source={threadLink(w.activity?.thread) ?? p.thread}
+        label={threadLink(w.activity?.thread) ? 'Open in T3' : 'Open coordinator'}
+      />
       {complete(w) && !changed && (
         <>
           <button className="primary review-mark" disabled={busy} onClick={() => submit(p, 'seen', [w])}>
@@ -111,11 +115,7 @@ function ReviewQueue({
       {rows.map(({ p, w }, i) => {
         const id = identity({ p, w })
         return (
-          <button
-            key={id}
-            aria-current={i === index ? 'true' : undefined}
-            onClick={() => select(i)}
-          >
+          <button key={id} aria-current={i === index ? 'true' : undefined} onClick={() => select(i)}>
             <small>
               <ProjectIcon project={p} />
               {p.title} · {w.state}

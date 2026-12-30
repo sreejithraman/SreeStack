@@ -8,6 +8,7 @@ import {
   complete,
   Control,
   Evidence,
+  ReviewEvidence,
   Heading,
   Icon,
   More,
@@ -199,7 +200,7 @@ function Response({ p, item, submit, later }: ResponseProps) {
         >
           <summary>
             <Icon name="plus" />
-            Feedback
+            Request changes
           </summary>
           {composer}
         </details>
@@ -255,15 +256,13 @@ function WorkDetails({ p, w, submit, review = false }: Context & { w: Work; revi
           />
         </div>
       )}
-      {!review && w.description && <p className="context">{w.description}</p>}
+      {w.description && <p className="context">{w.description}</p>}
       {(w.blocked || !!w.blockedBy?.length) && (
         <p className="reply">{w.blocked || 'Waiting on ' + w.blockedBy?.join(', ')}</p>
       )}
-      <Evidence item={w} />
-      <div className="tools">
-        <More item={w} notes={review ? [w.description] : []} />
-        {complete(w) && <Respond p={p} item={w} submit={submit} />}
-      </div>
+      <ReviewEvidence work={w} />
+      <ThreadLink source={w.activity?.thread} />
+      <div className="tools">{complete(w) && <Respond p={p} item={w} submit={submit} />}</div>
     </section>
   )
 }

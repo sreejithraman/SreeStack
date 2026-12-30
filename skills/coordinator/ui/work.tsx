@@ -7,15 +7,20 @@ import type { Activity, Project, Work } from './types'
 
 type Row = { p: Project; w: Work }
 
-export function Gates({ p, w }: Row) {
+export function Gates({ p, w, review }: Row & { review?: boolean }) {
   return (
     <>
       {p.decisions.map((d) => {
         const block = d.blocks?.find((b) => b.id === w.id)
         if (!block) return null
+        const approval =
+          review &&
+          ['acceptance', 'landing'].includes(block.phase) &&
+          !d.replies?.some((r) => r.action === 'answer')
         const id = p.name + '/' + (d.id || d.key)
         return (
-          <a key={id} className="gate" href={messageURL(id, p)}>
+          <a key={id} className={approval ? 'gate approve' : 'gate'} href={messageURL(id, p)}>
+            {approval && <strong>Approve… </strong>}
             {block.phase} · {d.question}
           </a>
         )
@@ -126,9 +131,14 @@ function Usage({ activity: a, history = false }: { activity: Activity; history?:
       )}
       {parts.length > 0 && (
         <p className="meta">
-          {a.model && (threadLink(a.thread) && !history ?
-            <a href={threadLink(a.thread)} aria-label={'Open ' + a.agent + ' in T3'} rel="noreferrer"><ModelIcon model={a.model} /></a> :
-            <ModelIcon model={a.model} />)}
+          {a.model &&
+            (threadLink(a.thread) && !history ? (
+              <a href={threadLink(a.thread)} aria-label={'Open ' + a.agent + ' in T3'} rel="noreferrer">
+                <ModelIcon model={a.model} />
+              </a>
+            ) : (
+              <ModelIcon model={a.model} />
+            ))}
           {parts.join(' · ')}
         </p>
       )}
@@ -194,12 +204,7 @@ function WorkCard({ p, w }: Row) {
           <Usage activity={a} />
           <p className="meta">
             {a.agent} · {a.state || 'unobserved'}
-            {!!observed(w) && (
-              <time dateTime={a.at}>
-                {' '}
-                · {new Date(observed(w)).toLocaleString()}
-              </time>
-            )}
+            {!!observed(w) && <time dateTime={a.at}> · {new Date(observed(w)).toLocaleString()}</time>}
           </p>
           {!!a.approvals && <p className="reply">Pending approvals · {a.approvals}</p>}
         </>

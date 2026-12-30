@@ -196,6 +196,54 @@ export function Evidence({ item, inline = false }: { item: Attachments; inline?:
   )
 }
 
+export function ReviewEvidence({ work }: { work: Work }) {
+  const media = work.media ?? []
+  const side = (pattern: RegExp) => media.filter((m) => !recording(m.file) && pattern.test(m.caption ?? ''))
+  const before = side(/^(?:\d+[ ._-]*)?before(?:$|\W|_)/i)
+  const after = side(/^(?:\d+[ ._-]*)?after(?:$|\W|_)/i)
+  const pair = before.length === 1 && after.length === 1 ? [before[0], after[0]] : []
+  const links = [...(work.results ?? []), ...(work.evidence ?? []), ...(work.links ?? [])]
+  const previews = links.filter(
+    (link) => webLink(link.url) && /\b(preview|demo|try|prototype)\b/i.test(link.label ?? '')
+  )
+  return (
+    <>
+      {!!pair.length && (
+        <div className="gallery comparison">
+          {pair.map((media, index) => (
+            <div key={index}>
+              <strong>{index ? 'After' : 'Before'}</strong>
+              <MediaFigure media={media} />
+            </div>
+          ))}
+        </div>
+      )}
+      <Evidence item={{ media: media.filter((m) => !pair.includes(m)), explanation: work.explanation }} />
+      {previews.map((link, i) => (
+        <a
+          key={i}
+          className="resource preview-link"
+          target="_blank"
+          rel="noreferrer"
+          href={webLink(link.url)}
+        >
+          {link.label} <Icon name="link" />
+        </a>
+      ))}
+      <More item={{ links: links.filter((link) => !previews.includes(link)) }} inline />
+      {!!work.layers?.length && (
+        <details className="review-code">
+          <summary>Pull requests and diffs</summary>
+          {work.layers.map((layer) => (
+            <ChangeLink key={layer.id} layer={layer} />
+          ))}
+        </details>
+      )}
+      {work.diff && <Patch key={work.key} diff={work.diff} inline={false} />}
+    </>
+  )
+}
+
 type MoreProps = { item: Attachments; notes?: ReactNode[]; inline?: boolean }
 
 export function More({ item, notes = [], inline = false }: MoreProps) {
