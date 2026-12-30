@@ -8,6 +8,7 @@ import {
   complete,
   Control,
   Evidence,
+  ReviewEvidence,
   Heading,
   Icon,
   More,
@@ -18,7 +19,7 @@ import {
 } from './shared'
 
 type Context = { p: Project; submit: Submit }
-type ResponseProps = Context & { item: Item; later?: ReactNode }
+type ResponseProps = Context & { item: Item; later?: ReactNode; stale?: boolean }
 
 const draftKey = (p: Project, item: Item) => JSON.stringify([p.name, item.key])
 const drafts = new Map<string, { text?: string; choice?: number }>()
@@ -65,6 +66,15 @@ function Choices({ d, index, select }: { d: Decision; index: number; select: (in
 
 export function Respond(props: ResponseProps) {
   const { p, item } = props
+  if (props.stale) {
+    const text = drafts.get(draftKey(p, item))?.text
+    return text ? (
+      <label>
+        Previous draft · copy before refreshing
+        <textarea readOnly value={text} />
+      </label>
+    ) : null
+  }
   return <Response key={draftKey(p, item) + ':' + (item.replies?.length ?? 0)} {...props} />
 }
 
@@ -199,7 +209,7 @@ function Response({ p, item, submit, later }: ResponseProps) {
         >
           <summary>
             <Icon name="plus" />
-            Feedback
+            Request changes
           </summary>
           {composer}
         </details>
@@ -255,15 +265,13 @@ function WorkDetails({ p, w, submit, review = false }: Context & { w: Work; revi
           />
         </div>
       )}
-      {!review && w.description && <p className="context">{w.description}</p>}
+      {w.description && <p className="context">{w.description}</p>}
       {(w.blocked || !!w.blockedBy?.length) && (
         <p className="reply">{w.blocked || 'Waiting on ' + w.blockedBy?.join(', ')}</p>
       )}
-      <Evidence item={w} />
-      <div className="tools">
-        <More item={w} notes={review ? [w.description] : []} />
-        {complete(w) && <Respond p={p} item={w} submit={submit} />}
-      </div>
+      <ReviewEvidence work={w} />
+      <ThreadLink source={w.activity?.thread} />
+      <div className="tools">{complete(w) && <Respond p={p} item={w} submit={submit} />}</div>
     </section>
   )
 }

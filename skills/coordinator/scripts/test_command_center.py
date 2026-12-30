@@ -1123,10 +1123,10 @@ class PrivateInboxTests(CommandCenterCase):
         page.click('#views a[href="#reviews"]')
         page.click('.review-queue button:nth-child(2)')
         page.run("board[0].work[1].key='b2';board[0].work[1].diff='+replacement';Coordinator.load()")
-        self.assertNotIn('+replacement', page.text())
+        self.assertNotIn('+replacement', page.run("document.querySelector('.review-sheet').textContent"))
         self.assertFalse(page.run("!!document.querySelector('.review-mark')"))
         page.click('.refresh-review')
-        self.assertIn('+replacement', page.text())
+        self.assertIn('+replacement', page.run("document.querySelector('.review-sheet').textContent"))
         self.assertTrue(page.run("!!document.querySelector('.review-mark')"))
         page.run("board[0].work.pop();Coordinator.load()")
         self.assertIn('Export', page.run("document.querySelector('.review-sheet h3').innerText"))
@@ -1135,9 +1135,42 @@ class PrivateInboxTests(CommandCenterCase):
         self.assertIn('Sync', page.run("document.querySelector('.review-sheet h3').innerText"))
         self.assertEqual(page.run('window.sent'), [])
 
+    def test_changed_review_keeps_feedback_copyable(self):
+        page = self.review_workspace_page((1320,860))
+        page.click('#views a[href="#reviews"]')
+        page.click('#inspector .feedback summary')
+        page.run("""const field=document.querySelector('#inspector textarea')
+          field.value='Fix retry';field.dispatchEvent(new Event('input',{bubbles:true}))
+          board[0].work[0].key='a2';Coordinator.load()""")
+        self.assertEqual(page.run("document.querySelector('#inspector textarea')?.value || ''"), 'Fix retry')
+        self.assertFalse(page.run("!!document.querySelector('#inspector .composer button:not(:disabled)')"))
+        page.click('.refresh-review')
+        self.assertFalse(page.run("!!document.querySelector('#inspector textarea')?.value"))
+        self.assertEqual(page.run('sent'), [])
+
+    def test_visual_review_pairs_media_and_routes_approval(self):
+        page = self.review_workspace_page((1320,860))
+        page.run("""Object.assign(board[0].work[0],{
+          media:[{file:'new.png',caption:'02-after'},{file:'old.png',caption:'01-before'},{file:'demo.mp4'}],
+          activity:{thread:'t3-thread://v2/env/worker'},results:[{label:'Interactive preview',url:'https://example.org/try'}]})
+          board[0].decisions=[{id:'d',key:'d1',question:'Accept?',blocks:[{id:'A',phase:'acceptance'}]}]
+          Coordinator.load()""")
+        page.click('#views a[href="#reviews"]')
+        self.assertEqual(page.run("[...document.querySelectorAll('.comparison img')].map(i=>i.alt)"),['01-before','02-after'])
+        self.assertTrue(page.run("!!document.querySelector('video[controls]')"))
+        self.assertEqual(page.run("document.querySelector('.preview-link').href"), 'https://example.org/try')
+        self.assertNotIn('+<b>new</b>',page.text())
+        self.assertIn('Request changes',page.text())
+        self.assertIn('Open in T3',page.text())
+        page.click('.approve')
+        self.assertIn('Accept?',page.text())
+        self.assertEqual(page.run('window.sent'), [])
+
     def test_review_workspace_selects_a_change_and_keeps_actions_scoped(self):
         page = self.review_workspace_page((1320,860))
         page.click('#views a[href="#reviews"]')
+        self.assertNotIn('+<b>new</b>', page.text())
+        page.click('.patch summary')
         self.assertIn('+<b>new</b>', page.text())
         self.assertFalse(page.run("!!document.querySelector('.patch pre b,.review-mark')"))
         page.click('#inspector .feedback summary')
@@ -1660,11 +1693,11 @@ class PrivateInboxTests(CommandCenterCase):
           }
         """)
         page.click('.batch')
-        page.click('details.more summary')
+        page.click('details.feedback summary')
         page.click('.seen')
         self.assertEqual(page.run("[...document.querySelectorAll('article h3')].map(h=>h.innerText)"),
                          ['Second', 'Third'])
-        page.click('details.more summary')
+        page.click('details.feedback summary')
         page.click('[data-batch]')
         self.assertFalse(page.run("!!document.querySelector('.batch,.seen,[data-batch]')"))
         self.assertIn('No decisions waiting', page.text())

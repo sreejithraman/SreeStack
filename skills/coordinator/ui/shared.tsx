@@ -157,12 +157,10 @@ export function ChangeLink({ layer }: { layer: Layer }) {
   )
 }
 
-function Patch({ diff, inline }: { diff: string; inline: boolean }) {
-  const Panel = inline ? 'div' : 'details'
-  const Title = inline ? 'b' : 'summary'
+function Patch({ diff }: { diff: string }) {
   return (
-    <Panel className="patch">
-      <Title>Attached diff</Title>
+    <details className="patch">
+      <summary>Attached diff</summary>
       <pre tabIndex={0}>
         {diff.split('\n').map((line, index) => {
           const style = line.startsWith('+') ? 'add' : line.startsWith('-') ? 'remove' : ''
@@ -173,17 +171,13 @@ function Patch({ diff, inline }: { diff: string; inline: boolean }) {
           )
         })}
       </pre>
-    </Panel>
+    </details>
   )
 }
 
-export function Evidence({ item, inline = false }: { item: Attachments; inline?: boolean }) {
+export function Evidence({ item }: { item: Attachments }) {
   return (
     <>
-      {item.layers?.map((layer) => (
-        <ChangeLink key={layer.id} layer={layer} />
-      ))}
-      {item.diff && <Patch diff={item.diff} inline={inline} />}
       {!!item.media?.length && (
         <div className="gallery">
           {item.media.map((media, i) => (
@@ -192,6 +186,54 @@ export function Evidence({ item, inline = false }: { item: Attachments; inline?:
         </div>
       )}
       <Callout title="Reply" text={item.explanation} />
+    </>
+  )
+}
+
+export function ReviewEvidence({ work }: { work: Work }) {
+  const media = work.media ?? []
+  const side = (pattern: RegExp) => media.filter((m) => !recording(m.file) && pattern.test(m.caption ?? ''))
+  const before = side(/^(?:\d+[ ._-]*)?before(?:$|\W|_)/i)
+  const after = side(/^(?:\d+[ ._-]*)?after(?:$|\W|_)/i)
+  const pair = before.length === 1 && after.length === 1 ? [before[0], after[0]] : []
+  const links = [...(work.results ?? []), ...(work.evidence ?? []), ...(work.links ?? [])]
+  const previews = links.filter(
+    (link) => webLink(link.url) && /\b(preview|demo|try|prototype)\b/i.test(link.label ?? '')
+  )
+  return (
+    <>
+      {!!pair.length && (
+        <div className="gallery comparison">
+          {pair.map((media, index) => (
+            <div key={index}>
+              <strong>{index ? 'After' : 'Before'}</strong>
+              <MediaFigure media={media} />
+            </div>
+          ))}
+        </div>
+      )}
+      <Evidence item={{ media: media.filter((m) => !pair.includes(m)), explanation: work.explanation }} />
+      {previews.map((link, i) => (
+        <a
+          key={i}
+          className="resource preview-link"
+          target="_blank"
+          rel="noreferrer"
+          href={webLink(link.url)}
+        >
+          {link.label} <Icon name="link" />
+        </a>
+      ))}
+      <More item={{ links: links.filter((link) => !previews.includes(link)) }} inline />
+      {!!work.layers?.length && (
+        <details className="review-code">
+          <summary>Pull requests and diffs</summary>
+          {work.layers.map((layer) => (
+            <ChangeLink key={layer.id} layer={layer} />
+          ))}
+        </details>
+      )}
+      {work.diff && <Patch diff={work.diff} />}
     </>
   )
 }
