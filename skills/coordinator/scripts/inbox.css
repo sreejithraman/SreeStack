@@ -292,3 +292,11 @@ article>.more{margin-top:18px}
 .patch span{display:block;min-width:100%;width:max-content;padding:0 10px}
 .patch .add{color:var(--finished);background:color-mix(in srgb,var(--finished) 8%,var(--canvas))}
 .patch .remove{color:var(--blocked);background:color-mix(in srgb,var(--blocked) 8%,var(--canvas))}
+.diagram .node{position:relative;margin-left:8px;border-left:2px solid var(--quiet);padding-left:22px;border-top:0}
+.node::before{content:"";position:absolute;left:-7px;top:22px;width:8px;height:8px;background:var(--canvas);border:2px solid var(--active);border-radius:50%}
+.node:focus{outline:none;border-color:var(--active);background:color-mix(in srgb,var(--active) 5%,var(--canvas))}
+.branch{display:grid;gap:4px;border-left:2px solid var(--muted);padding:4px 12px}
+.branch code{font-size:13px;color:var(--muted)}
+.relation{display:flex;text-align:left;justify-content:start;gap:8px;color:var(--active);font-weight:700}
+.relation::before{content:"↗"}
+.relation:hover{text-decoration:underline}

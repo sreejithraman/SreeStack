@@ -503,10 +503,73 @@ function reviewsView({Progress}) {
   }
 }
 
+function topologyView({Progress}) {
+  el(content,'h2','Topology')
+  if (!Progress.some(p=>p.work.length)) return el(content,'p','No work recorded yet.','context')
+  for (const p of Progress) {
+    if (!p.work.length) continue
+    const nodes = new Map()
+    const layers = new Map()
+    const agents = new Map()
+    for (const w of p.work) {
+      for (const layer of w.layers || []) layers.set(layer.id,w)
+      const agent = w.activity?.agent
+      if (agent) {
+        if (!agents.has(agent)) agents.set(agent,[])
+        agents.get(agent).push(w)
+      }
+    }
+    const diagram = el(content,'section',null,'diagram')
+    el(diagram,'p',p.title+' · '+p.work.length+' work · '+agents.size+' agents','eyebrow')
+    function connect(parent,label,target) {
+      if (!target) return el(parent,'small',label)
+      const jump = button(parent,label,()=>{
+        const node = nodes.get(target)
+        node.focus({preventScroll:true})
+        node.scrollIntoView({block:'center'})
+      })
+      jump.className = 'relation'
+    }
+    for (const w of p.work) {
+      const node = el(diagram,'section',null,'outcome node')
+      nodes.set(w,node)
+      node.tabIndex = -1
+      const agent = w.activity?.agent
+      const head = el(node,'div',null,'row')
+      el(head,'small',[w.id,agent].filter(Boolean).join(' · '))
+      state(head,workRole(w),w.state)
+      el(node,'h3',w.title)
+      for (const id of w.blockedBy || []) {
+        const dep = p.work.find(item=>item.id===id)
+        connect(node,'Waiting on '+(dep?.title || id),dep)
+      }
+      if (w.blocked) el(node,'p',w.blocked,'reply')
+      gates(node,p,w)
+      for (const layer of w.layers || []) {
+        const branch = el(node,'div',null,'branch')
+        el(branch,'b',layer.id+' · '+layer.status)
+        if (layer.head) el(branch,'code',layer.head.slice(0,8))
+        if (layer.stackedOn) {
+          const base = layers.get(layer.stackedOn)
+          connect(branch,'Stacked on '+layer.stackedOn+(base && base!==w?' · '+base.title:''),base===w?null:base)
+        }
+        changeLink(branch,layer)
+      }
+      const peers = agents.get(agent) || []
+      if (peers.length>1) {
+        const panel = el(node,'details')
+        el(panel,'summary','Also with '+agent+' · '+(peers.length-1))
+        for (const peer of peers) if (peer!==w) connect(panel,peer.title,peer)
+      }
+    }
+  }
+}
+
 const views = new Map([
   ['#inbox', ['Inbox',home]],
   ['#work', ['Work',workView]],
   ['#reviews', ['Reviews',reviewsView]],
+  ['#topology', ['Topology',topologyView]],
 ])
 
 function draw() {
@@ -517,7 +580,8 @@ function draw() {
   const lists = queues(project?[project]:pages)
   document.title = 'Coordinator'
   for (const container of [scope,nav,content,tools]) container.replaceChildren()
-  const active = views.has(path)?path:'#inbox'
+  const active = path==='#progress'?'#work':path.startsWith('#review/') || path==='#review'?'#reviews':
+    views.has(path)?path:'#inbox'
   const bar = document.querySelector('#views')
   bar.replaceChildren()
   for (const [route,[label]] of views) {
