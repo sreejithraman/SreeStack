@@ -438,8 +438,50 @@ function browse(lists,project,historyOnly) {
   show()
 }
 
+function gates(parent,p,w) {
+  for (const d of p.decisions) {
+    const block = d.blocks?.find(b=>b.id===w.id)
+    if (block) {
+      const link = el(parent,'a',block.phase+' · '+d.question,'gate')
+      link.href = messageURL(p.name+'/'+(d.id || d.key),p)
+    }
+  }
+}
+
+function workView({Progress}) {
+  el(content,'h2','Work')
+  const rows = Progress.flatMap(p=>p.work.filter(w=>w.state!=='scrapped').map(w=>({p,w})))
+  if (!rows.length) return el(content,'p','No work recorded yet.','context')
+  const observed = w=>Date.parse(w.activity?.at) || 0
+  rows.sort((a,b)=>observed(b.w)-observed(a.w))
+  for (const [title,roles] of [['Needs attention',['decision','blocked']],['In progress',['active','shared']],
+      ['Waiting',['waiting']],['Completed',['finished']]]) {
+    const group = rows.filter(({w})=>roles.includes(workRole(w)))
+    if (!group.length) continue
+    el(content,'p',title+' · '+group.length,'eyebrow')
+    for (const {p,w} of group) {
+      const card = el(content,'section',null,'outcome')
+      const head = el(card,'div',null,'row')
+      el(head,'a',p.title).href = '#progress'+suffix(p)
+      state(head,workRole(w),w.state)
+      el(card,'h3',w.title)
+      const a = w.activity
+      if (a) {
+        const line = el(card,'p',a.agent+' · '+(a.state || 'unobserved'),'meta')
+        if (observed(w)) el(line,'time',' · '+new Date(a.at).toLocaleString()).dateTime = a.at
+        if (a.approvals) el(card,'p','Pending approvals · '+a.approvals,'reply')
+      }
+      if (w.blocked) el(card,'p',w.blocked,'reply')
+      if (w.blockedBy?.length) el(card,'p','Waiting on '+w.blockedBy.map(id=>p.work.find(x=>x.id===id)?.title || id).join(', '))
+      gates(card,p,w)
+      more(card,w,[w.description])
+    }
+  }
+}
+
 const views = new Map([
   ['#inbox', ['Inbox',home]],
+  ['#work', ['Work',workView]],
 ])
 
 function draw() {

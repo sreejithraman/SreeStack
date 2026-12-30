@@ -44,12 +44,21 @@ pub fn projection(state: str) -> str {
         }
     }
     let work: Vec<str> = []
+    let agents = Map.new<str,str>()
     let held: Vec<str> = []
     let active: Vec<str> = []
     for row in items(get(state,"work")) {
         let key = txt(row,"id")
         let phase = txt(row,"state")
         let item = dash_fields(row, ["id","title","repo","description","state","results","evidence","blocked"])
+        let owner = get(row,"owner")
+        let session = txt(owner,"session")
+        if !session.is_empty() {
+            if !agents.contains(session) { agents.insert(session.clone(),"Agent ${agents.len()+1}") }
+            let activity = dash_fields(get(owner,"seen"),["state","at","approvals"])
+            set(mut activity,"agent",agents.get(session) ?? "")
+            put(mut item,"activity",activity)
+        }
         let deps = dash_dependencies(state,row)
         if get(row,"blockedBy") != "" { put(mut item,"blockedBy",std.json.encode(deps)) }
         work.push(item)

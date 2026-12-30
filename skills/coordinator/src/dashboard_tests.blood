@@ -34,3 +34,11 @@ test "command center preserves controls and escapes user text and timestamps" {
         assert html.contains(record_stamp("123abcd","2026-12-30T01:02:03Z"))
     }
 }
+
+test "work shares activity without exposing the session or changing reply keys" {
+    let snapshot = projection(r#"{"work":[{"id":"A","state":"building","owner":{"session":"private","seen":{"state":"running","at":"now"}}}]}"#)
+    let row = items(get(snapshot,"work"))[0].clone()
+    assert !snapshot.contains("private")
+    assert txt(get(row,"activity"),"state") == "running"
+    assert inbox_key("work", row) == inbox_key("work", r#"{"id":"A","state":"building"}"#)
+}
