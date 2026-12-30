@@ -266,7 +266,7 @@ esac
         image = visuals / "after.JPG"
         image.write_bytes(b"picture")
         digest = hashlib.sha256(b"picture").hexdigest()
-        self.program.update(hosting=URL, chief="t3-thread://v2/env/current")
+        self.program.update(hosting=URL, chief="[Project](https://host/project) [Ops](https://host/threads/current)")
         self.program["work"][0]["owner"] = {"session": "private"}
         self.program["work"].extend([
             dict(id="c", state="building"), dict(id="d", state="in-review"),

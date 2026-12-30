@@ -936,6 +936,9 @@ class CommandTests(unittest.TestCase):
         for name, content in pictures.items():
             (self.program.folder / name).write_bytes(content)
         before, after, option = pictures
+        hidden = content_name(b"private", ".png")
+        (self.program.folder / hidden).write_bytes(b"private")
+        decision(self.state, "W2-D1")["pictures"] = {"images": [{"image": hidden}]}
         decision(self.state, "W5-T")["pictures"] = {"shape": "before-after", "images": [{"image": before}, {"image": after}]}
         decision(self.state, "W5-T")["options"][0]["image"] = option
         self.program.write(self.state)
@@ -943,6 +946,8 @@ class CommandTests(unittest.TestCase):
         self.program.git("commit", "-q", "-m", "write")
         result = invoke("render", "--state", self.program.source, "--page", str(page))
         self.assertEqual(result.stdout.split(), ["behind"])
+        self.assertEqual(set(result.stderr.splitlines()), {f"publish: {name}" for name in pictures})
+        self.assertFalse((page.parent / hidden).exists())
         for name, content in pictures.items():
             self.assertEqual((page.parent / name).read_bytes(), content)
 

@@ -1017,6 +1017,9 @@ class VerdictCommandTests(RecordCase):
         tick_prose, out_prose = self.heartbeat("--stale-hours", "1000000", "--chief-id", "mcp:launch:717cda384adfa68b")
         self.assertEqual(tick_prose, "quiet")
         self.assertIn("warning: no thread link for chief", out_prose)
+        plain = self.run_record("status", "--heartbeat", "--stale-hours", "1000000", "--chief-id", "legacy")
+        self.assertTrue(plain.stdout.startswith("heartbeat: quiet"), plain.stdout)
+        self.assertIn("warning: no thread link for chief", plain.stderr)
 
         # Finished program with a large chief still emits heartbeat: done instead of a size warning;
         # and an uncommitted final merge (ready + merged PR) wakes without a spurious size warning.
