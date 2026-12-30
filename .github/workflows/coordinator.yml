@@ -30,6 +30,12 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
+      - name: Check typed UI and shipped browser bundle
+        if: runner.os == 'Linux'
+        working-directory: skills/coordinator/ui
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run check
       - name: Prepare Blood 0.0.26
         shell: bash
         run: |

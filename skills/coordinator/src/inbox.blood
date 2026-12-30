@@ -39,6 +39,14 @@ pub fn inbox_media(name: str) -> bool {
     allowed.contains(parts[1])
 }
 
+fn logo_name(name: str) -> bool {
+    inbox_media(name) && name.split(".")[0].len() == 16 && (name.ends_with(".png") || name.ends_with(".webp"))
+}
+
+fn logo_path(path: str) -> bool {
+    path.starts_with("files/") && logo_name(path[6..])
+}
+
 pub fn inbox_digest(raw: str) -> str { sha256(sorted_dump(raw)) }
 
 pub fn inbox_key(group: str, row: str) -> str {
@@ -179,6 +187,8 @@ fn inbox_board(db: InboxDB) -> str {
         let data = txt(row, "data")
         let page = "{}"
         set(mut page, "name", name)
+        let logo = txt(data, "logo")
+        if logo_name(logo) { set(mut page, "logo", logo) }
         put(mut page, "synced", get(row, "synced"))
         for k in ["title","goal","next","history"] {
             let value = get(data, k)
@@ -430,7 +440,7 @@ fn inbox_error(fd: std.os.Fd, code: str) needs { std.sys.Net } fails { std.sys.I
 fn inbox_asset(path: str) -> str {
     if path == "/inbox.html" || path == "/components.html" { return "text/html; charset=utf-8" }
     if path == "/inbox.css" { return "text/css" }
-    if path == "/components.js" || path == "/gallery.js" || path == "/inbox.js" { return "text/javascript" }
+    if path == "/inbox.js" { return "text/javascript" }
     if path == "/type/Allo-Regular.woff2" || path == "/type/Allo-Bold.woff2" { return "font/woff2" }
     if path == "/type/Allo-OFL.txt" { return "text/plain" }
     ""

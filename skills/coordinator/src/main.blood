@@ -23,7 +23,10 @@ fn read_only(args: Vec<str>, root: str, at: str)
     validate(state)?
     if has(args, "--pictures") {
         if state != layout(state)? { fail Refused { message: "$file is not one value per line" } }
-        check_pictures(folder, state)?
+        let paths = picture_paths(state)
+        let logo = txt(state,"logo")
+        if !logo.is_empty() { paths.push(logo) }
+        check_files(folder, paths)?
     }
     match args[0] {
         "assess" => output(assess(state, at, recorded_threads(state), 2))?,
@@ -79,7 +82,7 @@ fn mutate(args: Vec<str>, folder: str, root: str, at: str) -> i32
     let message = match cmd {
         "work" | "start" | "grant" | "move" | "init" | "failure" => work_event(mut state,args,at)?,
         "land" => land_event(mut state,args,at)?,
-        "report" | "picture" | "discovery" | "wait" => report_event(mut state,args,at,folder,mut files)?,
+        "report" | "logo" | "picture" | "discovery" | "wait" => report_event(mut state,args,at,folder,mut files)?,
         "answer" if has(args,"--pasted") => {
             if has(args, "--text") || has(args, "--option") { fail Refused { message: "--pasted excludes --text and --option" } }
             for flag in ["--remember", "--covers", "--picks", "--approval-id", "--expires"] {
@@ -130,7 +133,7 @@ fn mutate(args: Vec<str>, folder: str, root: str, at: str) -> i32
 fn cli(args: Vec<str>) -> i32
     needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio, std.sys.Clock, std.sys.Random, std.sys.Net, std.tasks.Tasks } fails { Refused } {
     if args.is_empty() || args[0] == "--help" || args[0] == "-h" {
-        output("usage: coordinator <command> [options]\n  init programs grant work start report failure land wait discovery status\n  answer approval picture resolve escalate bounce reopen withdraw move applied\n  assess validate revision render updates prepare-sites inbox inbox-sync inbox-agent")?
+        output("usage: coordinator <command> [options]\n  init programs grant work start report failure land wait discovery status\n  answer approval logo picture resolve escalate bounce reopen withdraw move applied\n  assess validate revision render updates prepare-sites inbox inbox-sync inbox-agent")?
         return 0
     }
     let root = std.os.env("COORDINATOR_ROOT") ?? "."

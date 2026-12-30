@@ -1,0 +1,43 @@
+import { useId, useState } from 'react'
+import claude from '@lobehub/icons-static-svg/icons/claude-color.svg'
+import codex from '@lobehub/icons-static-svg/icons/codex-color.svg'
+import gemini from '@lobehub/icons-static-svg/icons/gemini-color.svg'
+import type { Project } from './types'
+
+const marks = { claude, codex, gemini }
+export function ModelIcon({ model }: { model?: string }) {
+  const id = useId()
+  const family = model?.match(/(?:^|[/:.\s_-])(claude|codex|gpt|gemini)(?=$|[\d.\s_:/-])/i)?.[1].toLowerCase()
+  if (!family) return null
+  const key = family === 'gpt' ? 'codex' : (family as keyof typeof marks)
+  // Only the bundled SVG enters the markup. Each gradient needs a distinct id.
+  const svg = marks[key].replaceAll('_R_0_', id).replace(/ style="[^"]*"/g, '')
+  return (
+    <span
+      className="model-icon"
+      aria-hidden="true"
+      data-model={key}
+      dangerouslySetInnerHTML={{ __html: svg }}
+    />
+  )
+}
+
+export function ProjectIcon({ project }: { project: Project }) {
+  const [broken, setBroken] = useState<string>()
+  const { title, name, logo } = project
+  const words = (title || name).match(/[\p{L}\p{N}]+/gu) || []
+  const initials =
+    words
+      .slice(0, 2)
+      .map((word) => Array.from(word)[0])
+      .join('')
+      .toUpperCase() || '?'
+  const tone = Array.from(name).reduce((sum, c) => (sum * 31 + c.codePointAt(0)!) % 6, 0)
+  return (
+    <span aria-hidden="true" className={'project-icon tone-' + tone} data-initials={initials}>
+      {logo && /^[a-f0-9]{16}\.(png|webp)$/.test(logo) && (
+        <img hidden={broken === logo} alt="" src={'/media/' + logo} onError={() => setBroken(logo)} />
+      )}
+    </span>
+  )
+}

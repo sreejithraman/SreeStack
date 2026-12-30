@@ -173,7 +173,11 @@ fn verify_image(name: str, bytes: Vec<u8>) fails { Refused } {
 }
 
 pub fn check_pictures(folder: str, state: str) needs { std.sys.Fs } fails { Refused } {
-    for name in picture_paths(state) {
+    check_files(folder, picture_paths(state))?
+}
+
+fn check_files(folder: str, paths: Vec<str>) needs { std.sys.Fs } fails { Refused } {
+    for name in paths {
         let bytes = try { std.sys.Fs.read("$folder/$name")? } catch {
             _ => fail Refused { message: "$name is missing from $folder" }
         }

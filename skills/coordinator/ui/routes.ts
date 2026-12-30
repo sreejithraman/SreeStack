@@ -1,0 +1,74 @@
+import type { Entry, Lists, Project, Work } from './types'
+import { answerFor, complete } from './shared'
+
+export function navigate(url: string, replace = false) {
+  if (replace) history.replaceState(null, '', url)
+  else history.pushState(null, '', url)
+  window.dispatchEvent(new Event('popstate'))
+}
+export function currentProject(pages: Project[]) {
+  const name = new URLSearchParams(location.hash.split('?')[1]).get('project')
+  return pages.find((p) => p.name === name)
+}
+export const suffix = (p?: Project) => (p ? '?project=' + encodeURIComponent(p.name) : '')
+export const inboxRoute = () => (/^#confirm(?:[/?]|$)/.test(location.hash) ? '#confirm' : '#inbox')
+export const messageURL = (id: string, p?: Project) => inboxRoute() + '/' + encodeURIComponent(id) + suffix(p)
+
+export function queues(programs: Project[]): Lists {
+  const lists: Lists = { Inbox: [], Review: [], Progress: [] }
+  for (const p of programs) {
+    for (const d of p.decisions)
+      if (inboxRoute() !== '#confirm' || d.escalation)
+        lists.Inbox.push({ p, id: p.name + '/' + (d.id || d.key), d })
+    const groups = new Map<string, Work[]>()
+    for (const w of p.work.filter((w) => complete(w) && !w.seen)) {
+      const name = w.repo || p.title
+      if (!groups.has(name)) groups.set(name, [])
+      groups.get(name)!.push(w)
+    }
+    for (const [name, items] of groups) {
+      const title = name + ' · ' + items.length + (items.length === 1 ? ' change' : ' changes')
+      lists.Review.push({ p, id: p.name + '/' + name, title, items })
+    }
+    lists.Progress.push(p)
+  }
+  return lists
+}
+const localLater = new Map<string, boolean>()
+
+const laterPrefix = 'coordinator-later/'
+export function isLater(entry: Entry) {
+  const key = laterKey(entry)
+  if (localLater.has(key)) return localLater.get(key)!
+  try {
+    return localStorage.getItem(key) === '1'
+  } catch {
+    return false
+  }
+}
+
+export function toggleLater(entry: Entry, project?: Project) {
+  const key = laterKey(entry)
+  const save = !isLater(entry)
+  try {
+    if (save) localStorage.setItem(key, '1')
+    else localStorage.removeItem(key)
+    localLater.delete(key)
+  } catch {
+    localLater.set(key, save)
+  }
+  navigate(inboxRoute() + suffix(project), true)
+  return localLater.has(key)
+}
+export function laterChanged(key: string | null) {
+  if (key && !key.startsWith(laterPrefix)) return false
+  if (key) localLater.delete(key)
+  else localLater.clear()
+  return true
+}
+export const laterKey = ({ p, d }: Entry) => laterPrefix + p.name + '/' + d.key
+export function queueName(entry: Entry) {
+  const answer = answerFor(entry.d)
+  if (answer) return answer.sent && entry.d.escalation ? 'confirm' : 'sent'
+  return isLater(entry) ? 'later' : 'open'
+}

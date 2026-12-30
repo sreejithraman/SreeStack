@@ -15,6 +15,12 @@ If that machine sleeps, the server keeps the last snapshot and queues submission
 server is unavailable, continue authorized work and handle urgent decisions in chat.
 A current local source does not prove remote delivery.
 
+For a project icon, use an approved local PNG or WebP with
+`bin/coordinator logo --state <record>/program.json --image /absolute/path/icon.png`.
+The record commits a content-named copy. The private Inbox syncs it with the
+project. Replace `--image …` with `--clear` to show initials again. Clearing
+leaves earlier media in the record history and Inbox cache.
+
 - Inbox decisions explain the original goal, why the user is needed, options, consequences
   and what happens while waiting. Use `coordinator picture` for option images.
 - Reviews shows attached evidence and PR links. To include a reviewed, redacted UTF-8

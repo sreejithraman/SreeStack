@@ -100,6 +100,21 @@ priv fn sync_media(folder: str, group: str, mut row: str, mut files: Map<str,str
     put(mut row, "media", array(media))
 }
 
+priv fn sync_logo(folder: str, source: str, mut data: str, mut files: Map<str,str>)
+    needs { std.sys.Fs, std.sys.Process } {
+    if !logo_path(source) || !real_directory("$folder/files") { return }
+    let path = "$folder/$source"
+    let .Ok(stat) = try std.sys.Fs.stat(path) else { return }
+    if stat.kind != .File { return }
+    let .Ok(bytes) = try std.sys.Fs.read(path) else { return }
+    let name = source[6..].clone()
+    if !logo_bytes(name,bytes) || !sha256_bytes(bytes).starts_with(name.split(".")[0]) { return }
+    let .Ok(original) = try record_git(folder, ["cat-file", "blob", "HEAD:./$source"]) else { return }
+    if original != bytes { return }
+    files.insert(name.clone(), path)
+    set(mut data,"logo",name)
+}
+
 priv fn inbox_snapshot(folder: str, dns: str, mut files: Map<str,str>) -> str needs { std.sys.Fs, std.sys.Process } fails { Refused } {
     let state = run("git", ["-C",folder.clone(),"show","HEAD:program.json"])?
     snapshot_data(state,folder,dns,mut files)?
@@ -110,6 +125,7 @@ priv fn snapshot_data(state: str, folder: str, dns: str, mut files: Map<str,str>
     let url = "https://$dns:10443"
     if hosting != url && hosting != "$url/" { return "" }
     let data = projection(state)
+    sync_logo(folder,txt(state,"logo"),mut data,mut files)
     for group in ["work","decisions"] {
         let rows: Vec<str> = []
         for item in items(get(data, group)) {
