@@ -98,3 +98,10 @@ test "pasted reopen prompts never reopen directly" {
     assert error.message.contains("verified reopen request")
     assert find_id(get(state, "decisions"), "D") == row
 }
+
+test "reopening a landing gate directs cancellation before notification" {
+    let state = r#"{"work":[{"id":"W1","state":"ready"}],"decisions":[{"id":"D","status":"resolved","basis":"policy","answer":"yes","blocks":[{"id":"W1","phase":"landing"}]}]}"#
+    let message = d_action(mut state,["reopen","--decision","D","--why","new hold"])?
+    assert message.contains("--to cancelling")
+    assert message.contains("W1")
+}

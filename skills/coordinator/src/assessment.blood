@@ -189,7 +189,7 @@ fn already_assumed(row: str, id: str) -> bool {
     }
 }
 
-fn assess_work(mut groups: StatusGroups, state: str, at: str, threads: str, stale_hours: u64) {
+fn assess_work(mut groups: StatusGroups, state: str, at: str, threads: str, stale_hours: f64) {
     let work = get(state, "work")
     let landings = items(get(state, "landings"))
     let decisions = items(get(state, "decisions"))
@@ -254,7 +254,7 @@ fn assess_work(mut groups: StatusGroups, state: str, at: str, threads: str, stal
             groups.waiting.push(status_line("dependency", id, "needs ${std.text.join(blockers, ", ")}"))
         }
         let checked = txt(row, "checkedAt")
-        if !checked.is_empty() && std.num.max(0, epoch(at) - epoch(checked)).to_u64() > std.num.min(stale_hours, std.u64.MAX / 3600) * 3600 {
+        if !checked.is_empty() && std.num.max(0, epoch(at) - epoch(checked)).to_f64() > stale_hours * 3600.0 {
             groups.attention.push(dated_line("stale", id, "not observed recently", checked))
         }
     }
@@ -349,7 +349,11 @@ fn nullable_json(value: str) -> str {
     if value.is_empty() { "null" } else { value.clone() }
 }
 
-pub fn assess(state: str, at: str, threads: str, stale_hours: u64) -> str {
+pub fn assess(state:str, at:str, threads:str, stale_hours:u64) -> str {
+    assess_hours(state, at, threads, stale_hours.to_f64())
+}
+
+pub fn assess_hours(state:str, at:str, threads:str, stale_hours:f64) -> str {
     let groups = StatusGroups {}
     assess_work(mut groups, state, at, threads, stale_hours)
     let held = assess_decisions(mut groups, state)

@@ -166,7 +166,12 @@ fn decision_update(mut state: str, args: Vec<str>, at: str) -> str fails { Refus
         fail Refused { message: "unknown decision command $cmd"}
     }
     upsert(mut state, "decisions", row)
-    if cmd == "reopen" { return "$id reopened" }
+    if cmd == "reopen" {
+        let affected: Vec<str> = []
+        for block in items(get(row,"blocks")) { affected.push(txt(block,"id")) }
+        let owners = if affected.is_empty() { "if any" } else { std.text.join(affected,", ") }
+        return "$id reopened\nMove any affected pending landing to --to cancelling before notifying owners ($owners). Confirm forge cancellation before withdrawal."
+    }
     if cmd == "escalate" { return "$id escalated (${arg(args, "--class")})" }
     "$id ${txt(row, "status")}"
 }
@@ -380,6 +385,12 @@ fn decision_choice(row: str, digest: str, line: str) -> str {
 }
 
 pub fn answer_pasted(mut state: str, text: str, source: str) -> str fails { Refused } {
+    pasted_result(mut state, text, source)?.message
+}
+
+pub struct PastedResult { message: str, partial: bool }
+
+pub fn pasted_result(mut state: str, text: str, source: str) -> PastedResult fails { Refused } {
     let saved: Vec<str> = []
     let notes: Vec<str> = []
     let next = state.clone()
@@ -422,5 +433,5 @@ pub fn answer_pasted(mut state: str, text: str, source: str) -> str fails { Refu
     state = move next
     let message = "${std.text.join(saved, ", ")} answered"
     for note in notes { message.push("\n$note") }
-    message
+    PastedResult { message, partial: !notes.is_empty() }
 }
