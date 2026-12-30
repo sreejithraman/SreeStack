@@ -520,7 +520,7 @@ function topologyView({Progress}) {
       }
     }
     const diagram = el(content,'section',null,'diagram')
-    el(diagram,'p',p.title+' · '+p.work.length+' work · '+agents.size+' agents','eyebrow')
+    el(diagram,'p',p.title+' · '+p.work.length+(p.work.length===1?' outcome':' outcomes')+' · '+agents.size+(agents.size===1?' agent':' agents'),'eyebrow')
     function connect(parent,label,target) {
       if (!target) return el(parent,'small',label)
       const jump = button(parent,label,()=>{
@@ -580,7 +580,7 @@ function draw() {
   const lists = queues(project?[project]:pages)
   document.title = 'Coordinator'
   for (const container of [scope,nav,content,tools]) container.replaceChildren()
-  const active = path==='#progress' && project?'#work':path.startsWith('#review/') || path==='#review'?'#reviews':
+  const active = path==='#progress' && project?'#work':(path.startsWith('#review/') || path==='#review')?'#reviews':
     views.has(path)?path:'#inbox'
   const bar = document.querySelector('#views')
   bar.replaceChildren()
