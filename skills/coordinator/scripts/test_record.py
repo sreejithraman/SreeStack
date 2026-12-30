@@ -297,6 +297,9 @@ class EventTests(RecordCase):
         need = decision(self.state, "W6-D1")
         prompt = (f'Decision "W6-D1" (revision {revision(need)}) in "{self.state["title"]}"\n'
                   f'Question: "{need["question"]}"\nI choose option 2: "{need["options"][1]["label"]}"\n')
+        for flags in [("--remember", "Rule", "--covers", "Class", "--picks", "Pick"),
+                      ("--covers", "Class"), ("--picks", "Pick"), ("--approval-id", "A1"), ("--expires", "2027-01-01")]:
+            self.refused("answer", "--pasted", "--source", "msg", *flags, stdin=prompt, message="approval --add")
         stale = prompt.replace(revision(need), "0000000000")
         self.refused("answer", "--pasted", "--source", "msg", stdin=stale, message="ask again: W6-D1")
         changed, after, _ = self.event("answer", "--pasted", "--source", "User message 18:05", stdin=prompt)
