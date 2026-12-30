@@ -122,7 +122,7 @@ Build provisionally on unmerged branches or reversible recommended options
 ([provisional work](../implement/references/provisional.md)); race two close options with
 [Swarm](../swarm/SKILL.md) when cheaper than waiting; deduplicate shared environment/tooling fixes
 into one support task; put missing logins or secrets in the Inbox. After a recurring or costly
-failure, fix later kickoffs or the environment.
+failure, fix later kickoffs or the environment. When Blood is available, record repeated attempts with `record.py failure`.
 
 Done when every ready outcome is running (or canary-gated) and every other outcome waits on a
 recorded dependency, Inbox decision, or blocker.

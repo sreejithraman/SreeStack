@@ -53,10 +53,30 @@ fn assess(facts: Facts) -> Assessment {
     Assessment { actions, verdict, changed }
 }
 
+@derive(std.Json)
+struct Failure {
+    kind: str, attempts: u64
+}
+
+fn recovery(failure: Failure) -> str {
+    if failure.kind == "approval" { return "await-approval" }
+    if failure.kind == "credentials" { return "use-credentials" }
+    if failure.kind == "unknown-owner" { return "reconcile-owner" }
+    if failure.attempts > 2 { return "escalate" }
+    if failure.kind == "provider" { return "retry-safe-read" }
+    if failure.kind == "ci" { return "return-to-owner" }
+    if failure.kind == "tooling" { return "coordinate-support" }
+    "escalate"
+}
+
 pub fn main() fails { std.sys.IoError, std.Malformed, std.json.Bad } {
     provide { std.sys.Host } {
         let input = std.sys.Stdio.read_all_bytes(std.u64.MAX)?.to_str()?
-        let facts = std.json.decode<Facts>(input)?
-        std.sys.Stdio.write_out(std.json.encode(assess(facts)))?
+        let args = std.os.args()
+        if args.len() == 1 && args[0] == "failure" {
+            std.sys.Stdio.write_out(std.json.encode(recovery(std.json.decode<Failure>(input)?)))?
+        } else {
+            std.sys.Stdio.write_out(std.json.encode(assess(std.json.decode<Facts>(input)?)))?
+        }
     }
 }
