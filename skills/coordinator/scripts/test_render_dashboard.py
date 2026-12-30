@@ -822,6 +822,7 @@ class CommandTests(unittest.TestCase):
         source = self.program.source
         for layout in (json.dumps(self.state), json.dumps(self.state, indent=4, ensure_ascii=False)):
             source.write_text(layout)
+            self.assertIn("not one value per line", invoke("validate", "--state", source, "--pictures").stderr)
             self.program.git("add", "program.json")
             self.program.git("commit", "-q", "-m", "wrong layout")
             failed = invoke("wait", "--state", source, "--on", "Release", "--event", "Approved")
@@ -890,7 +891,9 @@ class CommandTests(unittest.TestCase):
         self.program.write(self.state, "2026-11-02T16:00:00Z")
         self.assertNotEqual(invoke("render", "--state", self.program.source, "--page", str(page)).returncode, 0)
         commit("2026-11-02T17:00:00Z", "files")
-        self.assertEqual(invoke("render", "--state", self.program.source, "--page", str(page)).stdout.split(), ["behind"])
+        staged = invoke("render", "--state", self.program.source, "--page", str(page))
+        self.assertEqual(staged.stdout.split(), ["behind"])
+        self.assertIn(first, staged.stderr)
         self.assertEqual((page.parent / first).read_bytes(), b"\x89PNG first")
         self.assertIn(f'src="{first}"', page.with_name("command-center.next.html").read_text())
         page.with_name("command-center.next.html").replace(page)

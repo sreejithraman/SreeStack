@@ -346,6 +346,7 @@ esac
             return self.board()[0]
 
         key, old_key = [d["key"] for d in publish()["decisions"]]
+        self.assertFalse((folder.parent / "inbox-receipts").exists())
         self.program["decisions"].pop()
         self.program["decisions"].extend([
             dict(id="b", status="bounced", question="Premature?"),

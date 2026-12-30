@@ -3,6 +3,23 @@
 Read this when setting up or tuning a program's heartbeat, pausing or resuming a program, or
 migrating an older Chief-of-Staff program.
 
+## Upgrade existing programs
+
+Before replacing the old checkout on a host, build the new skill with `./build.sh` and
+run `bin/coordinator assess /absolute/path/record/program.json` on each active program.
+Compare its verdict with the committed record. Keep the previous checkout available
+until the new commands and scheduled prompts are verified.
+
+For each program you manage, check the task named by `grant.heartbeat` and any bound
+delivery task. Update only the old command in each saved prompt, in place. Use the
+absolute path to the installed skill's `bin/coordinator status --heartbeat` below
+and `bin/coordinator updates read` in the delivery prompt. Preserve the program path,
+chief ID, task IDs, thread bindings, timing, enabled state and delivery settings.
+Read the tasks back and check the next run of enabled tasks. Leave paused tasks paused.
+If the commands or bindings cannot be verified, restore the prior prompts and checkout
+together and report the gap. For the separate Inbox service follow the installation
+instructions in `hosting.md` during an authorized upgrade.
+
 ## Heartbeat
 
 In an ensemble only Operations runs this section. Set up one heartbeat at program start as a liveness backup (owner messages and PR watches act

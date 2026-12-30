@@ -257,7 +257,8 @@ class EventTests(RecordCase):
         page.mkdir()
         result = self.run_record("wait", "--on", "CI", "--event", "Done")
         self.assertEqual(self.commits()[0], "wait: CI")
-        self.assertIn("page:", result.stderr)
+        self.assertIn("page: blocked", result.stdout)
+        self.assertNotIn("page: behind", result.stdout)
         self.assertIn("committed: wait", result.stdout)
         self.assertNotIn("refused", result.stderr)
 
@@ -321,6 +322,9 @@ class EventTests(RecordCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn(f"ask again: {quick[1]['id']}", result.stdout)
         self.assertEqual([row["status"] for row in (decision(self.head(), row["id"]) for row in quick)], ["answered", "open"])
+
+    def test_wait_text_is_not_an_exit_code(self):
+        self.event("wait", "--on", "ask again: CI", "--event", "CI completes")
 
     def test_wait_adds_and_clears_one_entry(self):
         changed, after, _ = self.event("wait", "--on", "PR 44 review", "--event", "Review posts", "--work", "W1")
@@ -1042,7 +1046,7 @@ class VerdictCommandTests(RecordCase):
         first_seen_at = work(self.head(), "A")["owner"]["seen"]["at"]
 
         # Immediate second status with identical facts commits nothing and keeps timestamps.
-        self.run_record("status")
+        self.assertEqual(self.run_record("status", "--stale-hours", "0.5").returncode, 0)
         self.assertEqual(self.commits(), commits_after_first)
         self.assertEqual(work(self.head(), "A")["checkedAt"], first_checked)
         self.assertEqual(work(self.head(), "A")["owner"]["seen"]["at"], first_seen_at)
@@ -1600,6 +1604,8 @@ class LifecycleMutationTests(RecordCase):
         self.assertIn("reopened: User wants to revisit", row["rationale"])
         self.assertEqual(row["blocks"], [{"id": "W1", "phase": "landing"}])
         self.assertIn("reopened", result.stdout)
+        self.assertIn("--to cancelling", result.stdout)
+        self.assertIn("W1", result.stdout)
         self.refused("reopen", "--decision", resolved["id"], "--why", "Again", message="only a resolved or answered decision")
 
         _, after, _ = self.event("withdraw", "--decision", resolved["id"], "--why", "Superseded by W9")
