@@ -869,6 +869,26 @@ class ScrollTests(CommandCenterCase):
 
 
 class PrivateInboxTests(CommandCenterCase):
+    def test_running_expires_by_project_and_old_completions_do_not_flood_activity(self):
+        page = self.open_page(DESKTOP, """
+          const now=Date.now()/1000
+          window.projects=['a','b'].map(name=>({name,title:name,synced:now,decisions:[],work:[
+            {id:'live',title:'Latest',state:'building',activity:{agent:'Agent 1',state:'running',at:new Date().toISOString()}},
+            ...Array.from({length:201},(_,i)=>({id:String(i),title:'Past',state:'done',activity:{agent:'Agent 1'}}))]}))
+          window.fetch=async()=>({ok:true,json:async()=>structuredClone(projects)})
+        """)
+        page.click('#views a[href="#work"]')
+        self.assertIn('Latest', page.run("inspector.innerText"))
+        self.assertNotIn('Past', page.run("inspector.innerText"))
+        count = "document.querySelector('[data-metric=running] b').textContent"
+        self.assertEqual(page.run(count), '2')
+        page.run("projects[0].synced-=600;load()")
+        self.assertEqual(page.run(count), '1')
+        page.run("projects[0].synced+=600;load()")
+        self.assertEqual(page.run(count), '2')
+        page.run("projects[0].work[0].state='done';load()")
+        self.assertIn('Agent 1 · done', page.run("inspector.innerText"))
+
     def test_agent_filter_survives_renumbering(self):
         page = self.open_page(DESKTOP, """
           window.rows=[{id:'A',title:'Maps',state:'building',activity:{agent:'Agent 1',alias:'original',state:'running'}}]

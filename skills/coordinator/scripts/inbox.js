@@ -467,7 +467,7 @@ function recordActivity(before,after) {
     for (const w of p.work) {
       const prior = previous?.work.find(x=>x.id===w.id)
       const a = w.activity
-      if (!a && !prior) continue
+      if (!prior && (!a?.state || complete(w) || w.state==='scrapped')) continue
       const facts = row=>[row.state,row.blocked,agentKey(row.activity),row.activity?.state,row.activity?.approvals,row.activity?.updatedAt,
         row.activity?.model,row.activity?.durationMs,row.activity?.costUsd,row.activity?.stale]
       if (prior && JSON.stringify(facts(prior))===JSON.stringify(facts(w))) continue
@@ -679,6 +679,16 @@ function metric(id,label,value,route,project) {
   return cell
 }
 
+function activeAgents(p) {
+  return [...new Map(p.work.filter(w=>w.activity && !complete(w) && w.state!=='scrapped')
+    .map(w=>[agentKey(w.activity),w.activity])).values()]
+}
+
+function runningCount(projects) {
+  return projects.filter(p=>!Number.isFinite(p.synced) || Date.now()/1000-p.synced<360)
+    .flatMap(activeAgents).filter(a=>!a.stale && a.state==='running').length
+}
+
 function shell({Progress},project,active) {
   for (const pane of [rail,metrics,inspector]) pane.replaceChildren()
   if (!desktop.matches || !pages.length) return
@@ -700,10 +710,9 @@ function shell({Progress},project,active) {
   }
   const work = Progress.flatMap(p=>p.work.filter(w=>w.state!=='scrapped'))
   const decisions = Progress.flatMap(p=>p.decisions)
-  const agents = Progress.flatMap(p=>[...new Map(p.work.filter(w=>w.activity && !complete(w) && w.state!=='scrapped')
-    .map(w=>[w.activity.agent,w.activity])).values()])
+  const agents = Progress.flatMap(activeAgents)
   metric('needs','Needs you',decisions.filter(d=>!answerFor(d) || d.escalation && answerFor(d).sent).length,'#inbox',project)
-  metric('running','Running',agents.filter(a=>!a.stale && a.state==='running').length,'#work',project)
+  metric('running','Running',runningCount(Progress),'#work',project)
   metric('blocked','Blocked',work.filter(w=>!complete(w) && (w.blocked || w.held || w.blockedBy?.length)).length,'#topology',project)
   metric('reviews','Ready to review',work.filter(w=>['shown','in-review','ready'].includes(w.state) || complete(w) && !w.seen).length,'#reviews',project)
   const priced = agents.filter(a=>Number.isFinite(a.costUsd))
@@ -846,6 +855,11 @@ async function load(force=false) {
           }
         })
       })
+      const running = metrics.querySelector('[data-metric=running] b')
+      if (running) {
+        const scope = new URLSearchParams(location.hash.split('?')[1]).get('project')
+        running.textContent = runningCount(pages.filter(p=>!scope || p.name===scope))
+      }
       for (const time of content.querySelectorAll('time[data-observation]')) {
         const at = times.get(time.dataset.observation)
         if (!Date.parse(at)) continue
