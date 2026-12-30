@@ -203,7 +203,7 @@ section h3{flex:1}
 .drill b,.batch b{display:block;font-size:20px;letter-spacing:-.03em;line-height:1.15}
 .summary{display:block;color:var(--muted);margin-top:5px}
 .batch small{color:var(--finished);font-weight:700;display:block;margin-bottom:6px}
-.batch img{width:clamp(70px,15vw,124px);aspect-ratio:1.65;object-fit:cover;border-radius:8px}
+.batch>img{width:clamp(70px,15vw,124px);aspect-ratio:1.65;object-fit:cover;border-radius:8px}
 .drill>svg,.batch>svg{color:var(--muted)}
 footer{margin-top:var(--space-6);border-top:1px solid var(--quiet);display:flex;justify-content:flex-end}
 footer a,header a{display:inline-flex;align-items:center;min-height:var(--tap);color:var(--muted);font-size:var(--label);text-underline-offset:4px}
@@ -381,3 +381,17 @@ article>.more{margin-top:18px}
 .graph-details{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;overflow-wrap:anywhere}
 .graph-details .gate{color:var(--decision);font-weight:700}
 .graph-details .relation{text-align:left;min-height:36px}
+
+.project-icon,.model-icon{display:inline-grid;position:relative;place-items:center;vertical-align:-.22em;flex:none;width:1.35em;height:1.35em;margin-inline-end:.42em;line-height:1}
+.project-icon{border-radius:27%;overflow:hidden;background:#dae7ff;color:#234996}
+.project-icon::before{content:attr(data-initials);font-size:.69em;font-weight:700;letter-spacing:-.02em}
+.project-icon img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;border-radius:inherit;background:var(--canvas);max-height:none}
+.project-icon img[hidden]{display:none}
+.tone-1{background:#d1eee2;color:#145942}.tone-2{background:#ffe9b8;color:#704414}.tone-3{background:#eadfff;color:#523896}.tone-4{background:#ffdeda;color:#942f36}.tone-5{background:#caecf2;color:#135367}
+.model-icon svg{width:100%;height:100%}
+#projects .project-icon,#picker .project-icon{width:26px;height:26px;margin:0}
+#projects a>span:nth-last-of-type(1){flex:1;min-width:0}
+.graph-identity{display:flex;align-items:center;gap:6px;min-width:0}
+.graph-identity>span{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.graph-node .graph-identity{width:100%}
+.graph-identity :is(.project-icon,.model-icon){width:16px;height:16px;margin:0}

@@ -253,13 +253,14 @@ class InboxTest(unittest.TestCase):
         self.assertEqual(self.request("/board", Host="other.demo.ts.net:10443")[0], 403)
         self.assertEqual(self.request("/reply", {}, Origin="https://other.demo.ts.net:10443")[0], 403)
         for path, mime in (("/", "text/html"), ("/inbox.css", "text/css"), ("/components.html", "text/html"),
-                           ("/components.js", "text/javascript"), ("/gallery.js", "text/javascript"),
                            ("/inbox.js", "text/javascript")):
             status, headers, content = self.request(path)
             self.assertEqual(status, 200, path)
             self.assertEqual(headers.get_content_type(), mime)
             self.assertTrue(content)
             self.assertIn("'self'", headers["Content-Security-Policy"].split("style-src")[1].split(";")[0])
+        for retired in ("/components.js", "/gallery.js"):
+            self.assertEqual(self.request(retired)[0], 404)
         for name in ("Allo-Regular", "Allo-Bold"):
             _, headers, body = self.request("/type/" + name + ".woff2")
             self.assertEqual(headers.get_content_type(), "font/woff2")
@@ -328,6 +329,54 @@ echo "$OBSERVATION"
         self.assertEqual(changed["key"], a["key"])
         self.assertEqual(changed["replies"][0]["text"], "Please revise")
         self.assertEqual((self.home / "reads").read_text().splitlines(), ["read", "read"])
+
+    def test_private_logo_is_committed_content_and_keeps_work_versions(self):
+        state = self.home / ".local/state/coordinator/programs/project/record/program.json"
+
+        def run(command, *args):
+            result = self.cli(command, "--state", str(state), *args)
+            self.assertEqual(result.returncode, 0, result.stderr)
+
+        def snapshot():
+            result = self.cli("inbox-sync", "--local", DNS)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            return self.board()[0]
+
+        run("init", "--title", "Library", "--goal", "Browse", "--request", "Browse",
+            "--chief", "thread", "--hosting", URL)
+        run("work", "--id", "a", "--add", "--title", "Search", "--repo", "library", "--finish-line", "try")
+        initial = snapshot()
+        self.assertNotIn("logo", initial)
+        image = self.home / "private-name.PNG"
+        image.write_bytes(bytes.fromhex("89504e470d0a1a0a0000000d4948445200000001000000010804000000b51c0c02"
+                                       "0000000b4944415478da6364f80f00010501012718e3660000000049454e44ae426082"))
+        name = hashlib.sha256(image.read_bytes()).hexdigest()[:16] + ".png"
+        run("logo", "--image", str(image))
+        self.assertEqual(json.loads(state.read_text())["logo"], "files/" + name)
+        Program(state.parent, init=False).git("cat-file", "-e", "HEAD:files/" + name)
+        current = snapshot()
+        self.assertEqual(current["logo"], name)
+        self.assertNotIn(image.name, json.dumps(current))
+        self.assertEqual(self.request("/media/" + name)[2], image.read_bytes())
+        self.assertEqual(current["work"][0]["key"], initial["work"][0]["key"])
+        asset = state.parent / "files" / name
+        asset.write_bytes(b"changed")
+        self.assertNotIn("logo", snapshot())
+        asset.unlink()
+        self.assertNotIn("logo", snapshot())
+        run("logo", "--clear")
+        self.assertNotIn("logo", json.loads(state.read_text()))
+        self.assertNotIn("logo", snapshot())
+        image.write_bytes(b"not an image")
+        for bad in ("https://example.org/image.png", "../image.png", str(image.with_suffix(".svg")), str(image)):
+            self.assertNotEqual(self.cli("logo", "--state", str(state), "--image", bad).returncode, 0)
+        self.assertNotIn("logo", json.loads(state.read_text()))
+
+    def test_board_omits_invalid_logo_paths(self):
+        for name in ("../0123456789abcdef.png", "https://example.org/icon.png", "0123456789abcdef.mp4"):
+            self.program["logo"] = name
+            self.sync()
+            self.assertNotIn("logo", self.board()[0])
 
     def test_sync_uses_committed_chief_and_deduplicates_ack_retry(self):
         t3 = self.home / "t3"

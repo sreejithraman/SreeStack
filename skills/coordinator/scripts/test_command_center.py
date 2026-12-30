@@ -869,6 +869,29 @@ class ScrollTests(CommandCenterCase):
 
 
 class PrivateInboxTests(CommandCenterCase):
+    def test_icons_follow_project_and_model_without_remote_image_requests(self):
+        media = Path(site.name) / "media"
+        media.mkdir(exist_ok=True)
+        (media / "0123456789abcdef.png").write_bytes(tiny_png(125))
+        page = self.open_page(DESKTOP, """
+          window.fetch=async()=>({ok:true,json:async()=>[
+            {name:'atlas',title:'Atlas',logo:'0123456789abcdef.png',decisions:[],
+              work:['claude-sonnet-4','gpt-6.3-astra','gemini-3','unknown'].map((model,i)=>({
+                id:String(i),title:'Map '+i,state:'building',activity:{agent:'Agent '+i,state:'running',model}}))},
+            {name:'reader',title:'Photo Reader',logo:'https://invalid.example/icon.png',work:[],decisions:[]}]})
+        """)
+        self.assertEqual(page.run("document.querySelector('#projects .project-icon img')?.getAttribute('src')"), '/media/0123456789abcdef.png')
+        self.assertEqual(page.run("""const logo=document.querySelector('#projects .project-icon img')
+            logo.decode().then(()=>logo.naturalWidth)"""), 1)
+        self.assertEqual(page.run("document.querySelector('#projects a:last-of-type .project-icon').dataset.initials"), 'PR')
+        self.assertFalse(page.run("!!document.querySelector('img[src^=http]')"))
+        page.click('#views a[href="#work"]')
+        for zone in ('.outcome', '.observations'):
+            self.assertEqual(page.run(f"[...document.querySelectorAll('{zone} .model-icon')].map(n=>n.dataset.model).sort()"), ['claude','codex','gemini'])
+        page.click('#views a[href="#topology"]')
+        self.assertEqual(page.run("document.querySelectorAll('.graph-node .project-icon').length"), 4)
+        self.assertEqual(page.run("document.querySelectorAll('.graph-node .model-icon').length"), 3)
+
     def test_running_expires_by_project_and_old_completions_do_not_flood_activity(self):
         page = self.open_page(DESKTOP, """
           const now=Date.now()/1000
@@ -882,11 +905,11 @@ class PrivateInboxTests(CommandCenterCase):
         self.assertNotIn('Past', page.run("inspector.innerText"))
         count = "document.querySelector('[data-metric=running] b').textContent"
         self.assertEqual(page.run(count), '2')
-        page.run("projects[0].synced-=600;load()")
+        page.run("projects[0].synced-=600;Coordinator.load()")
         self.assertEqual(page.run(count), '1')
-        page.run("projects[0].synced+=600;load()")
+        page.run("projects[0].synced+=600;Coordinator.load()")
         self.assertEqual(page.run(count), '2')
-        page.run("projects[0].work[0].state='done';load()")
+        page.run("projects[0].work[0].state='done';Coordinator.load()")
         self.assertIn('Agent 1 · done', page.run("inspector.innerText"))
 
     def test_agent_filter_survives_renumbering(self):
@@ -895,10 +918,10 @@ class PrivateInboxTests(CommandCenterCase):
           window.fetch=async()=>({ok:true,json:async()=>[{name:'a',title:'Atlas',decisions:[],work:structuredClone(rows)}]})
         """)
         page.click('#views a[href="#work"]')
-        page.run("const picker=document.querySelector('.agent-picker');picker.selectedIndex=1;picker.onchange()")
+        page.run("const picker=document.querySelector('.agent-picker');picker.selectedIndex=1;picker.dispatchEvent(new Event('change',{bubbles:true}))")
         page.run("""rows[0].activity.agent='Agent 2'
             rows.unshift({id:'B',title:'Other',state:'building',activity:{agent:'Agent 1',alias:'new',state:'idle'}})
-            load()""")
+            Coordinator.load()""")
         self.assertIn('Agent 2 · running', page.run("inspector.innerText"))
         self.assertNotIn('Other', page.run("inspector.innerText + document.querySelector('.outcome').innerText"))
         page.run("document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'/',bubbles:true}))")
@@ -943,7 +966,7 @@ class PrivateInboxTests(CommandCenterCase):
         self.assertEqual(page.run("document.activeElement.dataset.work"), "A")
         page.run("document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}))")
         self.assertEqual(page.run("document.activeElement.dataset.work"), "B")
-        page.run("load(true)")
+        page.run("Coordinator.load(true)")
         self.assertEqual(page.run("document.activeElement.dataset.work"), "B")
         start = page.run("document.querySelector('.graph-scale').textContent")
         page.click('[aria-label="Zoom in"]')
@@ -973,13 +996,13 @@ class PrivateInboxTests(CommandCenterCase):
         page = self.review_workspace_page((1320,860))
         page.click('#views a[href="#reviews"]')
         page.click('.review-queue button:nth-child(2)')
-        page.run("board[0].work[1].key='b2';board[0].work[1].diff='+replacement';load()")
+        page.run("board[0].work[1].key='b2';board[0].work[1].diff='+replacement';Coordinator.load()")
         self.assertNotIn('+replacement', page.text())
         self.assertFalse(page.run("!!document.querySelector('.review-mark')"))
         page.click('.refresh-review')
         self.assertIn('+replacement', page.text())
         self.assertTrue(page.run("!!document.querySelector('.review-mark')"))
-        page.run("board[0].work.pop();load()")
+        page.run("board[0].work.pop();Coordinator.load()")
         self.assertIn('Export', page.run("document.querySelector('.review-sheet h3').innerText"))
         self.assertFalse(page.run("!!document.querySelector('.review-mark')"))
         page.click('.refresh-review')
@@ -993,7 +1016,7 @@ class PrivateInboxTests(CommandCenterCase):
         self.assertFalse(page.run("!!document.querySelector('.patch pre b,.review-mark')"))
         page.click('#inspector .feedback summary')
         page.run("""const draft=document.querySelector('#inspector textarea')
-                    draft.value='Check retries';draft.dispatchEvent(new Event('input'))""")
+                    draft.value='Check retries';draft.dispatchEvent(new Event('input',{bubbles:true}))""")
         page.click('.review-queue button:nth-child(2)')
         self.assertIn('Export', page.run("document.querySelector('.review-sheet h3').innerText"))
         self.assertEqual(page.run("document.querySelector('.review-sheet .resource').href"), 'https://example.org/demo')
@@ -1014,7 +1037,7 @@ class PrivateInboxTests(CommandCenterCase):
         page.run("""const sheet=document.querySelector('.review-sheet')
                     for(const [type,x] of [['touchstart',55],['touchend',215]]){
                       const finger=new Touch({identifier:1,target:sheet,clientX:x,clientY:140})
-                      sheet.dispatchEvent(new TouchEvent(type,{touches:type==='touchstart'?[finger]:[],changedTouches:[finger]}))
+                      sheet.dispatchEvent(new TouchEvent(type,{bubbles:true,touches:type==='touchstart'?[finger]:[],changedTouches:[finger]}))
                     }""")
         self.assertIn('Sync', page.run("document.querySelector('.review-sheet h3').innerText"))
         self.assertTrue(page.run("document.body.scrollWidth<=innerWidth"))
@@ -1120,13 +1143,14 @@ class PrivateInboxTests(CommandCenterCase):
         page.click('#views a[href="#work"]')
         self.assertIn('Agent 1 · running', page.text())
         self.assertIn('Waiting on Build', page.text())
-        page.run("board[0].work[0].activity.state='idle';load()")
+        page.run("board[0].work[0].activity.state='idle';Coordinator.load()")
         self.assertIn('Agent 1 · idle', page.text())
         self.assertTrue(page.run("document.body.scrollWidth<=innerWidth"))
 
     def test_view_inbox_filters_decisions_and_preserves_scope(self):
         page = self.recommendation_page()
-        page.run("navigate('#inbox?project=app')")
+        page.click('#scope button')
+        page.click('#picker div:last-child button:nth-child(2)')
         self.assertEqual(page.run("document.querySelector('#views [aria-current]')?.hash"), "#inbox?project=app")
         page.click('#focus-confirm')
         self.assertIn("Publish?", page.text())
@@ -1143,7 +1167,7 @@ class PrivateInboxTests(CommandCenterCase):
         self.set_up_site()
         scripts = Path(__file__).parent
         shutil.copytree(scripts / "type", self.page_file.parent / "type")
-        for asset in ("inbox.js", "components.js", "inbox.css", "components.html", "gallery.js"):
+        for asset in ("inbox.js", "inbox.css", "components.html"):
             shutil.copy(scripts / asset, self.page_file.parent)
         html = (scripts / "inbox.html").read_text()
         self.page_file.write_text(html)
@@ -1217,7 +1241,7 @@ class PrivateInboxTests(CommandCenterCase):
           card.options[0].image='files/other.png'
           card.options[1].image='files/grid.png'
           card.media=['both.png','other.png','grid.png'].map(file=>({file,caption:file}))
-          load()
+          Coordinator.load()
         """)
         page.click('.accept-all')
         self.assertEqual(page.run("[...document.querySelectorAll('#recommendations img')].map(i=>i.getAttribute('src'))"),
@@ -1229,7 +1253,7 @@ class PrivateInboxTests(CommandCenterCase):
 
     def test_cancel_batch_stops_playback_and_allows_refresh(self):
         page = self.recommendation_page()
-        page.run("projects[0].decisions[0].media=[{file:'demo.mp4'}];load()")
+        page.run("projects[0].decisions[0].media=[{file:'demo.mp4'}];Coordinator.load()")
         page.click('.accept-all')
         page.run("""
           const video = document.querySelector('#recommendations video')
@@ -1246,16 +1270,16 @@ class PrivateInboxTests(CommandCenterCase):
             document.querySelector('#recommendations .cancel').click()
           })
         """)
-        page.run("projects[0].decisions[0].question='Refreshed?';load()")
+        page.run("projects[0].decisions[0].question='Refreshed?';Coordinator.load()")
         self.assertTrue(page.run("video.paused"))
         self.assertIn('Refreshed?', page.text())
 
     def test_later_survives_enabling_batch_review(self):
         page = self.recommendation_page()
-        page.run("delete projects[0].decisions[0].batchChoice;load()")
+        page.run("delete projects[0].decisions[0].batchChoice;Coordinator.load()")
         page.click('.message')
         page.click('.later')
-        page.run("projects[0].decisions[0].batchChoice=1;load()")
+        page.run("projects[0].decisions[0].batchChoice=1;Coordinator.load()")
         page.click('.accept-all')
         self.assertNotIn('Grid', page.run("document.querySelector('#recommendations').innerText"))
         self.assertIn('Accept 2', page.run("document.querySelector('#recommendations').innerText"))
@@ -1264,7 +1288,7 @@ class PrivateInboxTests(CommandCenterCase):
         page = self.recommendation_page()
         page.click('.message')
         page.click('.ask')
-        page.run("const t=document.querySelector('textarea');t.value='Draft';t.dispatchEvent(new Event('input'))")
+        page.run("const t=document.querySelector('textarea');t.value='Draft';t.dispatchEvent(new Event('input',{bubbles:true}))")
         page.click('.accept-all')
         self.assertNotIn('Grid', page.run("document.querySelector('#recommendations').innerText"))
         page.run("localStorage.setItem('coordinator-later/app/b','1')")
@@ -1275,7 +1299,8 @@ class PrivateInboxTests(CommandCenterCase):
 
     def test_batch_respects_scope_later_unsent_choices_and_stale_conflict(self):
         page = self.recommendation_page()
-        page.run("navigate('#inbox?project=app')")
+        page.click('#scope button')
+        page.click('#picker div:last-child button:nth-child(2)')
         page.click('.message')
         page.click('.later')
         page.click('.accept-all')
@@ -1286,7 +1311,9 @@ class PrivateInboxTests(CommandCenterCase):
         page.click('.choice label')
         page.click('.back')
         self.assertFalse(page.run("!!document.querySelector('.accept-all')"))
-        page.run("navigate('#inbox');window.rejectBatch=true")
+        page.click('#scope button')
+        page.click('#picker div:last-child button:first-child')
+        page.run('window.rejectBatch=true')
         page.click('.accept-all')
         page.click('#recommendations .primary')
         self.assertEqual(page.run("picks[0].picks"), [['book','c']])
@@ -1314,7 +1341,7 @@ class PrivateInboxTests(CommandCenterCase):
         page.click('.message')
         page.click('.back')
         page.click('#scope button')
-        page.run("let q=document.querySelector('#picker input');q.value='Sec';q.dispatchEvent(new Event('input'))")
+        page.run("let q=document.querySelector('#picker input');q.value='Sec';q.dispatchEvent(new Event('input',{bubbles:true}))")
         page.click('#picker div:last-child button')
         self.assertIn("No decisions waiting", page.text())
         self.assertNotIn("Library", page.text())
@@ -1334,13 +1361,13 @@ class PrivateInboxTests(CommandCenterCase):
         page.reload()
         self.assertIn('Later', page.text())
         self.assertIn('No new decisions', page.text())
-        page.run("board[0].decisions[0].key='v2'; load()")
+        page.run("board[0].decisions[0].key='v2'; Coordinator.load()")
         self.assertIn('Needs you', page.text())
         page.click('[aria-label="History"]')
         self.assertIn('Paper', page.text())
         self.assertIn('Awaiting application', page.text())
         self.assertIn('Allo', page.text())
-        page.run("const input=document.querySelector('#content input');input.value='font';input.dispatchEvent(new Event('input'))")
+        page.run("const input=document.querySelector('#content input');input.value='font';input.dispatchEvent(new Event('input',{bubbles:true}))")
         self.assertIn('Allo', page.text())
         self.assertNotIn('Paper', page.text())
         page.click('[aria-label="Search"]')
@@ -1387,7 +1414,7 @@ class PrivateInboxTests(CommandCenterCase):
           }
         """)
         page.click('[aria-label="Search"]')
-        page.run("const q=document.querySelector('#content input');q.value='missing';q.oninput()")
+        page.run("const q=document.querySelector('#content input');q.value='missing';q.dispatchEvent(new Event('input',{bubbles:true}))")
         page.click('.back')
         page.click('.history-link')
         self.assertIn('Cover?', page.text())
@@ -1421,7 +1448,7 @@ class PrivateInboxTests(CommandCenterCase):
           window.fetch=async()=>({ok:true,json:async()=>structuredClone(board)})
         """)
         page.click('details.saved summary')
-        page.run("board[0].decisions=[{id:'new',key:'new',question:'Publish?'}];board[0].synced=Date.now()/1000;load()")
+        page.run("board[0].decisions=[{id:'new',key:'new',question:'Publish?'}];board[0].synced=Date.now()/1000;Coordinator.load()")
         self.assertNotIn('Synced just now', page.text())
         page.click('#stamp button')
         self.assertIn('Publish?', page.text())
@@ -1441,7 +1468,7 @@ class PrivateInboxTests(CommandCenterCase):
           window.field=document.querySelector('textarea')
           field.focus()
           field.value='Question'
-          field.dispatchEvent(new Event('input'))
+          field.dispatchEvent(new Event('input',{bubbles:true}))
           window.changed=new Promise(resolve=>window.addEventListener('storage',()=>resolve(true),{once:true}))
           true
         """)
@@ -1478,7 +1505,7 @@ class PrivateInboxTests(CommandCenterCase):
         self.assertFalse(page.run("!!document.querySelector('.batch,.seen,[data-batch]')"))
         self.assertIn('No decisions waiting', page.text())
         self.assertTrue(page.run("work.every(w=>w.seen)"))
-        page.run("work[0].key='updated';work[0].seen=false;load()")
+        page.run("work[0].key='updated';work[0].seen=false;Coordinator.load()")
         self.assertEqual(page.run("document.querySelector('.batch b').innerText"), 'First')
 
     def test_delayed_refresh_after_ask_protects_follow_up_until_explicit_refresh(self):
@@ -1502,7 +1529,7 @@ class PrivateInboxTests(CommandCenterCase):
           window.followUp=document.querySelector('textarea')
           followUp.focus()
           followUp.value='What about timing?'
-          followUp.dispatchEvent(new Event('input'))
+          followUp.dispatchEvent(new Event('input',{bubbles:true}))
           resume()
         """)
         self.assertTrue(page.run("document.activeElement===followUp && followUp.value==='What about timing?'"))
@@ -1529,14 +1556,14 @@ class PrivateInboxTests(CommandCenterCase):
           }
         """)
         page.click('.message')
-        page.run("load()")
+        page.run("Coordinator.load()")
         page.click('.actions .primary')
         self.assertIn('Offline', page.text())
         self.assertIn('Saved', page.text())
         page.click('.message')
         self.assertIn('Wait', page.run("document.querySelector('.reply').innerText"))
         self.assertFalse(page.run("!!document.querySelector('.actions button,textarea,.choice input:enabled')"))
-        page.run("window.offline=false;load()")
+        page.run("window.offline=false;Coordinator.load()")
         self.assertIn('Sent to T3', page.text())
         self.assertNotIn('Offline', page.text())
         self.assertEqual(page.run("posts"), 1)
@@ -1548,12 +1575,12 @@ class PrivateInboxTests(CommandCenterCase):
             ok:true,json:async()=>[{name:'app',title,synced:100,work:[],decisions:[{key:'a',question:title}]}]
           })))
         """)
-        page.run("load();requests[0]('First');true")
+        page.run("Coordinator.load();requests[0]('First');true")
         self.assertIn('First', page.text())
         self.assertEqual(page.run('requests.length'), 1)
-        page.run("load();load();requests[1]('Second');true")
+        page.run("Coordinator.load();Coordinator.load();requests[1]('Second');true")
         self.assertIn('Second', page.text())
-        page.run("load();load(true);requests[3]('Newest');true")
+        page.run("Coordinator.load();Coordinator.load(true);requests[3]('Newest');true")
         page.run("requests[2]('Older');true")
         self.assertIn('Newest', page.text())
         self.assertNotIn('Older', page.text())
@@ -1618,7 +1645,7 @@ class PrivateInboxTests(CommandCenterCase):
         """)
         page.click('.message')
         page.click('.choice:last-child label')
-        page.run("board[1].next='Build';document.activeElement.blur();load()")
+        page.run("board[1].next='Build';document.activeElement.blur();Coordinator.load()")
         self.assertEqual(page.run("document.querySelector('.actions .primary').innerText"), 'List')
         page.click('.later')
         self.assertIn("Review 1", page.text())
@@ -1654,7 +1681,7 @@ class PrivateInboxTests(CommandCenterCase):
         self.assertEqual(page.run("document.querySelector('details video').preload"), 'none')
         page.click('details.more summary')
         self.assertIn('Synced', page.run("document.querySelector('details.more').innerText"))
-        page.run("window.lastSync=Date.UTC(2026,2,4)/1000;load()")
+        page.run("window.lastSync=Date.UTC(2026,2,4)/1000;Coordinator.load()")
         self.assertIn('2026', page.run("document.querySelector('details.more').innerText"))
 
     def test_progress_distinguishes_preview_and_completed_projects_at_a_glance(self):
@@ -1728,7 +1755,7 @@ class PrivateInboxTests(CommandCenterCase):
         page.run("window.confirm=()=>{window.warned=true;return false}")
         page.click('.choice label')
         page.click('.actions .primary')
-        self.assertTrue(page.run('window.warned && !busy'))
+        self.assertTrue(page.run("window.warned && !document.querySelector('#content').inert"))
 
     def test_visual_choice_has_its_own_evidence_and_submit_advances_without_claiming_application(self):
         page = self.open_page(PHONE, """
@@ -1789,10 +1816,10 @@ class PrivateInboxTests(CommandCenterCase):
           }]})
         """)
         page.click('.message')
-        page.run("let t=document.querySelector('textarea');t.value='Yes';t.dispatchEvent(new Event('input'))")
-        page.run("items[0].key='new-version';load()")
+        page.run("let t=document.querySelector('textarea');t.value='Yes';t.dispatchEvent(new Event('input',{bubbles:true}))")
+        page.run("items[0].key='new-version';Coordinator.load()")
         self.assertEqual(page.run("document.querySelector('textarea').value"), "")
-        page.run("items.shift();load()")
+        page.run("items.shift();Coordinator.load()")
         self.assertFalse(page.run("!!document.querySelector('textarea')"))
         self.assertEqual(page.run("location.hash"), "#inbox")
         self.assertIn("Second", page.text())
@@ -1862,7 +1889,7 @@ class PrivateInboxTests(CommandCenterCase):
         self.assertEqual(page.run("document.querySelector('figure').offsetWidth"), page.run("document.querySelector('#content').offsetWidth"))
         page.reload()
         self.assertEqual(page.run("document.querySelector('#content h2').textContent"), "First")
-        page.run("let t=document.querySelector('textarea');t.value='Explain';t.dispatchEvent(new Event('input'))")
+        page.run("let t=document.querySelector('textarea');t.value='Explain';t.dispatchEvent(new Event('input',{bubbles:true}))")
         page.click('[aria-label="Next"]')
         self.assertEqual(page.run("document.querySelector('#content h2').textContent"), "Second")
         page.click('[aria-label="Previous"]')

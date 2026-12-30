@@ -7,6 +7,8 @@ material keeps the terms listed below; the root license does not replace them.
 
 | Source | Bundled material | Notice |
 | --- | --- | --- |
+| Meta Platforms | React, React DOM and Scheduler in Coordinator | [MIT](skills/coordinator/licenses/react.txt) |
+| LobeHub | Coordinator Claude, Codex and Gemini icons | [MIT](skills/coordinator/licenses/lobe-icons.txt) |
 | Josh Puckett and The Inter Project Authors | Coordinator Allo Regular and Bold | [SIL OFL 1.1](skills/coordinator/scripts/type/Allo-OFL.txt) |
 | Block / Matt McKenna | mac-work dependency lifecycle patch | [Apache-2.0](skills/mac-work/licenses/agent-task-queue.txt); [modifications](skills/mac-work/NOTICE.md) |
 | Savi Singh / minor-inventions Morse | prototype concept-divergence reference and ui-design art-direction reference additions | [MIT](licenses/minor-inventions-morse.txt) |

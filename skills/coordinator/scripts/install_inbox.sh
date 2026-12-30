@@ -27,7 +27,7 @@ on_peer tailscale serve status --json | jq -e --arg host "$dns:10443" '
 [[ -f $binary ]] || { echo "Supply a native Linux server binary" >&2; exit 1; }
 stage=$(on_peer "umask 077; command -v sqlite3 >/dev/null && mkdir -p $base/media && mktemp -d $base/release.XXXXXXXX")
 [[ $stage =~ ^\.local/state/sreestack-inbox/release\.[a-zA-Z0-9]+$ ]]
-assets=(inbox.html components.html inbox.css components.js inbox.js gallery.js type)
+assets=(inbox.html components.html inbox.css inbox.js type)
 if [[ $self == "$dns" ]]; then
   cp "$binary" "$HOME/$stage/coordinator"
   cp -r "${assets[@]}" "$HOME/$stage/"

@@ -16,6 +16,19 @@ test "validate accepts a minimal record and rejects unknown fields and invalid d
     assert (try validate(state)).is_err()
 }
 
+test "project logo paths accept only content-named PNG and WebP files in the record" {
+    let state = sample_record()
+    for ext in ["png","webp"] {
+        set(mut state, "logo", "files/0123456789abcdef.$ext")
+        validate(state)?
+    }
+    for path in ["../files/0123456789abcdef.png","https://example.org/icon.png",
+        "files/0123456789abcdef.svg","files/bad.webp","files/0123456789abcdef.png/other"] {
+        set(mut state, "logo", path)
+        assert (try validate(state)).is_err()
+    }
+}
+
 priv fn planned_record(id: str) -> str {
     let row = r#"{"title":"Feature","kind":"outcome","repo":"app","state":"planned","finishLine":"land","checkedAt":"2026-12-31T00:01:02.345+05:30"}"#
     set(mut row, "id", id)

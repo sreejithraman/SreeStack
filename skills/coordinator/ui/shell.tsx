@@ -1,0 +1,283 @@
+import { useEffect, useRef, useState } from 'react'
+import { answerFor, complete, Control, Icon, syncTime } from './shared'
+import { ProjectIcon } from './identity'
+import { activeAgents, runningCount, usd } from './work'
+import { reviewRows, stepReview } from './reviews'
+import { currentProject, navigate, suffix } from './routes'
+import { useBoard } from './board'
+import type { Project } from './types'
+
+const views = ['Inbox', 'Work', 'Reviews', 'Topology']
+const routeFor = (label: string) => '#' + label.toLowerCase()
+type Scope = { project?: Project; active: string }
+
+function Picker({ project, active }: Scope) {
+  const { pages } = useBoard()
+  const dialog = useRef<HTMLDialogElement>(null)
+  const [query, setQuery] = useState('')
+  const name = project?.title || 'All projects'
+  const options = [undefined, ...pages].filter((p) =>
+    (p?.title || 'All projects').toLowerCase().includes(query.trim().toLowerCase())
+  )
+  const label = (
+    <>
+      {project && <ProjectIcon project={project} />}
+      {name}
+    </>
+  )
+  return (
+    <div id="scope">
+      {pages.length > 0 && (!project || pages.length > 1) ? (
+        <button
+          aria-label={'Switch from ' + name}
+          onClick={() => {
+            setQuery('')
+            dialog.current!.showModal()
+            dialog.current!.querySelector('input')!.focus()
+          }}
+        >
+          {label}
+          <Icon name="down" />
+        </button>
+      ) : (
+        label
+      )}
+      <dialog id="picker" ref={dialog} aria-label="Switch project">
+        <div className="row">
+          <h3>Jump to</h3>
+          <Control label="Close" symbol="close" onClick={() => dialog.current?.close()} />
+        </div>
+        <input
+          type="search"
+          placeholder="Find a project"
+          aria-label="Find a project"
+          value={query}
+          onInput={(e) => setQuery(e.currentTarget.value)}
+        />
+        <div>
+          {options.map((p) => (
+            <button key={p?.name ?? ''} onClick={() => navigate(active + suffix(p))}>
+              {p && <ProjectIcon project={p} />}
+              {p?.title || 'All projects'}
+              {p === project && <Icon name="check" />}
+            </button>
+          ))}
+          {!options.length && <p>No matches</p>}
+        </div>
+      </dialog>
+    </div>
+  )
+}
+
+function Rail({ project, active }: Scope) {
+  const { pages } = useBoard()
+  return (
+    <>
+      <h2>Projects</h2>
+      {[undefined, ...pages].map((p) => {
+        const count = (p ? [p] : pages).reduce(
+          (n, x) => n + x.decisions.filter((d) => !answerFor(d)).length,
+          0
+        )
+        return (
+          <a key={p?.name ?? ''} href={active + suffix(p)} aria-current={p === project ? 'page' : undefined}>
+            {p && <ProjectIcon project={p} />}
+            <span>{p?.title || 'All projects'}</span>
+            {count > 0 && <b title="Unanswered">{count}</b>}
+          </a>
+        )
+      })}
+      <div className="shortcuts">
+        <small>Keyboard</small>
+        {Object.entries({ '1 – 4': 'Switch view', 'J / K': 'Next / previous', '/': 'Search' }).map(
+          ([key, label]) => (
+            <div key={key}>
+              <kbd>{key}</kbd>
+              <span>{label}</span>
+            </div>
+          )
+        )}
+      </div>
+    </>
+  )
+}
+
+function Metrics({ projects, project }: { projects: Project[]; project?: Project }) {
+  const work = projects.flatMap((p) => p.work.filter((w) => w.state !== 'scrapped'))
+  const decisions = projects.flatMap((p) => p.decisions)
+  const agents = projects.flatMap(activeAgents)
+  const priced = agents.filter((a) => Number.isFinite(a.costUsd))
+  const total = priced.reduce((sum, a) => sum + a.costUsd!, 0)
+  const cost = !priced.length
+    ? 'Unavailable'
+    : projects.length > 1
+      ? 'By project'
+      : usd.format(total) + (priced.length < agents.length ? ' partial' : '')
+  const cells = [
+    [
+      'needs',
+      'Needs you',
+      decisions.filter((d) => !answerFor(d) || (d.escalation && answerFor(d)?.sent)).length,
+      '#inbox',
+    ],
+    ['running', 'Running', runningCount(projects), '#work'],
+    [
+      'blocked',
+      'Blocked',
+      work.filter((w) => !complete(w) && (w.blocked || w.held || w.blockedBy?.length)).length,
+      '#topology',
+    ],
+    ['reviews', 'Ready to review', reviewRows({ Progress: projects }).length, '#reviews'],
+    ['cost', 'Agent cost', cost, '#work'],
+  ] as const
+  return cells.map(([id, label, value, route]) => (
+    <a
+      key={id}
+      data-metric={id}
+      href={route + suffix(project)}
+      title={
+        id === 'cost'
+          ? 'Reported costs for active threads only. Select one project to see its subtotal.'
+          : undefined
+      }
+    >
+      <span>{label}</span>
+      <b>{value}</b>
+    </a>
+  ))
+}
+
+function useKeyboard() {
+  const { wide, busy, pages } = useBoard()
+  useEffect(() => {
+    if (!wide || busy) return
+    function handle(event: KeyboardEvent) {
+      if (
+        event.defaultPrevented ||
+        event.isComposing ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.altKey ||
+        event.shiftKey ||
+        (event.target instanceof Element &&
+          event.target.closest('input,textarea,select,[contenteditable]')) ||
+        document.querySelector('dialog[open]')
+      )
+        return
+      const key = event.key
+      const scope = suffix(currentProject(pages))
+      if (/^[1-4]$/.test(key)) navigate(routeFor(views[Number(key) - 1]) + scope)
+      else if (key === '/') navigate('#search' + scope)
+      else if (key === 'j' || key === 'k') {
+        const delta = key === 'j' ? 1 : -1
+        if (stepReview(delta)) {
+          event.preventDefault()
+          return
+        }
+        const pager = document.querySelector<HTMLButtonElement>(
+          'nav [aria-label="' + (delta > 0 ? 'Next' : 'Previous') + '"]'
+        )
+        if (pager) pager.click()
+        else {
+          const rows = [
+            ...document.querySelectorAll<HTMLElement>('#content .message,#content .outcome'),
+          ].filter((row) => row.offsetWidth)
+          if (!rows.length) return
+          const index = rows.findIndex((row) => row.contains(document.activeElement))
+          const next =
+            rows[index < 0 ? (delta > 0 ? 0 : rows.length - 1) : (index + delta + rows.length) % rows.length]
+          if (!next.matches('a')) next.tabIndex = -1
+          next.focus()
+          next.scrollIntoView({ block: 'nearest' })
+        }
+      } else return
+      event.preventDefault()
+    }
+    document.addEventListener('keydown', handle)
+    return () => document.removeEventListener('keydown', handle)
+  }, [wide, busy, pages])
+}
+
+export function Shell({ project, active, path, projects }: Scope & { path: string; projects: Project[] }) {
+  const { pages, busy, wide } = useBoard()
+  useKeyboard()
+  const show = wide && pages.length > 0
+  const context =
+    !['#work', '#topology'].includes(path) &&
+    (path !== '#reviews' || !reviewRows({ Progress: projects }).length)
+  return (
+    <>
+      <header>
+        <h1>
+          <a href="#inbox">Coordinator</a>
+        </h1>
+        <Picker
+          project={project}
+          active={['#history', '#search', '#confirm'].includes(path) ? path : active}
+        />
+        <div id="tools">
+          {['Search', 'History'].map((label) => (
+            <Control
+              key={label}
+              label={label}
+              symbol={label.toLowerCase()}
+              onClick={() => navigate(routeFor(label) + suffix(project))}
+            >
+              <span>{label}</span>
+            </Control>
+          ))}
+        </div>
+      </header>
+      <aside id="projects" aria-label="Projects">
+        {show && <Rail project={project} active={active} />}
+      </aside>
+      <div id="metrics" aria-label="Project summary">
+        {show && <Metrics projects={projects} project={project} />}
+      </div>
+      <aside id="inspector" aria-label="Context" inert={busy}>
+        {show && context && (
+          <>
+            <h2>{project?.title || 'Across projects'}</h2>
+            {projects.map((p) => (
+              <div className="briefing" key={p.name}>
+                {!project && (
+                  <a href={'#progress' + suffix(p)}>
+                    <ProjectIcon project={p} />
+                    {p.title}
+                  </a>
+                )}
+                {project && p.goal && <p>{p.goal}</p>}
+                {p.next && (
+                  <>
+                    <strong>Next</strong>
+                    <p>{p.next}</p>
+                  </>
+                )}
+                {p.synced != null && <time data-project={p.name}>{syncTime(p)}</time>}
+              </div>
+            ))}
+          </>
+        )}
+      </aside>
+      <div id="views" role="navigation" aria-label="Command center">
+        {views.map((label) => {
+          const route = routeFor(label)
+          return (
+            <a
+              key={route}
+              href={route + suffix(project)}
+              aria-current={route === active ? 'page' : undefined}
+              onClick={(e) => {
+                if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return
+                e.preventDefault()
+                navigate(e.currentTarget.hash)
+              }}
+            >
+              {label}
+            </a>
+          )
+        })}
+      </div>
+    </>
+  )
+}

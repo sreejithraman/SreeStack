@@ -1,0 +1,258 @@
+import { Fragment, useState, type ReactNode } from 'react'
+import { ProjectIcon } from './identity'
+import { messageURL, navigate, queueName, suffix } from './routes'
+import { decisionTime, Icon, MessageRow, ProjectRow, recording } from './shared'
+import type { Batch, Entry, Lists, Project } from './types'
+
+type Scope = { project?: Project; selected?: string }
+
+export function Messages({ list, project, selected }: Scope & { list: Entry[] }) {
+  return (
+    <div className="messages">
+      {list.map(({ id, p, d }) => (
+        <MessageRow
+          key={id}
+          p={p}
+          d={d}
+          current={id === selected}
+          url={messageURL(id, project)}
+          onClick={(event) => {
+            if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+            event.preventDefault()
+            navigate(event.currentTarget.hash)
+          }}
+        />
+      ))}
+    </div>
+  )
+}
+
+function Batches({ batches, project }: { batches: Batch[]; project?: Project }) {
+  return batches.map(({ id, p, items, title }) => {
+    const photo = items.flatMap((w) => w.media || []).find((m) => !recording(m.file))
+    return (
+      <button
+        key={id}
+        className="batch"
+        onClick={() => navigate('#review/' + encodeURIComponent(id) + suffix(project))}
+      >
+        <span>
+          <small>
+            <ProjectIcon project={p} />
+            {p.title}
+          </small>
+          <b>{items.length === 1 ? items[0].title : title}</b>
+          {items.length > 1 && <span className="summary">{items.map((w) => w.title).join(' · ')}</span>}
+        </span>
+        {photo && <img src={'/media/' + photo.file} alt={photo.caption || ''} />}
+        <Icon name="right" />
+      </button>
+    )
+  })
+}
+
+function Projects({ projects }: { projects: Project[] }) {
+  return projects.map((p) => <ProjectRow key={p.name} p={p} open={() => navigate('#progress' + suffix(p))} />)
+}
+
+export function Home({ lists, project, selected, offer }: Scope & { lists: Lists; offer: ReactNode }) {
+  const missed = lists.Progress.flatMap((p) => (p.undelivered || []).map((r) => ({ p, r })))
+  const groups: Record<ReturnType<typeof queueName>, Entry[]> = { open: [], later: [], confirm: [], sent: [] }
+  for (const entry of lists.Inbox) groups[queueName(entry)].push(entry)
+  const { open, later, confirm, sent } = groups
+  const messages = (list: Entry[]) => <Messages list={list} project={project} selected={selected} />
+  const heading = open.length
+    ? 'Needs you'
+    : confirm.length
+      ? 'Confirm in T3'
+      : sent.length
+        ? 'Waiting for T3'
+        : later.length
+          ? 'No new decisions'
+          : 'No decisions waiting'
+  const projects: Project[] = []
+  const other: Project[] = []
+  for (const p of lists.Progress) {
+    const group = p.work.some((w) => w.state !== 'scrapped') ? projects : other
+    group.push(p)
+  }
+  return (
+    <>
+      {missed.length > 0 && (
+        <details className="reply">
+          <summary>Not delivered · {missed.length}</summary>
+          {missed.map(({ p, r }, index) => (
+            <Fragment key={index}>
+              <small>
+                {p.title} · {r.item} changed
+              </small>
+              <p>{r.text}</p>
+            </Fragment>
+          ))}
+        </details>
+      )}
+      <div className="row hero">
+        <h2>{heading}</h2>
+        {open.length > 0 && (
+          <button className="primary" onClick={() => navigate(messageURL(open[0].id, project))}>
+            Review {open.length}
+            <Icon name="arrow" />
+          </button>
+        )}
+      </div>
+      {open.length > 0 && (
+        <>
+          {offer}
+          {messages(open)}
+        </>
+      )}
+      {confirm.length > 0 && (
+        <>
+          {open.length > 0 && <h2 className="group">Confirm in T3</h2>}
+          <p className="summary">Your answers reached T3. These actions are still on hold.</p>
+          {messages(confirm)}
+        </>
+      )}
+      {later.length > 0 && (
+        <details className="saved">
+          <summary>Later · {later.length}</summary>
+          {messages(later)}
+        </details>
+      )}
+      {sent.length > 0 && (
+        <>
+          {(open.length > 0 || confirm.length > 0) && <h2 className="group">Waiting for T3</h2>}
+          {messages(sent)}
+        </>
+      )}
+      {projects.length > 0 && (
+        <>
+          <h2 className="group">Project progress</h2>
+          <Projects projects={projects} />
+        </>
+      )}
+      {lists.Review.length > 0 && (
+        <>
+          <div className="row group">
+            <h2>Recently finished</h2>
+            <small>Optional review</small>
+          </div>
+          <Batches batches={lists.Review} project={project} />
+        </>
+      )}
+      {other.length > 0 && (
+        <details className="saved">
+          <summary>Other projects · {other.length}</summary>
+          <Projects projects={other} />
+        </details>
+      )}
+      <button className="history-link" onClick={() => navigate('#history' + suffix(project))}>
+        Decision history
+      </button>
+    </>
+  )
+}
+
+type RecordItem = NonNullable<Project['history']>[number]
+const authorOf = (d: RecordItem) => (d.status === 'answered' ? 'You' : 'Coordinator')
+
+function HistoryRow({ p, d }: { p: Project; d: RecordItem }) {
+  const [copy, setCopy] = useState<'ready' | 'copied' | 'manual'>('ready')
+  async function reopen() {
+    if (!d.reopen) return
+    try {
+      await navigator.clipboard.writeText(d.reopen)
+      setCopy('copied')
+    } catch {
+      setCopy('manual')
+    }
+  }
+  return (
+    <div className="receipt">
+      <small>
+        <ProjectIcon project={p} />
+        {p.title} · {authorOf(d)} · {d.applied ? 'Applied' : 'Awaiting application'}
+      </small>
+      <h3>{d.question}</h3>
+      <p>{d.answer}</p>
+      <small>Asked {decisionTime(d.date).toLocaleDateString()}</small>
+      {d.reopen &&
+        (copy === 'manual' ? (
+          <textarea
+            readOnly
+            value={d.reopen}
+            aria-label="Copy this request into T3"
+            ref={(field) => field?.select()}
+          />
+        ) : (
+          <button onClick={reopen}>
+            {copy === 'copied' ? 'Copied · paste in T3' : 'Copy to reopen in T3'}
+          </button>
+        ))}
+    </div>
+  )
+}
+
+export function Browse({
+  lists,
+  project,
+  historyOnly,
+}: {
+  lists: Lists
+  project?: Project
+  historyOnly: boolean
+}) {
+  const [search, setSearch] = useState('')
+  const [author, setAuthor] = useState('All')
+  const placeholder = historyOnly ? 'Find a decision or answer' : 'Find a project, decision or update'
+  const query = search.trim().toLowerCase()
+  const has = (...terms: unknown[]) => terms.join(' ').toLowerCase().includes(query)
+  const asks = historyOnly
+    ? []
+    : lists.Inbox.filter(({ p, d }) => has(p.title, d.question, d.context, d.recommendation))
+  const projects = historyOnly
+    ? []
+    : lists.Progress.filter((p) =>
+        has(p.title, p.goal, p.next, ...p.work.flatMap((w) => [w.title, w.blocked]))
+      )
+  const batches = historyOnly
+    ? []
+    : lists.Review.filter(({ p, title, items }) => has(p.title, title, ...items.map((w) => w.title)))
+  const records = lists.Progress.flatMap((p) => (p.history || []).map((d, index) => ({ p, d, index })))
+    .filter(
+      ({ p, d }) =>
+        (!historyOnly || author === 'All' || author === authorOf(d)) && has(p.title, d.question, d.answer)
+    )
+    .sort((a, b) => decisionTime(b.d.date).getTime() - decisionTime(a.d.date).getTime())
+  return (
+    <>
+      <h2>{historyOnly ? 'Decision history' : 'Search'}</h2>
+      <input
+        type="search"
+        aria-label={placeholder}
+        placeholder={placeholder}
+        value={search}
+        onInput={(event) => setSearch(event.currentTarget.value)}
+      />
+      <div className="filters">
+        {historyOnly &&
+          ['All', 'You', 'Coordinator'].map((label) => (
+            <button key={label} aria-pressed={author === label} onClick={() => setAuthor(label)}>
+              {label}
+            </button>
+          ))}
+      </div>
+      <div>
+        {asks.length > 0 && <Messages list={asks} project={project} />}
+        <Projects projects={projects} />
+        <Batches batches={batches} project={project} />
+        {records.map(({ p, d, index }) => (
+          <HistoryRow key={JSON.stringify([p.name, index, d.reopen])} p={p} d={d} />
+        ))}
+        {!asks.length && !projects.length && !batches.length && !records.length && (
+          <p className="summary">{search ? 'No matches' : 'No decisions yet'}</p>
+        )}
+      </div>
+    </>
+  )
+}

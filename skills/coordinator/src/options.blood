@@ -21,6 +21,7 @@ fn options(command: str) -> Options fails { Refused } {
         "report" => Options { values: "${common}--work", switches: "", required: "--state --work", repeated: "" }
         "answer" => Options { values: "${common}--source --decision --option --text --remember --covers --picks --approval-id --expires", switches: "--pasted", required: "--state", repeated: "" }
         "approval" => Options { values: "${common}--revoke --id --source --text --covers --picks --expires", switches: "--list --add", required: "--state", repeated: "" }
+        "logo" => Options { values: "${common}--image", switches: "--clear", required: "--state", repeated: "" }
         "picture" => Options { values: "${common}--decision --image --caption --option --shape", switches: "", required: "--state --decision --image", repeated: "--image --caption" }
         "resolve" => Options { values: "${common}--decision --basis --option --text", switches: "", required: "--state --decision --basis", repeated: "" }
         "escalate" => Options { values: "${common}--decision --class --why --option --effect --meanwhile --recommendation --weight --recommended --reversible --irreversible", switches: "", required: "--state --decision --class --why", repeated: "--option --effect --reversible --irreversible" }

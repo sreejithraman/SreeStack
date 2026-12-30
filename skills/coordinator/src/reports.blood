@@ -32,6 +32,38 @@ priv fn report_image(path: str, mut files: Map<str,Vec<u8>>) -> str needs { std.
     fail Refused { message: "image must be an absolute path to a supported picture" }
 }
 
+fn logo_bytes(path: str, data: Vec<u8>) -> bool {
+    if data.len() < 16 { return false }
+    if path.ends_with(".png") {
+        return data[0..8] == [137,80,78,71,13,10,26,10] && data[12..16] == std.bytes.of_str("IHDR")
+    }
+    path.ends_with(".webp") && data[0..4] == std.bytes.of_str("RIFF") &&
+        data[8..15] == std.bytes.of_str("WEBPVP8")
+}
+
+priv fn logo_command(mut state: str, args: Vec<str>, mut files: Map<str,Vec<u8>>) -> str
+    needs { std.sys.Fs } fails { Refused } {
+    if has(args,"--clear") == has(args,"--image") {
+        fail Refused { message: "choose --image or --clear" }
+    }
+    if has(args,"--clear") {
+        put(mut state, "logo", "")
+        return "clear project logo"
+    }
+    let path = arg(args,"--image")
+    let lower = std.text.ascii_lower_str(path)
+    if !path.starts_with("/") || (!lower.ends_with(".png") && !lower.ends_with(".webp")) {
+        fail Refused { message: "logo must be an absolute path to a PNG or WebP" }
+    }
+    let .Ok(stat) = try std.sys.Fs.stat(path) else { fail Refused { message: "cannot read project logo" } }
+    if stat.kind != .File { fail Refused { message: "expected a regular image file" } }
+    let name = report_image(path,mut files)?
+    let .Some(data) = files.get_view(name) else { fail Refused { message: "missing project logo" } }
+    if !logo_bytes(name,data) { fail Refused { message: "expected a PNG or WebP project logo" } }
+    set(mut state,"logo",name)
+    "set project logo"
+}
+
 priv fn report_fields(row: str, allowed: Vec<str>, required: Vec<str>) fails { Refused } {
     if !row.trim().starts_with("{") { fail Refused { message: "report entry must be an object" } }
     for key in keys(row) {
@@ -452,8 +484,9 @@ pub fn report_event(mut state: str, args: Vec<str>, at: str, folder: str, mut fi
     if args.is_empty() { fail Refused { message: "missing record command" } }
     if args[0] == "wait" { return report_wait(mut state, args, at)? }
     if args[0] == "discovery" { return report_discovery(mut state, args, at)? }
+    if args[0] == "logo" { return logo_command(mut state,args,mut files)? }
     if args[0] == "picture" { return picture_command(mut state, args, mut files)? }
-    if args[0] != "report" { fail Refused { message: "expected report, picture, discovery or wait" } }
+    if args[0] != "report" { fail Refused { message: "expected report, logo, picture, discovery or wait" } }
     let work = arg(args,"--work")
     let _ = report_work(state,work)?
     if work.contains("/") || work.contains("\u{0}") { fail Refused { message: "invalid work ID" } }

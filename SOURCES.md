@@ -343,6 +343,9 @@ using Git history. Discovery and invocation settings remain unchanged.
 
 ## coordinator
 
+- [React](https://github.com/facebook/react) and React DOM 19.3.1, plus their locked Scheduler dependency, power the private Command Center and component gallery. TypeScript and esbuild produce the committed browser bundle from `skills/coordinator/ui`.
+- [LobeHub icons](https://github.com/lobehub/lobe-icons) via `@lobehub/icons-static-svg` 1.107.0 supply the Claude, Codex and Gemini color marks. The bundle scopes gradient IDs per instance and removes inline styles. MIT notices accompany the bundle.
+
 - [mattpocock/skills / skills/engineering/to-tickets](https://github.com/mattpocock/skills/tree/d81f3a183412e71a5b1e84ca21bc1a35eea03a60/skills/engineering/to-tickets) — v1.2.3, commit `d81f3a183412e71a5b1e84ca21bc1a35eea03a60`.
 - [Josh Puckett / Allo 1.2.5](https://allo.joshpuckett.me/downloads/Allo-1.2.5.zip), unchanged Regular and Bold WOFF2 files from `fonts/webfonts/` shipped with OFL notices under `skills/coordinator/scripts/type/`.
 - [Particle](https://particle.ai/) and [Allo](https://allo.joshpuckett.me/) inspired the private inbox palette.

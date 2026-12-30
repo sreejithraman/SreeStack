@@ -590,9 +590,12 @@ priv fn v_landings(state: str, work: Map<str,str>) fails { Refused } {
 pub fn validate(state: str) fails { Refused } {
     let obj = state.trim()
     if !valid_json(obj) { fail Refused { message: "invalid program JSON" } }
-    v_fields(obj, "program", "title goal chief next", "finishLine",
+    v_fields(obj, "program", "title goal chief next", "finishLine logo",
         "demo hosting request grant corrections requirements approvals directions landingAuthority decisions work revisits discoveries landings waits")?
     v_bool(obj, "demo", "program")?
+    if get(obj,"logo") != "" && !logo_path(txt(obj,"logo")) {
+        fail Refused { message: "program.logo must be a content-named PNG or WebP under files/" }
+    }
     if get(obj, "hosting") != "" { v_url(obj, "hosting", "program")? }
     let request = get(obj, "request")
     v_fields(request, "request", "text", "", "sources")?
