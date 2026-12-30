@@ -47,6 +47,10 @@ jobs:
           bin/coordinator validate --state assets/example-state.json
           cd src
           blood test
+      - name: Check launchd installation with stubbed services
+        if: runner.os == 'macOS'
+        working-directory: skills/coordinator/scripts
+        run: python3 -m unittest test_inbox.DestinationTest.test_native_sync_installer_only_enables_jobs_after_server_success
       - name: Exercise native CLI and browser fixtures
         if: runner.os == 'Linux'
         run: python3 scripts/check.py

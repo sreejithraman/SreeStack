@@ -305,11 +305,11 @@ class EventTests(RecordCase):
                                    "decisions[W6-D1].applied"})
 
     def test_a_page_prompt_round_trips_a_label_the_page_reflows(self):
-        self.commit(lambda s: decision(s, "W6-D1")["options"][1].update(label="Keep  links\nvisible"))
+        self.commit(lambda s: decision(s, "W6-D1")["options"][1].update(label="Keep\u00a0\u202f\u2009links\nvisible"))
         need = decision(self.state, "W6-D1")
         prompt = decision_prompt(need, self.state, f'I choose option 2: {quoted(need["options"][1]["label"])}')
         _, after, _ = self.event("answer", "--pasted", "--source", "msg", stdin=prompt)
-        self.assertEqual(decision(after, "W6-D1")["answer"], "Keep  links\nvisible", "the recorded option, not the pasted text")
+        self.assertEqual(decision(after, "W6-D1")["answer"], "Keep\u00a0\u202f\u2009links\nvisible", "the recorded option, not the pasted text")
 
     def test_a_pasted_batch_records_the_lines_that_match_and_asks_again_about_the_rest(self):
         quick = [row for row in self.state["decisions"] if row["status"] == "open" and row.get("options")][:2]

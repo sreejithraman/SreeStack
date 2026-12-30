@@ -390,6 +390,55 @@ esac
 
 
 class DestinationTest(unittest.TestCase):
+    @unittest.skipUnless(BIN.is_file(), "Native Coordinator required")
+    def test_native_sync_installer_only_enables_jobs_after_server_success(self):
+        import plistlib
+        import sys
+
+        with tempfile.TemporaryDirectory(prefix="sync % & ") as temp:
+            home = Path(temp)
+            config = home / ".config/sreestack/inbox-host"
+            config.parent.mkdir(parents=True)
+            config.write_text(DNS)
+            native = BIN.with_name("coordinator-native")
+            env = dict(HOME=temp, PATH=temp, COORDINATOR_ROOT=str(BIN.parent.parent))
+            command = [native, "inbox-agent", "install", "--linux-binary", str(native)]
+
+            def stub(name, script):
+                path = home / name
+                path.write_text("#!/bin/sh\nset -eu\n" + script + "\n")
+                path.chmod(0o700)
+
+            def install():
+                return subprocess.run(command, env=env, capture_output=True, text=True)
+
+            mac = sys.platform == "darwin"
+            if not mac:
+                self.assertIn("No T3 CLI", install().stderr)
+            stub("t3", "exit 0")
+            stub("tailscale", """echo '{"Self":{"DNSName":"box.demo.ts.net."}}'""")
+            stub("id", "echo 501")
+            stub("launchctl" if mac else "systemctl", 'echo "$@" >> "$HOME/calls"')
+            stub("bash", "echo 'server refused' >&2; exit 1")
+            self.assertIn("server refused", install().stderr)
+            self.assertFalse((home / "calls").exists())
+            stub("bash", "exit 0")
+            result = install()
+            self.assertEqual(result.returncode, 0, result.stderr)
+            calls = (home / "calls").read_text()
+            if mac:
+                job = plistlib.loads((home / "Library/LaunchAgents/local.sreestack.inbox.plist").read_bytes())
+                self.assertEqual(job["ProgramArguments"][1:], ["inbox-sync", "--local", DNS])
+                self.assertEqual(job["StartInterval"], 60)
+                self.assertIn("bootstrap gui/501", calls)
+            else:
+                units = home / ".config/systemd/user"
+                service = (units / "sreestack-inbox-sync.service").read_text()
+                self.assertIn(temp.replace("%", "%%"), service)
+                self.assertIn('"inbox-sync" "--local" "box.demo.ts.net"', service)
+                self.assertIn("OnUnitActiveSec=60", (units / "sreestack-inbox-sync.timer").read_text())
+                self.assertIn("restart sreestack-inbox-sync.timer", calls)
+
     def test_install_on_the_inbox_host_uses_no_ssh(self):
         with tempfile.TemporaryDirectory() as temp:
             home = Path(temp)

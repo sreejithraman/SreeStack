@@ -55,7 +55,7 @@ to update `next` in the same commit; run `<command> --help` for full flags):
 Each write command stamps ISO UTC times from its own clock, validates the program,
 commits, and stages `command-center.next.html` (`programs` and `approval --list` are read-only; `status` updates
 observations and `seen` state as needed; `move` commits `chief` without staging a page). A refusal
-changes nothing. If it refuses over an uncommitted `program.json` change, show the printed diff to
+changes nothing. If it refuses over an uncommitted `program.json` change, show the output of `git diff HEAD -- program.json` to
 the user and settle it before building on it (`coordinator validate --pictures` + commit to keep, or
 `git checkout HEAD -- program.json` to discard).
 

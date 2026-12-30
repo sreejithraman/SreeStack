@@ -15,6 +15,7 @@ delivery task. Update only the old command in each saved prompt, in place. Use t
 absolute path to the installed skill's `bin/coordinator status --heartbeat` below
 and `bin/coordinator updates read` in the delivery prompt. Preserve the program path,
 chief ID, task IDs, thread bindings, timing, enabled state and delivery settings.
+Replace old commands in active owner handoffs as well.
 Read the tasks back and check the next run of enabled tasks. Leave paused tasks paused.
 If the commands or bindings cannot be verified, restore the prior prompts and checkout
 together and report the gap. For the separate Inbox service follow the installation
