@@ -87,3 +87,11 @@ class EngineTests(unittest.TestCase):
         del before[key]
         before["removed"] = "old"
         self.assertEqual(set(shadow(state, {}, result, before)["changed"]), {key, "removed"})
+
+    def test_holds_and_ambiguous_effects_never_recommend_retry(self):
+        from engine import run_engine
+
+        for kind, advice in (("approval", "await-approval"), ("credentials", "use-credentials"),
+                             ("unknown-owner", "reconcile-owner")):
+            for count in (1, 3):
+                self.assertEqual(run_engine(dict(kind=kind, attempts=count), "failure"), advice)

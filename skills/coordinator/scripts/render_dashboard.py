@@ -53,7 +53,10 @@ OPTION_KEYS = ("label", "effect", "image", "recommended", "reversible")
 PICTURE_SHAPES = {"side-by-side": (2, 3), "before-after": (2, 2), "sequence": (2, 8)}  # shape: (fewest, most) images
 WORK_KEYS = ("id", "title", "repo", "kind", "state", "description", "scope", "sources", "tickets", "finishLine",
              "finishLineReason", "owner", "provisional", "layers", "results", "evidence", "acceptance", "blockedBy",
-             "blocked", "unknownReason", "checkedAt", "required", "origin")
+             "blocked", "unknownReason", "checkedAt", "required", "origin", "failures")
+FAILURE_KINDS = ("provider", "ci", "credentials", "approval", "unknown-owner", "tooling")
+RECOVERIES = ("retry-safe-read", "return-to-owner", "use-credentials", "await-approval",
+              "reconcile-owner", "coordinate-support", "escalate")
 OWNER_KEYS = ("name", "session", "start", "route", "tasks", "workspace", "resources", "handled", "seen")
 SEEN = ("running", "idle", "unknown")  # an owner thread as status last observed it
 LAYER_KEYS = ("id", "branch", "status", "url", "head", "base", "stackedOn")
@@ -228,6 +231,19 @@ def validate_owner(owner, path):
 def validate_work(row, layers):
     path = f"work[{row['id']}]"
     known_keys(row, path, WORK_KEYS)
+    incidents = set()
+    for failure in records(row.get("failures", []), f"{path}.failures"):
+        known_keys(failure, path, ("incident", "kind", "events", "recovery", "resolved"))
+        fields(failure, path, ("incident",))
+        one_of(failure.get("kind"), FAILURE_KINDS, path)
+        one_of(failure.get("recovery"), RECOVERIES, path)
+        events = failure.get("events")
+        strings(events, path)
+        if not events or len(set(events)) != len(events) or failure["incident"] in incidents:
+            raise ValueError(f"{path}: expected unique incidents and distinct failure events")
+        incidents.add(failure["incident"])
+        if "resolved" in failure:
+            timestamp(failure["resolved"], path)
     for key in ("title", "repo"):
         text(row.get(key), f"{path}.{key}")
     state = one_of(row.get("state"), STATES, f"{path}.state")
@@ -791,6 +807,10 @@ def assess(state, at, threads, stale_hours=STALE_HOURS):
         identity, current = row["id"], row["state"]
         if current in TERMINAL:
             continue
+        for failure in row.get("failures", []):
+            if "resolved" not in failure:
+                attention.append(item("failure", identity,
+                                      f"{failure['incident']} ({failure['kind']}, {len(failure['events'])} failures): {failure['recovery']}"))
         thread = threads.get(identity)
         if live(thread):
             working.append(item("running", identity, f"{row['owner']['name']} is working", detail=thread["status"]))

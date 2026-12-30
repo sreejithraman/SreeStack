@@ -7,9 +7,9 @@ import subprocess
 import render_dashboard as dashboard
 
 
-def run_engine(facts):
+def run_engine(facts, *args):
     try:
-        process = subprocess.run(["blood", "run", "engine.blood"], cwd=Path(__file__).parent,
+        process = subprocess.run(["blood", "run", "engine.blood", "--", *args], cwd=Path(__file__).parent,
                                  input=json.dumps(facts), text=True, capture_output=True, timeout=30)
     except (OSError, subprocess.TimeoutExpired) as error:
         raise ValueError("Cannot run Coordinator engine. Check blood -V and the compiler installation.") from error

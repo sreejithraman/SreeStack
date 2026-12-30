@@ -24,7 +24,7 @@ import sys
 import updates
 from urllib.parse import unquote, urlsplit
 
-from render_dashboard import (ACTIVE, APPROVAL_KEYS, BOUNCED_ENTRY, DECISION_KEYS, DISCOVERY_IMPACTS, FINISH_LINES, GRANT, HALTING, IMAGE_SUFFIXES, LAYER_KEYS,
+from render_dashboard import (ACTIVE, APPROVAL_KEYS, FAILURE_KINDS, BOUNCED_ENTRY, DECISION_KEYS, DISCOVERY_IMPACTS, FINISH_LINES, GRANT, HALTING, IMAGE_SUFFIXES, LAYER_KEYS,
                               LIVE_LAYERS, OWNER_KEYS, OPTION_KEYS, PENDING_LANDINGS, PHASES, PICTURE_SHAPES,
                               PROGRAM_KEYS, READY_LAYERS, RESERVED_CLASSES, STALE_HOURS, STATES, TERMINAL, WORK_KEYS,
                               UntriagedAsks, assess, awaiting_decision, blocking_decisions, check_pictures, committed, content_name,
@@ -1976,6 +1976,13 @@ def arguments():
     command.add_argument("--hosting", help="Current published command center URL")
     command.add_argument("--finish-line", help="Program-wide finish-line note")
 
+    command = commands.add_parser("failure", parents=[shared], help="Record one failed attempt or resolve an incident")
+    command.add_argument("--work", required=True)
+    command.add_argument("--incident", required=True)
+    command.add_argument("--kind", choices=FAILURE_KINDS)
+    command.add_argument("--event")
+    command.add_argument("--resolve", action="store_true")
+
     command = commands.add_parser("work", parents=[shared], help="Add, update, scrap, or rebase a work row")
     command.add_argument("--id", required=True, help="Work ID, such as W1")
     command.add_argument("--add", action="store_true", help="Create a new work row")
@@ -2149,8 +2156,37 @@ def arguments():
     return parser
 
 
+def record_failure(args, state, at):
+    from engine import run_engine
+
+    row = work_row(state, args.work)
+    failures = row.setdefault("failures", [])
+    failure = next((f for f in failures if f["incident"] == args.incident), None)
+    label = f"{args.work} failure {args.incident}"
+    if args.resolve:
+        if args.kind or args.event or failure is None:
+            raise Refused("Resolve an existing incident without --kind or --event")
+        failure.setdefault("resolved", at)
+        return f"{label} resolved", []
+    if not args.kind or not args.event:
+        raise Refused("Recording a failure requires --kind and --event")
+    if failure is None:
+        failure = {"incident": args.incident, "kind": args.kind, "events": []}
+        failures.append(failure)
+    if failure["kind"] != args.kind:
+        raise Refused("Incident kind changed")
+    if args.event not in failure["events"]:
+        if "resolved" in failure or row["state"] in TERMINAL:
+            raise Refused("Cannot add an attempt to a closed incident or terminal work")
+        failure["events"].append(args.event)
+        failure["recovery"] = run_engine(dict(kind=args.kind, attempts=len(failure["events"])), "failure")
+    return label, ["resolved" if "resolved" in failure else failure["recovery"]]
+
+
 def event(args, state, at, files):
     """Apply the command's event to state; files gains each file the commit must add: its record path and content."""
+    if args.command == "failure":
+        return record_failure(args, state, at)
     if args.command == "grant":
         return update_grant(state, at, args.source, args.start_rule, args.resolve_rule, args.user_rule,
                             args.heartbeat_rule, args.landing_rule, args.hosting, args.finish_line)
