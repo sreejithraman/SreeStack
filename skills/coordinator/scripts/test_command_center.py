@@ -883,10 +883,14 @@ class PrivateInboxTests(CommandCenterCase):
         page = self.open_page((320,720), """
           window.fetch=async()=>({ok:true,json:async()=>[{name:'app',title:'App',decisions:[],work:[
             {id:'A',title:'Library',state:'building',activity:{agent:'Agent 1'},layers:[{id:'base',status:'open'}]},
+            {id:"X",title:"Obsolete",state:"scrapped"},
+            {id:"C",title:"Preview",state:"building",provisionalOn:["A"]},
             {id:'B',title:'Reader',state:'planned',blockedBy:['A'],layers:[{id:'feature',stackedOn:'base',status:'open'}]}]}]})
         """)
         page.click('#views a[href="#topology"]')
         self.assertIn('Stacked on base', page.text())
+        self.assertIn("Provisional on Library", page.text())
+        self.assertNotIn("Obsolete", page.text())
         self.assertIn('Waiting on Library', page.text())
         page.click('.relation')
         self.assertEqual(page.run("document.activeElement.querySelector('h3').textContent"), 'Library')

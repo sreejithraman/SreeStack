@@ -67,3 +67,9 @@ test "retargeting changes active feedback keys but legacy finished reviews stay 
     set(mut row,"state","landed")
     assert inbox_key("work",row) == inbox_key("work",r#"{"id":"A","state":"landed"}"#)
 }
+
+test "topology exposes provisional IDs without the assumption text" {
+    let snapshot = projection(r#"{"work":[{"id":"B","provisional":{"on":["A"],"basis":"private"}}]}"#)
+    assert !snapshot.contains("private")
+    assert get(items(get(snapshot,"work"))[0],"provisionalOn") == r#"["A"]"#
+}

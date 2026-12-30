@@ -505,13 +505,14 @@ function reviewsView({Progress}) {
 
 function topologyView({Progress}) {
   el(content,'h2','Topology')
-  if (!Progress.some(p=>p.work.length)) return el(content,'p','No work recorded yet.','context')
   for (const p of Progress) {
-    if (!p.work.length) continue
+    const work = p.work.filter(w=>w.state!=='scrapped')
+    if (!work.length) continue
+    const byId = new Map(work.map(w=>[w.id,w]))
     const nodes = new Map()
     const layers = new Map()
     const agents = new Map()
-    for (const w of p.work) {
+    for (const w of work) {
       for (const layer of w.layers || []) layers.set(layer.id,w)
       const agent = w.activity?.agent
       if (agent) {
@@ -520,7 +521,7 @@ function topologyView({Progress}) {
       }
     }
     const diagram = el(content,'section',null,'diagram')
-    el(diagram,'p',p.title+' · '+p.work.length+(p.work.length===1?' outcome':' outcomes')+' · '+agents.size+(agents.size===1?' agent':' agents'),'eyebrow')
+    el(diagram,'p',p.title+' · '+work.length+(work.length===1?' outcome':' outcomes')+' · '+agents.size+(agents.size===1?' agent':' agents'),'eyebrow')
     function connect(parent,label,target) {
       if (!target) return el(parent,'small',label)
       const jump = button(parent,label,()=>{
@@ -530,7 +531,7 @@ function topologyView({Progress}) {
       })
       jump.className = 'relation'
     }
-    for (const w of p.work) {
+    for (const w of work) {
       const node = el(diagram,'section',null,'outcome node')
       nodes.set(w,node)
       node.tabIndex = -1
@@ -539,9 +540,11 @@ function topologyView({Progress}) {
       el(head,'small',[w.id,agent].filter(Boolean).join(' · '))
       state(head,workRole(w),w.state)
       el(node,'h3',w.title)
-      for (const id of w.blockedBy || []) {
-        const dep = p.work.find(item=>item.id===id)
-        connect(node,'Waiting on '+(dep?.title || id),dep)
+      for (const [label,ids] of [['Waiting on ',w.blockedBy],['Provisional on ',w.provisionalOn]]) {
+        for (const id of ids || []) {
+          const dep = byId.get(id)
+          connect(node,label+(dep?.title || id),dep)
+        }
       }
       if (w.blocked) el(node,'p',w.blocked,'reply')
       gates(node,p,w)
@@ -563,6 +566,7 @@ function topologyView({Progress}) {
       }
     }
   }
+  if (!content.querySelector('.diagram')) el(content,'p','No work recorded yet.','context')
 }
 
 const views = new Map([
@@ -580,7 +584,8 @@ function draw() {
   const lists = queues(project?[project]:pages)
   document.title = 'Coordinator'
   for (const container of [scope,nav,content,tools]) container.replaceChildren()
-  const active = path==='#progress' && project?'#work':(path.startsWith('#review/') || path==='#review')?'#reviews':
+  const reviewRoute = path==='#review' || path.startsWith('#review/')
+  const active = path==='#progress' && project?'#work':reviewRoute?'#reviews':
     views.has(path)?path:'#inbox'
   const bar = document.querySelector('#views')
   bar.replaceChildren()
@@ -610,7 +615,6 @@ function draw() {
     el(box,'h2',project.title)
     return progress(box,project)
   }
-  const reviewRoute = path==='#review' || path.startsWith('#review/')
   if (reviewRoute || path.startsWith(inboxRoute()+'/')) {
     const list = reviewRoute?lists.Review:lists.Inbox
     const index = path==='#review'?0:list.findIndex(x=>path.split('/')[1]===encodeURIComponent(x.id))
