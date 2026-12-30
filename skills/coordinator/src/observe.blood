@@ -47,8 +47,22 @@ pub fn chief_thread_id(chief: str) -> str {
 
 fn navigation_thread(source: str) -> str {
     let link = first_thread_link(source).split("?")[0].split("#")[0].clone()
-    if link.starts_with("t3-thread://v2/") || link.starts_with("https://app.t3.codes/threads/") { return link }
-    ""
+    let web = "https://app.t3.codes/threads/"
+    let legacy = "t3-thread://v2/"
+    let path = if link.starts_with(legacy) { link[legacy.len()..].clone() }
+        else if link.starts_with(web) { link[web.len()..].clone() }
+        else { return "" }
+    let split = path.find("/") ?? 0
+    if split == 0 || split + 1 >= path.len() { return "" }
+    let host = path[..split].clone()
+    let thread = path[split+1..].clone()
+    if link.starts_with(web) && thread.contains("/") { return "" }
+    for part in [host.clone(),thread.clone()] {
+        let decoded = decode_thread_id(part)
+        if decoded == "." || decoded == ".." { return "" }
+    }
+    let id = thread.replace(":", "%3A").replace("/", "%2F")
+    "$web$host/$id"
 }
 
 fn first_thread_link(chief: str) -> str {

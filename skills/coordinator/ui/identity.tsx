@@ -43,7 +43,15 @@ export function ProjectIcon({ project }: { project: Project }) {
 }
 
 export function threadLink(source?: string) {
-  return source?.match(/(?:^|[\s(<])(t3-thread:\/\/v2\/[\w.-]+\/[\w.:%-]+(?:\/[\w.:%-]+)*|https:\/\/app\.t3\.codes\/threads\/[\w.-]+\/[\w.:%-]+)(?=$|[?#\s)>])/i)?.[1]
+  const match = source?.match(
+    /(?:^|[\s(<])(t3-thread:\/\/v2|https:\/\/app\.t3\.codes\/threads)\/([\w.-]+)\/([\w.:%-]+(?:\/[\w.:%-]+)*)(?=$|[?#\s)>])/i
+  )
+  if (!match) return
+  const [, scheme, environment, thread] = match
+  if (!scheme || !environment || !thread || (/^https/i.test(scheme) && thread.includes('/'))) return
+  if ([environment, thread].some((part) => /^(?:\.|%2e){1,2}$/i.test(part))) return
+  const id = thread.replaceAll(':', '%3A').replaceAll('/', '%2F')
+  return `https://app.t3.codes/threads/${environment}/${id}`
 }
 
 export function ThreadLink({ source, label = 'Open in T3' }: { source?: string; label?: string }) {

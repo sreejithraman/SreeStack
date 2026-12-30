@@ -1,5 +1,15 @@
 namespace coord
 
+test "T3 navigation uses one HTTPS segment for delegated thread IDs" {
+    let old = "[Owner](t3-thread://v2/env/thread:task/a%253Ab?view=1#extra)"
+    let web = "https://app.t3.codes/threads/env/thread%3Atask%2Fa%253Ab"
+    assert navigation_thread(old) == web
+    assert navigation_thread(web) == web
+    assert chief_thread_id(old) == chief_thread_id(web)
+    assert navigation_thread("t3-thread://v2/env/%2E.").is_empty()
+    assert navigation_thread("https://other.example/threads/env/task").is_empty()
+}
+
 test "T3 thread identity handles encoded delegated IDs and Markdown" {
     assert chief_thread_id("[link](t3-thread://v2/env/mcp%3Achild%3A4)") == "mcp:child:4"
     assert chief_thread_id("<https://host/threads/task%3A123?view=1>") == "task:123"

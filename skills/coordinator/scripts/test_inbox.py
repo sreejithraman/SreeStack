@@ -334,7 +334,7 @@ echo '{"thread":{"threadId":"'"$6"'","status":"running","link":"https://app.t3.c
         folder = self.home / ".local/state/coordinator/programs/project/record"
         folder.mkdir(parents=True)
         link = "https://app.t3.codes/threads/env/thread%3Aone"
-        self.program.update(hosting=URL,chief=f"[Ops]({link}?view=1)")
+        self.program.update(hosting=URL,chief="[Ops](t3-thread://v2/env/thread:one?view=1)")
         self.program["work"][0]["owner"] = dict(session=f"<{link}?view=1>")
         Program(folder).write(self.program, "2026-12-26T11:00:00Z")
         result = self.cli("inbox-sync","--local",DNS)
@@ -367,7 +367,7 @@ echo "$OBSERVATION"
             self.assertEqual(result.returncode, 0, result.stderr)
             rows = self.board()[0]["work"]
             self.assertNotIn("hidden title", json.dumps(rows))
-            self.assertEqual(rows[0]["activity"]["thread"], owner["session"])
+            self.assertEqual(rows[0]["activity"]["thread"], "https://app.t3.codes/threads/env/private")
             self.assertEqual(len(rows[0]["activity"]["parentAlias"]), 64)
             self.assertNotIn("parentThreadId", json.dumps(rows))
             return rows
