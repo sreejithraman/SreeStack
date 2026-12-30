@@ -6,7 +6,11 @@ fn read_only(args: Vec<str>, root: str, at: str)
     let file = absolute(path)?
     let folder = std.path.parent(file) ?? "/"
     if args[0] == "render" && !has(args,"--html") {
-        output(stage_page(folder, root, at, arg(args, "--page"))?)?
+        let stage = stage_page(folder, root, at, arg(args, "--page"))?
+        if stage == "behind" {
+            for name in picture_paths(committed(folder)?) { std.sys.Stdio.eprintln("publish: $name") }
+        }
+        output(stage)?
         return
     }
     let state = if args[0] == "revision" { committed(folder)? } else {
@@ -14,7 +18,10 @@ fn read_only(args: Vec<str>, root: str, at: str)
     }
     if !valid_json(state) { fail Refused { message: "invalid JSON" } }
     validate(state)?
-    if has(args, "--pictures") { check_pictures(folder, state)? }
+    if has(args, "--pictures") {
+        if state != layout(state)? { fail Refused { message: "$file is not one value per line" } }
+        check_pictures(folder, state)?
+    }
     match args[0] {
         "assess" => output(assess(state, at, recorded_threads(state), 2))?,
         "revision" => {
@@ -65,17 +72,19 @@ fn mutate(args: Vec<str>, folder: str, root: str, at: str) -> i32
     if !initial { check_owner(state,args,folder)? }
     let before = layout(state)?
     let files = Map.new<str,Vec<u8>>()
+    let partial = false
     let message = match cmd {
         "work" | "start" | "grant" | "move" | "init" | "failure" => work_event(mut state,args,at)?,
         "land" => land_event(mut state,args,at)?,
         "report" | "picture" | "discovery" | "wait" => report_event(mut state,args,at,folder,mut files)?,
         "answer" if has(args,"--pasted") => {
-            let extended = args.clone()
+            if has(args, "--text") || has(args, "--option") { fail Refused { message: "--pasted excludes --text and --option" } }
             let pasted = try { std.sys.Stdio.read_all_bytes(std.u64.MAX)?.to_str()? } catch {
                 _ => fail Refused { message: "cannot read pasted choices" }
             }
-            extended.push(pasted)
-            decision_event(mut state,extended,at)?
+            let answer = pasted_result(mut state, pasted, decision_required(args,"--source")?)?
+            partial = answer.partial
+            answer.message
         }
         _ => decision_event(mut state,args,at)?
     }
@@ -105,12 +114,11 @@ fn mutate(args: Vec<str>, folder: str, root: str, at: str) -> i32
         }
     }
     if cmd != "move" {
-        let page = try { stage_page(folder,root,at,arg(args,"--page"))? } catch {
-            e => { std.sys.Stdio.eprintln("page: ${e.message}"); "behind" }
-        }
-        output("page: $page")?
+        let lines: Vec<str> = []
+        let _ = stage_status(mut lines, args, folder, root, at)?
+        for line in lines { output(line)? }
     }
-    if message.contains("ask again:") { 1 } else { 0 }
+    if partial { 1 } else { 0 }
 }
 
 fn cli(args: Vec<str>) -> i32

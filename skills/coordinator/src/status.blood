@@ -145,6 +145,7 @@ fn stage_status(mut lines: Vec<str>, args: Vec<str>, folder: str, root: str, at:
         let target = if page.is_empty() { "$folder/command-center.html" } else { page }
         let ext = std.path.extension(target) ?? ""
         let staged = if ext.is_empty() { "$target.next" } else { std.path.with_extension(target, "next.$ext") ?? "$target.next" }
+        for name in picture_paths(committed(folder)?) { lines.push("publish: $name") }
         lines.push("page: behind record. Publish $staged, then move it over $target (see $root/references/hosting.md#render-and-publish).")
     } else if stage == "blocked" {
         lines.push("page: blocked. Check untriaged decisions and the configured Inbox source.")
@@ -201,11 +202,11 @@ fn turn_end(mut result: str, state: str, threads: str, args: Vec<str>, folder: s
     }
 }
 
-fn tick_status(mut result: str, state: str, original: str, threads: str, stale: u64, mut raw: Vec<str>,
+fn tick_status(mut result: str, state: str, original: str, threads: str, stale: f64, mut raw: Vec<str>,
                folder: str, root: str, at: str, mut lines: Vec<str>)
     needs { std.sys.Fs, std.sys.Process, std.sys.Env, std.sys.Clock, std.sys.Random } fails { Refused } {
     let verdict = txt(result, "verdict")
-    let committed_done = verdict == "done" && txt(assess(original, at, threads, stale), "verdict") == "done"
+    let committed_done = verdict == "done" && txt(assess_hours(original, at, threads, stale), "verdict") == "done"
     if verdict != "done" {
         let warning = check_chief_thread(original)
         if !warning.is_empty() {
@@ -287,12 +288,13 @@ fn check_status(args: Vec<str>, folder: str, root: str, at: str, mut lines: Vec<
     let heartbeat = has(args, "--heartbeat")
     let end = has(args, "--turn-end")
     let stale = if has(args, "--stale-hours") {
-        let parsed: Option<u64> = try std.num.parse_u64(arg(args, "--stale-hours"))
+        let parsed: Option<f64> = try std.num.parse_f64(arg(args, "--stale-hours"))
         let .Some(hours) = parsed else {
-            fail Refused { message: "expected whole nonnegative --stale-hours" }
+            fail Refused { message: "expected nonnegative --stale-hours" }
         }
+        if !hours.is_finite() || hours < 0.0 { fail Refused { message: "expected nonnegative --stale-hours" } }
         hours
-    } else { 2 }
+    } else { 2.0 }
     let original = if heartbeat || end { committed(folder)? } else { load(folder)? }
     let caller = std.sys.Env.var("T3CODE_THREAD_ID") ?? ""
     if (!caller.is_empty() || has(args,"--chief-id")) && chief_thread_id(txt(original, "chief")).is_empty() {
@@ -313,7 +315,7 @@ fn check_status(args: Vec<str>, folder: str, root: str, at: str, mut lines: Vec<
         notes = observe(mut state, at, threads, stale)?
         if !heartbeat && has(args, "--next") { set(mut state, "next", arg(args, "--next").trim()) }
     }
-    let result = assess(state, at, threads, stale)
+    let result = assess_hours(state, at, threads, stale)
     if heartbeat {
         tick_status(mut result, state, original, threads, stale, mut notes, folder, root, at, mut lines)?
     } else if end {
