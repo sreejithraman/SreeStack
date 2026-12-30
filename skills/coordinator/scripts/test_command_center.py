@@ -982,9 +982,24 @@ class PrivateInboxTests(CommandCenterCase):
           .find(g=>g.innerText===name).offsetLeft
           x('Child')>x('Parent') && x('Other')===x('Parent')"""))
         page.click('.graph-node[data-work="1"]')
-        self.assertEqual(page.run("document.querySelector('#inspector .thread-link').getAttribute('href')"),'t3-thread://v2/env/1')
+        self.assertEqual(page.run("document.querySelector('#inspector .thread-link').getAttribute('href')"),'https://app.t3.codes/threads/env/1')
         page.click('.graph-node[data-work="2"]')
         self.assertFalse(page.run("!!document.querySelector('#inspector .thread-link')"))
+
+    def test_thread_links_preserve_delegated_ids_and_reject_invalid_routes(self):
+        page = self.open_page(DESKTOP, """
+          const links = ['[Owner](t3-thread://v2/env/thread:task/a%253Ab?view=1#extra)',
+            'https://app.t3.codes/threads/env/thread%3Atask%2Fa%253Ab#extra',
+            'https://other.example/threads/env/task', 't3-thread://v2/env/%2e%2e',
+            't3-thread://v2/../task', 't3-thread://v2/env/']
+          const work=links.map((thread,i)=>({id:String(i),title:'Task '+i,state:'building',activity:{thread}}))
+          window.fetch=async()=>({ok:true,json:async()=>[{name:'one',title:'Atlas',decisions:[],work}]})
+        """)
+        page.click('#views a[href="#topology"]')
+        for i in range(6):
+            page.click(f'.graph-node[data-work="{i}"]')
+            href=page.run("document.querySelector('#inspector .thread-link')?.href")
+            self.assertEqual(href, 'https://app.t3.codes/threads/env/thread%3Atask%2Fa%253Ab' if i<2 else None)
 
     def test_graph_without_iterator_helpers_keeps_compact_work(self):
         page = self.open_page(DESKTOP, """
@@ -1323,7 +1338,7 @@ class PrivateInboxTests(CommandCenterCase):
                       touchPoints=[dict(x=x+dx,y=y+dy,id=i) for i,(dx,dy) in enumerate(points)])
         touch('Start',(0,0))
         touch('End')
-        self.assertEqual(page.run("document.querySelector('.graph-sheet[open] .thread-link').href"),'t3-thread://v2/env/worker')
+        self.assertEqual(page.run("document.querySelector('.graph-sheet[open] .thread-link').href"),'https://app.t3.codes/threads/env/worker')
         page.click('.graph-sheet .relation')
         self.assertEqual(page.run("document.querySelector('.graph-sheet h3').textContent"),'Reader')
         page.click('[aria-label="Close details"]')

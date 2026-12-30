@@ -185,7 +185,12 @@ priv fn dash_url(target: str) -> str {
 
 priv fn dash_link(target: str, body: str, cls: str) -> str {
     let attr = if cls.is_empty() { "" } else { " class=\"$cls\"" }
-    "<a$attr href=\"${esc(dash_url(target))}\" target=\"_blank\" rel=\"noopener noreferrer\">$body</a>"
+    let url = dash_url(target)
+    if std.text.ascii_lower_str(url).starts_with("t3-thread:") || url.starts_with("https://app.t3.codes/threads/") {
+        url = navigation_thread(url)
+        if url.is_empty() { return body.clone() }
+    }
+    "<a$attr href=\"${esc(url)}\" target=\"_blank\" rel=\"noopener noreferrer\">$body</a>"
 }
 
 priv fn dash_links(row: str, key: str) -> str {
