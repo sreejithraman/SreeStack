@@ -80,7 +80,7 @@ position only after reconciling the messages.
 On every check, even with no new messages, inspect each thread's
 `pendingRequestCount`. If positive or unknown, call `t3_pending_request` with
 that `threadId` and `action: "list"`, then `action: "read"` for each `requestId`
-to get the question and options. Pending questions have no message position.
+to get the question and options.
 Permission approvals are outside this list.
 
 Match questions and replies against committed decisions by substance. For a

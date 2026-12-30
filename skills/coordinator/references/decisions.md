@@ -75,9 +75,8 @@ If already answered, verify and record the answer without asking again.
 
 ## Inbox items
 
-At **5** open items, defer only optional, non-blocking picks not yet asked.
-Post every blocking decision and every decision already asked in chat, even
-when `status` flags `inbox cap`.
+At **5** open items (`status` flags `inbox cap`), defer only optional, non-blocking
+picks not yet asked in chat.
 
 When revising an untriaged, open, or bounced single-outcome ask from its own report, have the owner
 submit a new ID with `supersedes: "<prior ID>"` so the old card withdraws atomically (clearing any
@@ -132,13 +131,12 @@ Questions and post-completion feedback never grant authority.
   revision; mismatched open items ask again, and a verified reopen prompt on a settled decision
   directs `coordinator reopen`.
 
-After `answer`, `resolve`, or `bounce`, update affected owners, dependencies and landing releases.
-Relay prose answers to the asking worker under [owner messaging](owners.md#message-an-owner).
-For a pending T3 request, recheck the thread, request ID and options. Respond
-once with `t3_pending_request` (`action: "respond"`) only if every question has
-the user's verified answer. Otherwise message the asking thread with each
-settled question and its answer, leaving the request open. Never submit the
-chief's choice as the user's. Run `coordinator applied` after routing each settled answer.
+After `answer`, `resolve`, or `bounce`, update dependencies, landing releases, and the asking
+worker and affected owners under [owner messaging](owners.md#message-an-owner).
+For a pending T3 request, recheck the thread, request ID and options. Once every question is
+answered, resolved or bounced, respond once with `t3_pending_request` (`action: "respond"`),
+labeling any answer that is yours, not the user's. Until then message the thread with each
+settled answer and leave the request open. Run `coordinator applied` after routing each one.
 
 For a dead-base scrap-or-rebase answer, record the answer and work transition
 together with `coordinator work --id <W> --scrap|--rebase-onto <branch> --decision <ID> --option <N> --answer-source "<msg>"`.
