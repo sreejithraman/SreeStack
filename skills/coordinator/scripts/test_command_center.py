@@ -927,6 +927,23 @@ class PrivateInboxTests(CommandCenterCase):
         page.run("document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'/',bubbles:true}))")
         self.assertEqual(page.run("location.hash"), "#search")
 
+    def test_thread_links_and_observed_lineage(self):
+        page = self.open_page(DESKTOP, """
+          const work=['Parent','Child','Other'].map((title,i)=>({title,id:String(i),state:'building',
+            activity:{agent:title,alias:title,parentAlias:i===1?'Parent':undefined,
+              thread:i===2?'javascript:bad':'t3-thread://v2/env/'+i}}))
+          window.fetch=async()=>({ok:true,json:async()=>[{name:'one',title:'Atlas',decisions:[],work}]})
+        """)
+        page.click('#views a[href="#topology"]')
+        page.click('[aria-label="Group by agent"]')
+        self.assertTrue(page.run("""const x=name=>[...document.querySelectorAll('.graph-group')]
+          .find(g=>g.innerText===name).offsetLeft
+          x('Child')>x('Parent') && x('Other')===x('Parent')"""))
+        page.click('.graph-node[data-work="1"]')
+        self.assertEqual(page.run("document.querySelector('#inspector .thread-link').getAttribute('href')"),'t3-thread://v2/env/1')
+        page.click('.graph-node[data-work="2"]')
+        self.assertFalse(page.run("!!document.querySelector('#inspector .thread-link')"))
+
     def test_graph_without_iterator_helpers_keeps_compact_work(self):
         page = self.open_page(DESKTOP, """
           delete Iterator.prototype.map

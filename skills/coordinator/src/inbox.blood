@@ -138,6 +138,32 @@ fn inbox_machine(data: str) -> str {
     ""
 }
 
+priv fn retain_lineage(mut data: str, prior: str) {
+    let parents = Map.new<str,str>()
+    for snapshot in [prior.clone(),data.clone()] {
+        for row in items(get(snapshot,"work")) {
+            let a = get(row,"activity")
+            let alias = txt(a,"alias")
+            let parent = txt(a,"parentAlias")
+            if !alias.is_empty() && !parent.is_empty() { parents.insert(alias,parent) }
+        }
+    }
+    if parents.len() == 0 { return }
+    let rows: Vec<str> = []
+    for raw in items(get(data,"work")) {
+        let row = raw.clone()
+        let a = get(row,"activity")
+        if get(a,"stale") == "true" || final_phase(txt(row,"state")) {
+            if (try parents.get(txt(a,"alias"))).ok() is .Some(parent) {
+                set(mut a,"parentAlias",parent)
+                put(mut row,"activity",a)
+            }
+        }
+        rows.push(row)
+    }
+    put(mut data,"work",array(rows))
+}
+
 fn inbox_sync_program(db: InboxDB, request: str, mut sql: str, synced: i64) -> str fails { Refused } {
     let name = txt(request, "name")
     let data = get(request, "data")
@@ -155,6 +181,7 @@ fn inbox_sync_program(db: InboxDB, request: str, mut sql: str, synced: i64) -> s
             if !machine.is_empty() && machine != inbox_machine(data) {
                 fail Refused { message: "Program belongs to another machine. Choose a different slug" }
             }
+            retain_lineage(mut data,txt(row,"data"))
         }
     }
     let encoded = inbox_literal(data)
@@ -187,6 +214,10 @@ fn inbox_board(db: InboxDB) -> str {
         let data = txt(row, "data")
         let page = "{}"
         set(mut page, "name", name)
+        let thread = navigation_thread(txt(data,"chief"))
+        if !thread.is_empty() {
+            set(mut page,"thread",thread)
+        }
         let logo = txt(data, "logo")
         if logo_name(logo) { set(mut page, "logo", logo) }
         put(mut page, "synced", get(row, "synced"))

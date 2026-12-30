@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { answerFor, complete, Control, Icon, syncTime } from './shared'
-import { ProjectIcon } from './identity'
+import { ProjectIcon, ThreadLink } from './identity'
 import { activeAgents, runningCount, usd } from './work'
 import { reviewRows, stepReview } from './reviews'
 import { currentProject, navigate, suffix } from './routes'
@@ -215,6 +215,7 @@ export function Shell({ project, active, path, projects }: Scope & { path: strin
           project={project}
           active={['#history', '#search', '#confirm'].includes(path) ? path : active}
         />
+        <ThreadLink source={project?.thread} label="Coordinator" />
         <div id="tools">
           {['Search', 'History'].map((label) => (
             <Control
@@ -246,6 +247,7 @@ export function Shell({ project, active, path, projects }: Scope & { path: strin
                     {p.title}
                   </a>
                 )}
+                {!project && <ThreadLink source={p.thread} label="Open coordinator" />}
                 {project && p.goal && <p>{p.goal}</p>}
                 {p.next && (
                   <>

@@ -401,3 +401,4 @@ article>.more{margin-top:18px}
 .graph-group{position:absolute;display:flex;align-items:center;height:44px;padding:0 10px;background:var(--canvas);border:1px solid var(--quiet);border-radius:10px;font-size:15px;font-weight:700}
 .graph-group>span:last-child{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .graph-owner{--wire:var(--muted)}
+.inbox .thread-link{display:inline-flex;align-items:center;min-height:var(--tap);font-size:15px;font-weight:600;gap:6px;text-underline-offset:4px}

@@ -1,3 +1,4 @@
+import { ThreadLink, threadLink } from './identity'
 import { Fragment, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { Batch, Decision, Item, Project, Submit, Work } from './types'
 import {
@@ -219,6 +220,8 @@ export function DecisionView({ p, d, submit, later }: Context & { d: Decision; l
     <>
       <Heading title={p.title} project={p} />
       <h2>{d.question}</h2>
+      {threadLink(d.source) ? <ThreadLink source={d.source} label="Open original conversation" /> :
+        <ThreadLink source={p.thread} label="Open coordinator" />}
       {summary && <p className="context">{summary}</p>}
       <Evidence item={{ ...d, media: d.media?.filter((m) => !attached.has(m)) }} />
       <More item={d} notes={notes} inline />

@@ -23,6 +23,8 @@ export interface Reply {
   sent: boolean
 }
 export interface Activity {
+  thread?: string
+  parentAlias?: string
   agent: string
   alias?: string
   model?: string
@@ -67,6 +69,7 @@ export interface Work extends RecordItem {
   activity?: Activity
 }
 export interface Decision extends RecordItem {
+  source?: string
   question: string
   date?: string
   context?: string[]
@@ -81,6 +84,7 @@ export type Item = Work | Decision
 export interface Project extends Attachments {
   name: string
   title: string
+  thread?: string
   logo?: string
   goal?: string
   next?: string
