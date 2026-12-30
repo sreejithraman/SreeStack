@@ -102,6 +102,10 @@ priv fn sync_media(folder: str, group: str, mut row: str, mut files: Map<str,str
 
 priv fn inbox_snapshot(folder: str, dns: str, mut files: Map<str,str>) -> str needs { std.sys.Fs, std.sys.Process } fails { Refused } {
     let state = run("git", ["-C",folder.clone(),"show","HEAD:program.json"])?
+    snapshot_data(state,folder,dns,mut files)?
+}
+
+priv fn snapshot_data(state: str, folder: str, dns: str, mut files: Map<str,str>) -> str needs { std.sys.Fs, std.sys.Process } fails { Refused } {
     let hosting = txt(state, "hosting")
     let url = "https://$dns:10443"
     if hosting != url && hosting != "$url/" { return "" }
@@ -200,12 +204,63 @@ priv fn sync_upload(peer: str, name: str, path: str) needs { std.sys.Process, st
     }
 }
 
-priv fn sync_program(name: str, dns: str, peer: str) needs { std.sys.Process, std.sys.Fs, std.sys.Env, std.sys.Clock } fails { Refused } {
+priv struct AgentReads {
+    turn: u64,
+    cache: Map<str,str>,
+    remaining: i64 = 8_000_000_000,
+}
+
+priv fn sync_activity(session: str, mut reads: AgentReads) -> str
+    needs { std.sys.Process, std.sys.Env, std.sys.Clock } {
+    let key = agent_identity(session)
+    if reads.cache.contains(key) { return reads.cache.get(key) ?? "" }
+    let id = session_id(session)
+    if id.is_empty() || id.starts_with("-") || reads.remaining < 2_000_000_000 { return "" }
+    let cli = std.sys.Env.var("T3CODE_CLI_PATH") ?? "t3"
+    let start = std.sys.Clock.wall().ns
+    let raw = sync_command(cli,["thread","show","--json","--messages","0",id],"",2) ?? ""
+    let elapsed = std.sys.Clock.wall().ns - start
+    reads.remaining -= if elapsed < 0 { reads.remaining } else { elapsed }
+    let result = if valid_json(raw) { board_observation(get(raw,"thread"),session,now()) } else { "" }
+    reads.cache.insert(key,result.clone())
+    result
+}
+
+priv fn live_board(name: str, data: str, state: str, mut reads: AgentReads) -> str
+    needs { std.sys.Process, std.sys.Env, std.sys.Clock } {
+    let board = data.clone()
+    let rows = items(get(data,"work"))
+    let start = reads.turn
+    let i: u64 = 0
+    while i < rows.len() {
+        let index = (start + i) % rows.len()
+        i += 1
+        let row = rows[index].clone()
+        let prior = get(row,"activity")
+        if prior.is_empty() { continue }
+        let source = find_id(get(state,"work"),txt(row,"id"))
+        let session = dash_url(txt(get(source,"owner"),"session"))
+        let current = if final_phase(txt(row,"state")) { prior.clone() } else { sync_activity(session,mut reads) }
+        if current.is_empty() {
+            current = prior.clone()
+            put(mut current,"stale","true")
+        }
+        set(mut current,"agent",txt(prior,"agent"))
+        set(mut current,"alias",sha256(array([quote(name),quote(agent_identity(session))])))
+        put(mut row,"activity",current)
+        rows[index] = row
+    }
+    put(mut board,"work",array(rows))
+    board
+}
+
+priv fn sync_program(name: str, dns: str, peer: str, mut reads: AgentReads) needs { std.sys.Process, std.sys.Fs, std.sys.Env, std.sys.Clock } fails { Refused } {
     let container = "${programs_root()}/$name"
     let folder = "$container/record"
     if !sync_exists("$folder/program.json")? { return }
     let files = Map.new<str,str>()
-    let data = inbox_snapshot(folder, dns, mut files)?
+    let state = run("git", ["-C",folder.clone(),"show","HEAD:program.json"])?
+    let data = snapshot_data(state,folder,dns,mut files)?
     if data.is_empty() { return }
     let receipts = "$container/inbox-receipts"
     for filename in files.keys_view() {
@@ -216,7 +271,7 @@ priv fn sync_program(name: str, dns: str, peer: str) needs { std.sys.Process, st
         sync_upload(peer, filename, path)?
         sync_write(marker, "")?
     }
-    let pending = sync_exchange(peer, name, data, [])?
+    let pending = sync_exchange(peer, name, live_board(name,data,state,mut reads), [])?
     let chief = chief_thread_id(txt(data,"chief"))
     if chief.is_empty() { return }
     let delivered: Vec<str> = []
@@ -339,12 +394,16 @@ pub fn sync(args: Vec<str>, root: str) -> i32 needs { std.sys.Fs, std.sys.Env, s
     if !sync_exists(folder)? { return 0 }
     let .Ok(entries) = try std.sys.Fs.list(folder) else { fail Refused { message: "Cannot list program folders" } }
     let rc: i32 = 0
-    let i = entries.len()
-    while i > 0 {
-        i -= 1
+    let turn = epoch(now()).to_u64() / 60
+    if entries.is_empty() { return 0 }
+    let reads = AgentReads { cache: Map.new(), turn: turn / entries.len() }
+    let left = entries.len()
+    while left > 0 {
+        left -= 1
+        let i = (left + turn) % entries.len()
         if entries[i].kind != .Dir { continue }
         let name = entries[i].name.clone()
-        if (try sync_program(name,dns,peer)) is .Err(error) {
+        if (try sync_program(name,dns,peer,mut reads)) is .Err(error) {
             std.sys.Stdio.eprintln("${now()} ${quote(name)}: ${error.message}")
             rc = 1
         }
