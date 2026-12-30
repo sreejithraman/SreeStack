@@ -770,11 +770,189 @@ function reviewActions(actions,p,w) {
   }
 }
 
+
+function graphView({Progress},project) {
+  const inspector = document.querySelector('#inspector')
+  inspector.replaceChildren()
+  const nodes = [], edges = []
+  let width = 0, height = 0
+  const cardWidth = 192, cardHeight = 108, stride = 252, pitch = 148
+  for (const p of Progress) {
+    const group = p.work.filter(w=>w.state!=='scrapped').map(w=>({
+      p,w,key:JSON.stringify([p.name,w.id]),col:0,pending:0,next:[],links:[]
+    }))
+    if (!group.length) continue
+    const ids = new Map(group.map(n=>[n.w.id,n]))
+    const layers = new Map()
+    for (const n of group) for (const layer of n.w.layers || []) layers.set(layer.id,n)
+    for (const to of group) {
+      function link(from,kind,label) {
+        to.links.push({from,label})
+        if (!from || from===to) return
+        edges.push({from,to,kind})
+        from.next.push(to)
+        to.pending++
+      }
+      for (const id of to.w.blockedBy || []) link(ids.get(id),'wait','Waiting on '+(ids.get(id)?.w.title || id))
+      for (const id of to.w.provisionalOn || []) link(ids.get(id),'trial','Provisional on '+(ids.get(id)?.w.title || id))
+      for (const l of to.w.layers || []) if (l.stackedOn) link(layers.get(l.stackedOn),'stack','Stacked on '+l.stackedOn+' · '+l.id)
+    }
+    // Keep unresolved cycles in one column after the acyclic part.
+    const queue = group.filter(n=>!n.pending)
+    let end = 0
+    for (const n of queue) {
+      end = Math.max(end,n.col+1)
+      for (const next of n.next) {
+        next.col = Math.max(next.col,n.col+1)
+        if (!--next.pending) queue.push(next)
+      }
+    }
+    const columns = []
+    for (const n of group) {
+      if (n.pending) n.col = end
+      columns[n.col] ??= []
+      columns[n.col].push(n)
+    }
+    const rows = Math.max(...columns.map(c=>c.length))
+    columns.forEach((column,i)=>column.forEach((n,j)=>{
+      n.x = 36+i*stride
+      n.y = height+20+(j+(rows-column.length)/2)*pitch
+    }))
+    width = Math.max(width,columns.length*stride+12)
+    height += rows*pitch
+    nodes.push(...group)
+  }
+  const toolbar = el(content,'div',null,'graph-bar')
+  el(toolbar,'h2','Topology')
+  if (!nodes.length) return el(content,'p','No work recorded yet.','context')
+  const scopeKey = project?.name ?? null
+  const saved = graphView.last?.scopeKey===scopeKey?graphView.last:null
+  const viewport = el(content,'div',null,'graph-window')
+  const scene = el(viewport,'div',null,'graph-scene')
+  const chart = document.createElementNS('http://www.w3.org/2000/svg','svg')
+  chart.setAttribute('width',width)
+  chart.setAttribute('height',height)
+  chart.setAttribute('aria-hidden','true')
+  scene.append(chart)
+  for (const e of edges) {
+    const {from,to,kind} = e
+    const offset = {wait:0,trial:-14,stack:14}[kind]
+    const x = from.x+cardWidth, y = from.y+cardHeight/2+offset
+    const target = to.y+cardHeight/2+offset
+    const line = document.createElementNS(chart.namespaceURI,'path')
+    const lane = to.y-14+offset/2
+    const path = to.col===from.col+1 ?
+      `M${x} ${y} C${x+38} ${y} ${to.x-38} ${target} ${to.x} ${target}` :
+      `M${x} ${y} H${x+22} V${lane} H${to.x-22} V${target} H${to.x}`
+    line.setAttribute('d',path+` m-7 -4 l6 4 -6 4`)
+    line.setAttribute('class','graph-edge graph-'+kind)
+    chart.append(line)
+    e.line = line
+  }
+  const legend = el(content,'div',null,'graph-legend')
+  for (const [key,label] of [['wait','Dependency'],['trial','Provisional'],['stack','PR stack']])
+    el(legend,'span',label,'graph-'+key)
+  let current = nodes.find(n=>n.key===saved?.selection) || nodes[0]
+  const fit = ()=>Math.min(1,viewport.clientWidth/width,viewport.clientHeight/height)
+  let scale = Math.max(.72,fit()), x = 0, y = 0
+  function center(n) {
+    x = (viewport.clientWidth-width*scale)/2
+    y = (viewport.clientHeight-height*scale)/2
+    if (n && x<0) x = viewport.clientWidth/2-(n.x+cardWidth/2)*scale
+    if (n && y<0) y = viewport.clientHeight/2-(n.y+cardHeight/2)*scale
+  }
+  function paint() {
+    scene.style.transform = `translate(${x}px,${y}px) scale(${scale})`
+    percent.textContent = Math.max(1,Math.round(100*scale))+'%'
+    graphView.last = {scopeKey,selection:current.key,x,y,scale,width,height}
+  }
+  function zoomBy(factor) {
+    const next = Math.max(fit(),Math.min(2,scale*factor))
+    x += (viewport.clientWidth/2-x)*(1-next/scale)
+    y += (viewport.clientHeight/2-y)*(1-next/scale)
+    scale = next
+    paint()
+  }
+  for (const [label,text,run] of [
+    ['Zoom out','−',()=>zoomBy(.8)],['Zoom in','+',()=>zoomBy(1.25)],
+    ['Fit graph','Fit',()=>{scale=fit();center();paint()}]
+  ]) button(toolbar,text,run).setAttribute('aria-label',label)
+  const percent = el(toolbar,'span',null,'graph-scale')
+  function select(n,focus=false) {
+    current = n
+    for (const item of nodes) {
+      item.button.setAttribute('aria-pressed',String(item===n))
+      item.button.tabIndex = item===n?0:-1
+    }
+    for (const e of edges) e.line.classList.toggle('near',e.from===n || e.to===n)
+    const {p,w} = n
+    inspector.replaceChildren()
+    const details = el(inspector,'div',null,'graph-details')
+    el(details,'small',p.title+' · '+w.id)
+    el(details,'h3',w.title)
+    state(details,workRole(w),w.state)
+    if (w.description) el(details,'p',w.description)
+    if (w.blocked) el(details,'p',w.blocked,'reply')
+    gates(details,p,w)
+    function jump(target,label) {
+      if (!target || target===n) return el(details,'small',label)
+      button(details,label,()=>select(target,true)).className = 'relation'
+    }
+    for (const {from,label} of n.links) jump(from,label)
+    for (const target of new Set(n.next)) jump(target,'Leads to '+target.w.title)
+    for (const l of w.layers || []) {
+      el(details,'b',[l.id,l.status,l.head?.slice(0,8)].filter(Boolean).join(' · '))
+      changeLink(details,l)
+    }
+    const agent = w.activity?.agent
+    if (agent) {
+      const peers = nodes.filter(m=>m!==n && m.p===p && m.w.activity?.agent===agent)
+      el(details,'small',peers.length?'Also with '+agent:agent)
+      for (const m of peers) jump(m,m.w.title)
+    }
+    if (focus) {
+      center(n)
+      n.button.focus({preventScroll:true})
+    }
+    paint()
+  }
+  nodes.forEach((n,i)=>{
+    const {p,w} = n
+    const b = n.button = button(scene,'',()=>select(n))
+    b.className = 'graph-node'
+    b.dataset.work = w.id
+    b.style.cssText = `left:${n.x}px;top:${n.y}px;width:${cardWidth}px;height:${cardHeight}px`
+    el(b,'small',p.title+' · '+w.id)
+    el(b,'b',w.title)
+    state(b,workRole(w),[w.state,w.activity?.agent].filter(Boolean).join(' · '))
+    b.onkeydown = event=>{
+      const step = {ArrowLeft:-1,ArrowUp:-1,ArrowDown:1,ArrowRight:1}[event.key]
+      if (!step || event.altKey || event.ctrlKey || event.metaKey) return
+      event.stopPropagation()
+      event.preventDefault()
+      if (nodes[i+step]) select(nodes[i+step],true)
+    }
+  })
+  viewport.onpointerdown = event=>{
+    if (event.button || event.target.closest('button')) return
+    const left = event.clientX-x, top = event.clientY-y
+    viewport.setPointerCapture(event.pointerId)
+    viewport.onpointermove = e=>{x=e.clientX-left;y=e.clientY-top;paint()}
+    viewport.onlostpointercapture = ()=>{viewport.onpointermove=null}
+  }
+  if (saved?.selection===current.key && saved.width===width && saved.height===height) {
+    x = saved.x
+    y = saved.y
+    scale = saved.scale
+  } else center(current)
+  select(current)
+}
+
 const views = new Map([
   ['#inbox', ['Inbox',home]],
   ['#work', ['Work',workView]],
   ['#reviews', ['Reviews',reviewWorkspace]],
-  ['#topology', ['Topology',topologyView]],
+  ['#topology', ['Topology',(lists,project)=>desktop.matches?graphView(lists,project):topologyView(lists)]],
 ])
 
 const desktop = matchMedia('(min-width: 1080px)')

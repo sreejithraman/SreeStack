@@ -904,6 +904,39 @@ class PrivateInboxTests(CommandCenterCase):
         page.run("document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'/',bubbles:true}))")
         self.assertEqual(page.run("location.hash"), "#search")
 
+    def test_desktop_graph_uses_project_local_edges_and_selection(self):
+        page = self.open_page(DESKTOP, """
+          window.fetch=async()=>({ok:true,json:async()=>[
+            {name:'one',title:'One',decisions:[],work:[
+              {id:'A',title:'Library',state:'building',activity:{agent:'Agent 1'},layers:[{id:'base',status:'open'}]},
+              {id:'B',title:'Reader',state:'planned',activity:{agent:'Agent 1'},blockedBy:['A'],layers:[
+                {id:'next',status:'open',stackedOn:'base',url:'https://github.com/org/repo/pull/2'}]},
+              {id:'C',title:'Preview',state:'building',provisionalOn:['A']}]},
+            {name:'two',title:'Two',decisions:[],work:[
+              {id:'A',title:'Other',state:'building',activity:{agent:'Agent 1'},blockedBy:['B']},
+              {id:'B',title:'Cycle',state:'building',blockedBy:['A']}]}]})
+        """)
+        page.click('#views a[href="#topology"]')
+        self.assertEqual(page.run("document.querySelectorAll('.graph-node').length"), 5)
+        self.assertEqual(page.run("document.querySelectorAll('.graph-edge').length"), 5)
+        page.click('.graph-node[data-work="B"]')
+        details = page.run("document.querySelector('#inspector').innerText")
+        for label in ("Reader", "Waiting on Library", "Stacked on base", "Also with Agent 1"):
+            self.assertIn(label, details)
+        self.assertNotIn("Other", details)
+        self.assertEqual(page.run("document.querySelector('#inspector .resource').href"), "https://github.com/org/repo/pull/2/files")
+        page.click('#inspector .relation')
+        self.assertEqual(page.run("document.activeElement.dataset.work"), "A")
+        page.run("document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}))")
+        self.assertEqual(page.run("document.activeElement.dataset.work"), "B")
+        start = page.run("document.querySelector('.graph-scale').textContent")
+        page.click('[aria-label="Zoom in"]')
+        self.assertNotEqual(page.run("document.querySelector('.graph-scale').textContent"), start)
+        page.click('[aria-label="Fit graph"]')
+        self.assertEqual(page.run("document.querySelector('.graph-scale').textContent"), start)
+        self.assertTrue(page.run("document.body.scrollWidth<=innerWidth"))
+
+
     def review_workspace_page(self, size):
         return self.open_page(size, r"""
           window.sent=[]
