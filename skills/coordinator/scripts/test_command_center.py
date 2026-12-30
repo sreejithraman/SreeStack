@@ -869,6 +869,23 @@ class ScrollTests(CommandCenterCase):
 
 
 class PrivateInboxTests(CommandCenterCase):
+    def test_desktop_project_rail_summary_and_keyboard(self):
+        page = self.open_page(DESKTOP, """
+          window.fetch=async()=>({ok:true,json:async()=>[
+            {name:'a',title:'Atlas',work:[{id:'1',state:'building',title:'Map',activity:{agent:'Agent 1',state:'running'}}],decisions:[]},
+            {name:'b',title:'Reader',work:[{id:'2',state:'ready',title:'Pages'}],decisions:[]}]})
+        """)
+        self.assertTrue(page.run("!!document.querySelector('#projects a')?.offsetWidth"))
+        self.assertEqual(page.run("document.querySelector('[data-metric=running] b').textContent"), "1")
+        page.click('#projects a[href="#inbox?project=b"]')
+        self.assertEqual(page.run("document.querySelector('[data-metric=running] b').textContent"), "0")
+        page.run("document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'2',bubbles:true}))")
+        self.assertEqual(page.run('location.hash'), '#work?project=b')
+        self.assertTrue(page.run("document.querySelector('#inspector').innerText.includes('Reader')"))
+        self.assertTrue(page.run("document.body.scrollWidth<=innerWidth"))
+        page.set_viewport(PHONE)
+        self.assertFalse(page.run("!!document.querySelector('#projects').offsetWidth"))
+
     def test_shown_preview_accepts_wrapped_web_links(self):
         page = self.open_page((320,720), """
           window.fetch=async()=>({ok:true,json:async()=>[{name:'app',title:'App',decisions:[],

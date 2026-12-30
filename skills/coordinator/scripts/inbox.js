@@ -5,7 +5,7 @@ const {decision,review,progress,respond,clearDraft,hasOverride} = createViews(su
 let pages = [], busy = false, refresh
 async function save(payload,label) {
   if (busy) return false
-  busy = content.inert = true
+  busy = inspector.inert = content.inert = true
   refresh?.abort()
   refresh = null
   notice.classList.remove('error')
@@ -24,7 +24,7 @@ async function save(payload,label) {
     notice.textContent = 'Save unconfirmed. Refresh to check · '+label
     return false
   } finally {
-    busy = content.inert = false
+    busy = inspector.inert = content.inert = false
   }
 }
 
@@ -576,6 +576,86 @@ const views = new Map([
   ['#topology', ['Topology',topologyView]],
 ])
 
+const desktop = matchMedia('(min-width: 1080px)')
+const rail = document.querySelector('#projects')
+const metrics = document.querySelector('#metrics')
+const inspector = document.querySelector('#inspector')
+desktop.addEventListener('change',draw)
+
+function metric(id,label,value,route,project) {
+  const cell = el(metrics,'a')
+  cell.href = route+suffix(project)
+  cell.dataset.metric = id
+  el(cell,'span',label)
+  el(cell,'b',String(value))
+  return cell
+}
+
+function shell({Progress},project,active) {
+  for (const pane of [rail,metrics,inspector]) pane.replaceChildren()
+  if (!desktop.matches || !pages.length) return
+  el(rail,'h2','Projects')
+  for (const p of [null,...pages]) {
+    const link = el(rail,'a')
+    link.href = active+suffix(p)
+    if (p===project) link.setAttribute('aria-current','page')
+    el(link,'span',p?.title || 'All projects')
+    const count = (p?[p]:pages).reduce((n,x)=>n+x.decisions.filter(d=>!answerFor(d)).length,0)
+    if (count) el(link,'b',String(count)).title = 'Unanswered'
+  }
+  const help = el(rail,'div',null,'shortcuts')
+  el(help,'small','Keyboard')
+  for (const [keys,label] of [['1 – 4','Switch view'],['J / K','Next / previous'],['/','Search']]) {
+    const line = el(help,'div')
+    el(line,'kbd',keys)
+    el(line,'span',label)
+  }
+  const work = Progress.flatMap(p=>p.work.filter(w=>w.state!=='scrapped'))
+  const decisions = Progress.flatMap(p=>p.decisions)
+  const agents = Progress.flatMap(p=>[...new Map(p.work.filter(w=>w.activity && !complete(w) && w.state!=='scrapped')
+    .map(w=>[w.activity.agent,w.activity])).values()])
+  metric('needs','Needs you',decisions.filter(d=>!answerFor(d) || d.escalation && answerFor(d).sent).length,'#inbox',project)
+  metric('running','Running',agents.filter(a=>a.state==='running').length,'#work',project)
+  metric('blocked','Blocked',work.filter(w=>!complete(w) && (w.blocked || w.held || w.blockedBy?.length)).length,'#topology',project)
+  metric('reviews','Ready to review',work.filter(w=>['shown','in-review','ready'].includes(w.state) || complete(w) && !w.seen).length,'#reviews',project)
+  el(inspector,'h2',project?.title || 'Across projects')
+  for (const p of Progress) {
+    const item = el(inspector,'div',null,'briefing')
+    if (!project) el(item,'a',p.title).href = '#progress'+suffix(p)
+    if (p.goal && project) el(item,'p',p.goal)
+    if (p.next) {
+      el(item,'strong','Next')
+      el(item,'p',p.next)
+    }
+    if (Number.isFinite(p.synced)) el(item,'small',syncTime(p))
+  }
+}
+
+document.addEventListener('keydown',event=>{
+  if (!desktop.matches || busy || event.defaultPrevented || event.isComposing ||
+      event.ctrlKey || event.metaKey || event.altKey || event.shiftKey ||
+      event.target.closest?.('input,textarea,select,[contenteditable]') || document.querySelector('dialog[open]')) return
+  const key = event.key
+  const project = pages.find(p=>p.name===new URLSearchParams(location.hash.split('?')[1]).get('project'))
+  if (/^[1-4]$/.test(key)) navigate([...views.keys()][Number(key)-1]+suffix(project))
+  else if (key==='/') openBrowse('search',project)
+  else if (key==='j' || key==='k') {
+    const delta = key==='j'?1:-1
+    const pager = nav.querySelector('[aria-label="'+(delta>0?'Next':'Previous')+'"]')
+    if (pager) pager.click()
+    else {
+      const rows = [...content.querySelectorAll('.message,.outcome')].filter(row=>row.offsetWidth)
+      if (!rows.length) return
+      const index = rows.findIndex(row=>row.contains(document.activeElement))
+      const next = rows[index<0?(delta>0?0:rows.length-1):(index+delta+rows.length)%rows.length]
+      if (!next.matches('a')) next.tabIndex = -1
+      next.focus()
+      next.scrollIntoView({block:'nearest'})
+    }
+  } else return
+  event.preventDefault()
+})
+
 function draw() {
   refreshPager = null
   const [path,query] = location.hash.split('?')
@@ -587,6 +667,7 @@ function draw() {
   const reviewRoute = path==='#review' || path.startsWith('#review/')
   const active = path==='#progress' && project?'#work':reviewRoute?'#reviews':
     views.has(path)?path:'#inbox'
+  shell(lists,project,active)
   const bar = document.querySelector('#views')
   bar.replaceChildren()
   for (const [route,[label]] of views) {
