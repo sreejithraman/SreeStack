@@ -65,7 +65,31 @@ function zoom(url,caption) {
   dialog.showModal()
 }
 const recording = file => /\.(mp4|mov|webm)$/.test(file)
+function changeLink(parent,layer) {
+  const url = layer.url?.replace(/^<(.+)>$/,'$1')
+  if (!/^https?:\/\//i.test(url)) return
+  const github = /^https:\/\/github\.com\/[^/]+\/[^/]+\/pull\/\d+\/?$/i.test(url)
+  const link = el(parent,'a',(github?'View diff':'Open PR')+' · '+layer.id+' · '+layer.status,'resource')
+  link.href = github?url.replace(/\/$/,'')+'/files':url
+  link.target = '_blank'
+  link.rel = 'noreferrer'
+  icon(link,'link')
+}
+
+function patch(parent,diff) {
+  const panel = el(parent,'details',null,'patch')
+  el(panel,'summary','Attached diff')
+  const code = el(panel,'pre')
+  code.tabIndex = 0
+  for (const line of diff.split('\n')) {
+    const style = line.startsWith('+')?'add':line.startsWith('-')?'remove':''
+    el(code,'span',line+'\n',style)
+  }
+}
+
 function evidence(parent,item) {
+  for (const layer of item.layers || []) changeLink(parent,layer)
+  if (item.diff) patch(parent,item.diff)
   if (item.media?.length) {
     const gallery = el(parent,'div',null,'gallery')
     for (const m of item.media) {

@@ -479,27 +479,6 @@ function workView({Progress}) {
   }
 }
 
-function changeLink(parent,layer) {
-  if (!/^https?:\/\//i.test(layer.url)) return
-  const github = /^https:\/\/github\.com\/[^/]+\/[^/]+\/pull\/\d+\/?$/i.test(layer.url)
-  const link = el(parent,'a',(github?'View diff':'Open PR')+' · '+layer.id+' · '+layer.status,'resource')
-  link.href = github?layer.url.replace(/\/$/,'')+'/files':layer.url
-  link.target = '_blank'
-  link.rel = 'noreferrer'
-  icon(link,'link')
-}
-
-function patch(parent,diff) {
-  const panel = el(parent,'details',null,'patch')
-  el(panel,'summary','Attached diff')
-  const code = el(panel,'pre')
-  code.tabIndex = 0
-  for (const line of diff.split('\n')) {
-    const style = line.startsWith('+')?'add':line.startsWith('-')?'remove':''
-    el(code,'span',line+'\n',style)
-  }
-}
-
 function reviewsView({Progress}) {
   el(content,'h2','Reviews')
   const rows = Progress.flatMap(p=>p.work.map(w=>({p,w})))
@@ -514,8 +493,7 @@ function reviewsView({Progress}) {
       el(card,'small',[p.title,w.repo,w.state].filter(Boolean).join(' · '))
       el(card,'h3',w.title)
       if (w.description) el(card,'p',w.description)
-      for (const layer of w.layers || []) changeLink(card,layer)
-      if (w.diff) patch(card,w.diff)
+      if (w.blocked || w.blockedBy?.length) el(card,'p',w.blocked || 'Waiting on '+w.blockedBy.join(', '),'reply')
       evidence(card,w)
       more(card,w,[],true)
       gates(card,p,w)
