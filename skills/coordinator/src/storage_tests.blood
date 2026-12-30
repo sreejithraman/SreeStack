@@ -1,0 +1,90 @@
+namespace coord
+
+test "record layout is one JSON value per line" {
+    let expected = "{\n  \"title\": \"Thé\",\n  \"work\": []\n}\n"
+    assert layout("{\"title\":\"Thé\",\"work\":[]}")? == expected
+}
+
+fn sample_program() -> str {
+    "{\"title\":\"Demo\",\"goal\":\"Ship\",\"chief\":\"Operations\",\"next\":\"Start\",\"request\":{\"text\":\"Build\"},\"work\":[],\"decisions\":[]}"
+}
+
+test "git-backed records reject uncommitted changes and restore state on failed commit" {
+    provide { std.sys.Host } {
+        let temp = std.r#test.TempDir.with_prefix("coord-record")?
+        defer std.r#test.TempDir.close(move temp)?
+        let folder = temp.path()
+        let state = sample_program()
+        let path = "$folder/program.json"
+        git(folder, ["init", "-q"])?
+        git(folder, ["config", "user.name", "Coordinator Test"])?
+        git(folder, ["config", "user.email", "coord@example.invalid"])?
+        git(folder, ["config", "commit.gpgsign", "false"])?
+        assert (try create(folder, state, "")).is_err()
+        assert !std.sys.Fs.exists(path)?
+        assert git(folder, ["ls-files"])?.is_empty()
+        create(folder, state, "start")?
+        assert load(folder)? == layout(state)?
+        assert !dirty(folder)?
+        assert (try create("$folder/nested", state, "nested")).is_err()
+        std.sys.write_text(path, "uncommitted")?
+        assert (try load(folder)).is_err()
+        std.sys.write_text(path, layout(state)?)?
+        let changed = state.replace("Start", "Review")
+        let files: Map<str, Vec<u8>> = Map.new()
+        let bytes: Vec<u8> = [0, 255, 3]
+        let digest = sha256_bytes(bytes)
+        let name = "files/${digest[0..16]}.png"
+        files.insert(name.clone(), bytes.clone())
+        assert (try save(folder, changed, "", files)).is_err()
+        assert !std.sys.Fs.exists("$folder/$name")?
+        assert git(folder, ["status", "--porcelain"])?.is_empty()
+        assert load(folder)? == layout(state)?
+        save(folder, changed, "update", files)?
+        assert record_git(folder, ["cat-file", "blob", "HEAD:./$name"])? == bytes
+        assert committed(folder)? == layout(changed)?
+        remember(folder, "{\"digest\":\"current\"}")?
+        assert seen(folder)?.contains("current")
+        std.sys.write_text("$folder/reports/W1.md", "report")?
+        let root = "$folder/reports/test-root"
+        std.sys.Fs.make_dir_all("$root/assets")?
+        std.sys.write_text("$root/assets/command-center.html", "<!--TITLE--><!--CONTENT-->")?
+        assert (try stage_page(folder, root, "", path)).is_err()
+        assert stage_page(folder, root, "", "")? == "behind"
+        std.sys.Fs.rename("$folder/command-center.next.html", "$folder/command-center.html")?
+        assert stage_page(folder, root, "", "")? == "current"
+        assert git(folder, ["status", "--porcelain"])?.is_empty()
+    }
+}
+
+test "comparison ignores the record stamp only" {
+    let page = "<h1>Title</h1><span id=\"record-stamp\">1234</span>after"
+    assert without_stamp(page) == without_stamp(page.replace("1234", "new"))
+    assert without_stamp(page) != without_stamp(page.replace("after", "changed"))
+}
+
+test "new records can use previously absent parent folders" {
+    provide { std.sys.Host } {
+        let temp = std.r#test.TempDir.with_prefix("coord-empty")?
+        defer std.r#test.TempDir.close(move temp)?
+        let folder = temp.join("new/record")?
+        setup_record(folder)?
+        assert std.sys.Fs.exists("$folder/.git")?
+        assert std.sys.Fs.exists("$folder/reports")?
+    }
+}
+
+test "staged deletion cannot cause existing repository to be reused" {
+    provide { std.sys.Host } {
+        let temp = std.r#test.TempDir.with_prefix("coord-existing")?
+        defer std.r#test.TempDir.close(move temp)?
+        let folder = temp.path()
+        git(folder, ["init", "-q"])?
+        std.sys.write_text("$folder/README", "demo")?
+        git(folder, ["add", "README"])?
+        git(folder, ["-c","commit.gpgsign=false","-c","user.name=Test","-c","user.email=test@example.invalid","commit","-m","test"])?
+        git(folder, ["rm","--cached","README"])?
+        assert (try create(folder, sample_program(), "start")).is_err()
+        assert !std.sys.Fs.exists("$folder/reports")?
+    }
+}

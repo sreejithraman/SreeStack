@@ -1,0 +1,654 @@
+namespace coord
+
+priv fn url_hex(b: u8) -> u8 {
+    if b >= 48 && b <= 57 { return b - 48 }
+    if b >= 65 && b <= 70 { return b - 55 }
+    if b >= 97 && b <= 102 { return b - 87 }
+    16
+}
+
+priv fn decode_thread_id(value: str) -> str {
+    let bytes = std.bytes.Bytes.new()
+    let i: u64 = 0
+    while i < value.len() {
+        if value.byte(i) == 37 && i + 2 < value.len() {
+            let hi = url_hex(value.byte(i + 1))
+            let lo = url_hex(value.byte(i + 2))
+            if hi < 16 && lo < 16 {
+                bytes.push_byte(hi * 16 + lo)
+                i += 3
+                continue
+            }
+        }
+        bytes.push_byte(value.byte(i))
+        i += 1
+    }
+    bytes.to_str() ?? value.clone()
+}
+
+priv fn session_id(session: str) -> str {
+    let path = session.split("?")[0].split("#")[0].clone()
+    let result = ""
+    for part in path.split("/") {
+        if !part.is_empty() { result = part.clone() }
+    }
+    decode_thread_id(result)
+}
+
+pub fn chief_thread_id(chief: str) -> str {
+    let prefixes: Vec<str> = ["t3-thread://", "https://", "http://"]
+    for prefix in prefixes {
+        let start = chief.find(prefix) ?? chief.len()
+        if start == chief.len() { continue }
+        let end = chief.len()
+        for stop in [" ", "\t", "\n", "\r", ")", ">", "]"] {
+            let pos = chief.find_from(stop, start) ?? end
+            if pos < end { end = pos }
+        }
+        let link = chief[start..end].clone()
+        if prefix == "t3-thread://" || link.contains("/threads/") { return session_id(link) }
+    }
+    ""
+}
+
+pub fn chief_matches(caller: str, committed_chief: str) -> bool {
+    !caller.is_empty() && !committed_chief.is_empty() &&
+        (caller == committed_chief || decode_thread_id(caller) == committed_chief)
+}
+
+pub fn chief_mismatch(state: str, explicit: str, ambient: str) -> bool fails { Refused } {
+    let linked = chief_thread_id(explicit)
+    let supplied = if linked.is_empty() { explicit.trim() } else { linked }
+    let caller = ambient.trim()
+    if !caller.is_empty() && !supplied.is_empty() &&
+        !chief_matches(caller, supplied) && !chief_matches(supplied, caller) {
+        fail Refused { message: "--chief-id does not match this thread's T3CODE_THREAD_ID" }
+    }
+    let actual = if caller.is_empty() { supplied } else { caller }
+    let expected = chief_thread_id(txt(state, "chief"))
+    !actual.is_empty() && !expected.is_empty() && !chief_matches(actual, expected)
+}
+
+priv fn read_command(cmd: str, args: Vec<str>) -> str needs { std.sys.Process } fails { Refused } {
+    let command = std.sys.command(cmd)
+    for value in args { std.sys.arg(mut command, value) }
+    std.sys.timeout(mut command, 60_000_000_000)
+    let result = try { std.sys.Process.run(command)? } catch {
+        std.sys.IoError { kind: .TimedOut, .. } => fail Refused { message: "thread or forge read timed out" }
+        _ => fail Refused { message: "thread or forge read failed" }
+    }
+    result.stdout
+}
+
+priv fn read_thread(id: str) -> str needs { std.sys.Process, std.sys.Env } fails { Refused } {
+    if id.is_empty() || id.starts_with("-") {
+        fail Refused { message: "unknown thread ID" }
+    }
+    let path = std.sys.Env.var("T3CODE_CLI_PATH") ?? ""
+    let cli = if path.is_empty() { "t3" } else { path }
+    let raw = read_command(cli, ["thread", "show", "--json", "--messages", "1", id.clone()])?
+    if !valid_json(raw) { fail Refused { message: "Malformed T3 response" } }
+    let thread = get(raw, "thread")
+    if !thread.starts_with("{") { fail Refused { message: "missing thread" } }
+    let result = "{}"
+    for field in ["status", "pendingRequestCount", "updatedAt", "runCount", "itemCount"] {
+        put(mut result, field, get(thread, field))
+    }
+    result
+}
+
+pub fn check_chief_thread(state: str) -> str needs { std.sys.Process, std.sys.Env } {
+    let id = chief_thread_id(txt(state, "chief"))
+    if id.is_empty() { return "" }
+    let thread = try { read_thread(id)? } catch {
+        Refused { message } => {
+            if message.contains("timed out") {
+                return "chief: coordinator thread timed out while reading. Keep this thread and read the committed record."
+            }
+            return ""
+        }
+    }
+    let runs = std.num.parse_u64(get(thread, "runCount")) ?? 0
+    let count = std.num.parse_u64(get(thread, "itemCount")) ?? 0
+    if runs >= 400 || count >= 8000 {
+        return "chief: coordinator thread is large ($runs runs, $count items). Keep this thread and read the committed record."
+    }
+    ""
+}
+
+pub fn read_owners(state: str) -> str needs { std.sys.Process, std.sys.Env } fails { Refused } {
+    let cache = "{}"
+    let found = "{}"
+    for row in items(get(state, "work")) {
+        let session = txt(get(row, "owner"), "session")
+        if final_phase(txt(row, "state")) || session.is_empty() { continue }
+        let id = session_id(session)
+        if get(cache, id).is_empty() {
+            let thread = read_thread(id) ?? quote("could not read its thread")
+            put(mut cache, id, thread)
+        }
+        put(mut found, txt(row, "id"), get(cache, id))
+    }
+    found
+}
+
+priv fn owner_observation(thread: str, at: str) -> str {
+    let status = txt(thread, "status")
+    let phase = if status == "running" || status == "waiting" { "running" }
+        else if thread.starts_with("{") { "idle" } else { "unknown" }
+    let result = "{}"
+    set(mut result, "state", phase)
+    set(mut result, "at", at)
+    let count = std.num.parse_u64(get(thread, "pendingRequestCount")) ?? 0
+    if count > 0 { put(mut result, "approvals", "$count") }
+    result
+}
+
+pub fn seen_moved(row: str, thread: str, at: str) -> bool {
+    let before = get(get(row, "owner"), "seen")
+    let after = owner_observation(thread, at)
+    txt(before, "state") != txt(after, "state") || get(before, "approvals") != get(after, "approvals")
+}
+
+priv fn forge_args(url: str) -> Vec<str> {
+    if url.is_empty() || url.starts_with("-") { return [] }
+    let pieces = url.split("#")[0].split("?")[0].split("/")
+    if pieces.len() >= 7 && (pieces[0] == "https:" || pieces[0] == "http:") &&
+        pieces[1].is_empty() && !pieces[2].is_empty() && pieces[5] == "pull" {
+        let number = std.num.parse_u64(pieces[6]) ?? 0
+        if number > 0 {
+            let query = r#"query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { state isDraft headRefOid baseRefName isInMergeQueue autoMergeRequest { enabledAt } } } }"#
+            return ["api", "graphql", "--hostname", pieces[2].clone(), "-f", "query=$query",
+                    "-f", "owner=${pieces[3]}", "-f", "name=${pieces[4]}", "-F", "number=$number"]
+        }
+    }
+    ["pr", "view", url.clone(), "--json", "url,state,isDraft,headRefOid,baseRefName,autoMergeRequest"]
+}
+
+priv fn read_forge(url: str) -> str needs { std.sys.Process } fails { Refused } {
+    let cmd = forge_args(url)
+    if cmd.is_empty() { fail Refused { message: "Invalid PR target" } }
+    let payload = read_command("gh", cmd)?
+    if !valid_json(payload) { fail Refused { message: "Malformed PR response" } }
+    if cmd[0] == "pr" {
+        let full = forge_args(txt(payload, "url"))
+        if !full.is_empty() && full[0] == "api" {
+            payload = read_command("gh", full)?
+            if !valid_json(payload) { fail Refused { message: "Malformed PR response" } }
+        } else {
+            return payload.trim()
+        }
+    }
+    let pr = get(get(get(payload, "data"), "repository"), "pullRequest")
+    if !items(get(payload, "errors")).is_empty() || !pr.starts_with("{") {
+        fail Refused { message: "Incomplete PR facts for $url" }
+    }
+    pr
+}
+
+priv fn apply_forge(mut layer: str, pr: str, work: str, withdrawing: bool, mut notes: Vec<str>) {
+    let id = txt(layer, "id")
+    let moved = false
+    for key in ["head", "base"] {
+        let value = txt(pr, if key == "head" { "headRefOid" } else { "baseRefName" })
+        let old = txt(layer, key)
+        if value.is_empty() || (key == "base" && value == old) ||
+            (key == "head" && !old.is_empty() && value.starts_with(old)) { continue }
+        if key == "base" && withdrawing && txt(pr, "state") != "MERGED" {
+            if old.is_empty() { continue }
+        } else {
+            set(mut layer, key, value)
+        }
+        moved = true
+        if !old.is_empty() {
+            let short = if key == "head" && value.len() >= 7 && value.is_char_boundary(7) {
+                value[0..7].clone()
+            } else { value }
+            notes.push("$work: $id $key moved to $short")
+        }
+    }
+    let status = if txt(pr, "state") == "MERGED" { "merged" }
+        else if txt(pr, "state") == "CLOSED" { "closed" }
+        else if get(pr, "isDraft") == "true" { "draft" }
+        else if !moved && txt(layer, "status") == "ready" { "ready" }
+        else { "open" }
+    if status != txt(layer, "status") {
+        if status == "closed" { notes.push("$work: $id closed without merge") }
+        set(mut layer, "status", status)
+    }
+}
+
+priv fn pending_release(landing: str) -> bool {
+    let phase = txt(landing, "state")
+    phase == "released" || phase == "submitted" || phase == "cancelling"
+}
+
+priv fn landing_hold(state: str, row: str) -> str {
+    let id = txt(row, "id")
+    for decision in items(get(state, "decisions")) {
+        let phase = txt(decision, "status")
+        if phase == "open" || phase == "untriaged" || held_decision(decision) {
+            for block in items(get(decision, "blocks")) {
+                if txt(block, "id") == id { return txt(decision, "id") }
+            }
+        }
+    }
+    if !missing_work(get(state, "work"), row).is_empty() { return "its blockedBy" }
+    txt(row, "blocked")
+}
+
+priv fn release_set(mut state: str, args: Vec<str>, at: str) -> str fails { Refused } {
+    let works = args_for(args, "--work")
+    if works.is_empty() { fail Refused { message: "land needs --work to release, or --landing with --to" } }
+    let owners = Set.new<str>()
+    let repos = Set.new<str>()
+    let layers: Vec<str> = []
+    let active = Set.new<str>()
+    let rows = get(state, "work")
+    for id in works {
+        let row = find_id(rows, id)
+        if row.is_empty() { fail Refused { message: "no work $id" } }
+        if txt(row, "state") != "ready" || !should_land(row) {
+            fail Refused { message: "$id is not ready to land" }
+        }
+        let hold = landing_hold(state, row)
+        if !hold.is_empty() { fail Refused { message: "$id is held by $hold" } }
+        let _ = owners.insert(txt(get(row, "owner"), "name"))
+        let _ = repos.insert(txt(row, "repo"))
+        for layer in items(get(row, "layers")) {
+            if txt(layer, "status") == "merged" { continue }
+            let lid = txt(layer, "id")
+            if !active.insert(lid.clone()) { fail Refused { message: "duplicate layer $lid" } }
+            if txt(layer, "head").is_empty() || txt(layer, "base").is_empty() || txt(layer, "url").is_empty() {
+                fail Refused { message: "layer $lid has no recorded head and base. Run status first" }
+            }
+            layers.push(layer.clone())
+        }
+    }
+    let lander = arg(args, "--lander")
+    if lander.is_empty() && owners.len() == 1 { lander = owners.items_view()[0].clone() }
+    if lander.is_empty() { fail Refused { message: "the set spans owners. Name its one --lander" } }
+    let bottoms = Set.new<str>()
+    let prs: Vec<str> = []
+    for layer in layers {
+        let below = txt(layer, "stackedOn")
+        if !active.contains(below) {
+            if !below.is_empty() {
+                for row in items(rows) {
+                    let predecessor = find_id(get(row, "layers"), below)
+                    if !predecessor.is_empty() && txt(predecessor, "status") != "merged" {
+                        let id = txt(layer, "id")
+                        let owner = txt(row, "id")
+                        fail Refused { message: "$id stacks on unmerged $below ($owner). Release them together" }
+                    }
+                }
+            }
+            let _ = bottoms.insert(txt(layer, "base"))
+        }
+        let pr = "{}"
+        for field in ["url", "head", "base"] { put(mut pr, field, get(layer, field)) }
+        prs.push(move pr)
+    }
+    let target = arg(args, "--target")
+    if target.is_empty() && bottoms.len() == 1 { target = bottoms.items_view()[0].clone() }
+    if target.is_empty() || prs.is_empty() { fail Refused { message: "name the --target branch and unmerged work" } }
+    let max: u64 = 0
+    for landing in items(get(state, "landings")) {
+        let id = txt(landing, "id")
+        if id.starts_with("L") {
+            let number = std.num.parse_u64(id[1..id.len()]) ?? 0
+            if number > max { max = number }
+        }
+        if !pending_release(landing) { continue }
+        for wid in items(get(landing, "work")) {
+            let key = unquote(wid)
+            if works.contains(key) { fail Refused { message: "$key already has pending landing $id" } }
+            if txt(landing, "target") == target && repos.contains(txt(find_id(rows, key), "repo")) {
+                fail Refused { message: "landing $id is still pending on $target. One pending landing per target" }
+            }
+        }
+    }
+    if max == std.u64.MAX { fail Refused { message: "landing ID limit reached" } }
+    let id = "L${max + 1}"
+    let entry = "{}"
+    set(mut entry, "id", id)
+    set(mut entry, "date", at)
+    put(mut entry, "chief", get(state, "chief"))
+    set(mut entry, "lander", lander)
+    set(mut entry, "target", target)
+    put(mut entry, "work", std.json.encode(works))
+    put(mut entry, "prs", array(prs))
+    set(mut entry, "state", "released")
+    for key in ["keep", "note"] {
+        let value = arg(args, "--$key")
+        if !value.is_empty() { set(mut entry, key, value) }
+    }
+    upsert(mut state, "landings", entry)
+    let names = std.text.join(works, ", ")
+    "$id released: $names to $target. Resume $lander with landing $id"
+}
+
+priv fn verify_release(landing: str, forge: str, to: str) -> bool fails { Refused } {
+    let merged = false
+    let stopped = false
+    for pr in items(get(landing, "prs")) {
+        let url = txt(pr, "url")
+        let fact = get(forge, url)
+        let phase = txt(fact, "state")
+        if phase == "MERGED" {
+            merged = true
+            continue
+        }
+        if to == "landed" { fail Refused { message: "$url is not merged on the forge" } }
+        if phase != "OPEN" && phase != "CLOSED" {
+            fail Refused { message: "$url returned incomplete forge state. Confirm on GitHub before withdrawing" }
+        }
+        let queue = get(fact, "isInMergeQueue")
+        let auto = get(fact, "autoMergeRequest")
+        if auto.is_empty() || (queue != "false" && queue != "true") {
+            fail Refused { message: "$url is missing definite auto-merge or merge-queue facts" }
+        }
+        if auto != "null" || queue == "true" {
+            fail Refused { message: "$url still has auto-merge or merge-queue armed on the forge. Cancel it first" }
+        }
+        stopped = true
+    }
+    if to == "withdrawn" && !stopped {
+        fail Refused { message: "all PRs already merged on the forge. Record --to landed instead" }
+    }
+    merged
+}
+
+priv fn ready_layer(row: str, layer: str) -> bool {
+    let status = txt(layer, "status")
+    let finish = txt(row, "finishLine")
+    status == "merged" || (status == "draft" && finish == "pr-draft") ||
+        (status == "ready" && (finish == "land" || finish == "pr-review"))
+}
+
+priv fn derived_phase(row: str) -> str {
+    let layers = items(get(row, "layers"))
+    let ready = true
+    let merged = !layers.is_empty()
+    for layer in layers {
+        if !ready_layer(row, layer) { ready = false }
+        if txt(layer, "status") != "merged" { merged = false }
+    }
+    if merged && should_land(row) { return "landed" }
+    if !ready && txt(row, "state") == "ready" { return "in-review" }
+    txt(row, "state")
+}
+
+priv fn lapse_readiness(row: str, facts: str) -> str {
+    let updated = row.clone()
+    for layer in items(get(row, "layers")) {
+        let observed = find_id(get(facts, "layers"), txt(layer, "id"))
+        if ready_layer(row, observed) { continue }
+        if txt(layer, "status") == "ready" {
+            let stale = layer.clone()
+            set(mut stale, "status", "open")
+            upsert(mut updated, "layers", stale)
+        }
+        if txt(updated, "state") == "ready" { set(mut updated, "state", "in-review") }
+    }
+    updated
+}
+
+priv struct ForgeOptions {
+    id: str, rows: Vec<str>, level: u64, reason: str
+}
+
+priv fn candidate_rows(id: str, rows: Vec<str>) -> ForgeOptions {
+    ForgeOptions { id: id.clone(), rows: rows.clone(), level: rows.len() - 1, reason: "" }
+}
+
+priv fn settle_facts(mut state: str, mut candidates: Vec<ForgeOptions>, mut notes: Vec<str>) {
+    candidates.sort_by { a, b => a.id.cmp(b.id) }
+    let advanced = true
+    while advanced {
+        advanced = false
+        for candidate in mut candidates {
+            for level in 0..candidate.level {
+                let trial = state.clone()
+                upsert(mut trial, "work", candidate.rows[level])
+                let check = try validate(trial)
+                if check is .Err(reason) {
+                    if level == 0 { candidate.reason = reason.message.clone() }
+                    continue
+                }
+                state = trial
+                candidate.level = level
+                advanced = true
+                break
+            }
+        }
+    }
+    for candidate in candidates {
+        let id = candidate.id.clone()
+        if candidate.level > 0 && candidate.rows[candidate.level] != candidate.rows[0] {
+            notes.push("$id: partial forge state. Settle by hand: ${candidate.reason}")
+        } else {
+            let before = txt(candidate.rows[candidate.rows.len() - 1], "state")
+            let after = txt(candidate.rows[candidate.level], "state")
+            if before != after { notes.push("$id: $before -> $after") }
+        }
+    }
+}
+
+priv fn reconcile_release(mut state: str, landing: str, at: str, forge: str, mut notes: Vec<str>) fails { Refused } {
+    let to = txt(landing, "state")
+    let merged = verify_release(landing, forge, to)?
+    let candidates: Vec<ForgeOptions> = []
+    for key in items(get(landing, "work")) {
+        let id = unquote(key)
+        let row = find_id(get(state, "work"), id)
+        if to == "landed" && !should_land(row) {
+            fail Refused { message: "$id is not a Land outcome. Reconcile it first" }
+        }
+        let updated = row.clone()
+        for layer in items(get(row, "layers")) {
+            let fact = get(forge, txt(layer, "url"))
+            if fact.is_empty() { continue }
+            let changed = layer.clone()
+            apply_forge(mut changed, fact, id, to == "withdrawn", mut notes)
+            upsert(mut updated, "layers", changed)
+        }
+        set(mut updated, "checkedAt", at)
+        let phase = derived_phase(updated)
+        if phase == "landed" && (to == "landed" ||
+            (merged && landing_hold(state, row).is_empty() && items(get(row, "blockedBy")).is_empty())) {
+            set(mut updated, "state", phase)
+            put(mut updated, "unknownReason", "")
+        } else if phase == "in-review" && txt(row, "state") == "ready" {
+            set(mut updated, "state", phase)
+            put(mut updated, "acceptance", "")
+        }
+        if to == "landed" {
+            upsert(mut state, "work", updated)
+        } else {
+            let fallback = lapse_readiness(row, updated)
+            if txt(fallback, "state") != "ready" { put(mut fallback, "acceptance", "") }
+            set(mut fallback, "checkedAt", at)
+            candidates.push(candidate_rows(id, [updated, fallback, row]))
+        }
+    }
+    if to == "withdrawn" {
+        settle_facts(mut state, mut candidates, mut notes)
+        if merged { notes.push("Partially merged before cancellation. Release remaining work again.") }
+    }
+}
+
+pub fn land_event(mut state: str, args: Vec<str>, at: str) -> str needs { std.sys.Process } fails { Refused } {
+    let id = arg(args, "--landing")
+    let to = arg(args, "--to")
+    if has(args, "--takeover") && (id.is_empty() || to == "submitted") {
+        fail Refused { message: "takeover requires reconciliation of an existing release" }
+    }
+    if id.is_empty() { return release_set(mut state, args, at)? }
+    let landing = find_id(get(state, "landings"), id)
+    let phase = txt(landing, "state")
+    if landing.is_empty() { fail Refused { message: "no landing $id" } }
+    if !pending_release(landing) { fail Refused { message: "$id is already $phase" } }
+    if to != "submitted" && to != "cancelling" && to != "withdrawn" && to != "landed" {
+        fail Refused { message: "moving a landing needs --to" }
+    }
+    if phase == "cancelling" && to == "submitted" {
+        fail Refused { message: "$id is cancelling. Confirm stopped or merged" }
+    }
+    let note = arg(args, "--note")
+    if (to == "withdrawn" || to == "cancelling") && note.trim().is_empty() {
+        fail Refused { message: "moving a landing to $to needs --note: why" }
+    }
+    if to == "withdrawn" && phase != "cancelling" {
+        fail Refused { message: "$id is $phase. Move it to --to cancelling first to fence its lander" }
+    }
+    let updated = state.clone()
+    set(mut landing, "state", to)
+    if !note.is_empty() { set(mut landing, "note", note) }
+    upsert(mut updated, "landings", landing)
+    let notes: Vec<str> = []
+    if to == "landed" || to == "withdrawn" {
+        let forge = "{}"
+        for pr in items(get(landing, "prs")) {
+            let url = txt(pr, "url")
+            put(mut forge, url, read_forge(url)?)
+        }
+        reconcile_release(mut updated, landing, at, forge, mut notes)?
+    }
+    if to == "cancelling" {
+        let lander = txt(landing, "lander")
+        notes.push("notify $lander, cancel any forge auto-merge or merge-queue entry, then confirm withdrawn or landed")
+    }
+    state = updated
+    if notes.is_empty() { "$id $to" } else { "$id $to. ${std.text.join(notes, ". ")}" }
+}
+
+priv fn pinned_base(value: str) -> bool {
+    if value.len() < 7 || value.len() > 40 { return false }
+    for i in 0..value.len() {
+        let b = value.byte(i)
+        if !((b >= 48 && b <= 57) || (b >= 97 && b <= 102)) { return false }
+    }
+    true
+}
+
+priv fn refresh_releases(mut state: str, forge: str, mut notes: Vec<str>) {
+    let merged = Set.new<str>()
+    let landed = Set.new<str>()
+    for row in items(get(state, "work")) {
+        if txt(row, "state") == "landed" { let _ = landed.insert(txt(row, "id")) }
+        for layer in items(get(row, "layers")) {
+            if txt(layer, "status") == "merged" { let _ = merged.insert(txt(layer, "url")) }
+        }
+    }
+    for landing in items(get(state, "landings")) {
+        if !pending_release(landing) { continue }
+        let complete = true
+        let drift = false
+        for wid in items(get(landing, "work")) {
+            if !landed.contains(unquote(wid)) { complete = false }
+        }
+        for pr in items(get(landing, "prs")) {
+            let url = txt(pr, "url")
+            let fact = get(forge, url)
+            if txt(fact, "state") == "MERGED" { continue }
+            if !merged.contains(url) { complete = false }
+            let base = txt(pr, "base")
+            if !fact.is_empty() && (!txt(fact, "headRefOid").starts_with(txt(pr, "head")) ||
+                (!pinned_base(base) && txt(fact, "baseRefName") != base)) {
+                drift = true
+            }
+        }
+        let id = txt(landing, "id")
+        if complete {
+            let updated = landing.clone()
+            set(mut updated, "state", "landed")
+            upsert(mut state, "landings", updated)
+            notes.push("$id: landed")
+        } else if drift {
+            let lander = txt(landing, "lander")
+            notes.push("$id: a released head or base moved. Move it to --to cancelling before notifying $lander and confirm forge cancellation before withdrawing")
+        }
+    }
+}
+
+priv fn refresh_needed(stamp: str, at: str, stale_hours: u64) -> bool {
+    if stamp.is_empty() { return true }
+    let seconds = epoch(at) - epoch(stamp)
+    seconds >= 0 && seconds.to_u64() / 1800 >= stale_hours
+}
+
+priv fn absorb_observations(mut state: str, at: str, threads: str, forge: str, stale_hours: u64) -> Vec<str> {
+    let notes: Vec<str> = []
+    let rows = items(get(state, "work"))
+    let candidates: Vec<ForgeOptions> = []
+    let read_ok = Set.new<str>()
+    for row in rows {
+        if final_phase(txt(row, "state")) { continue }
+        let id = txt(row, "id")
+        let thread = get(threads, id)
+        let read = !thread.is_empty()
+        let failed = read && !thread.starts_with("{")
+        let facts = row.clone()
+        for layer in items(get(row, "layers")) {
+            let url = txt(layer, "url")
+            if url.is_empty() || txt(layer, "status") == "merged" { continue }
+            read = true
+            let pr = get(forge, url)
+            if pr.is_empty() {
+                failed = true
+                notes.push("$id: could not read $url")
+                continue
+            }
+            let changed = layer.clone()
+            apply_forge(mut changed, pr, id, false, mut notes)
+            if changed != layer { upsert(mut facts, "layers", changed) }
+        }
+        if read && !failed { let _ = read_ok.insert(id.clone()) }
+        let phase = derived_phase(facts)
+        let derived = facts.clone()
+        if phase != txt(derived, "state") { set(mut derived, "state", phase) }
+        if phase != "unknown" && !get(derived, "unknownReason").is_empty() { put(mut derived, "unknownReason", "") }
+        if derived != row {
+            let fallback = lapse_readiness(row, facts)
+            candidates.push(candidate_rows(id, [derived, facts, fallback, row.clone()]))
+        }
+    }
+    settle_facts(mut state, mut candidates, mut notes)
+    for original in rows {
+        if final_phase(txt(original, "state")) { continue }
+        let id = txt(original, "id")
+        let row = find_id(get(state, "work"), id)
+        let owner = get(row, "owner")
+        let thread = get(threads, id)
+        let moved = !thread.is_empty() && seen_moved(row, thread, at)
+        let due = thread.starts_with("{") && refresh_needed(txt(get(owner, "seen"), "at"), at, stale_hours)
+        if read_ok.contains(id) && (row != original || moved || due || refresh_needed(txt(row, "checkedAt"), at, stale_hours)) {
+            set(mut row, "checkedAt", at)
+        }
+        if moved || (thread.starts_with("{") && (txt(row, "checkedAt") == at || due)) {
+            put(mut owner, "seen", owner_observation(thread, at))
+            put(mut row, "owner", owner)
+        }
+        if row != original { upsert(mut state, "work", row) }
+    }
+    refresh_releases(mut state, forge, mut notes)
+    notes
+}
+
+pub fn observe(mut state: str, at: str, threads: str, stale_hours: u64) -> Vec<str> needs { std.sys.Process } fails { Refused } {
+    let forge = "{}"
+    for row in items(get(state, "work")) {
+        if final_phase(txt(row, "state")) { continue }
+        for layer in items(get(row, "layers")) {
+            let url = txt(layer, "url")
+            if url.is_empty() || txt(layer, "status") == "merged" || !get(forge, url).is_empty() { continue }
+            let fact = read_forge(url) ?? ""
+            let phase = txt(fact, "state")
+            if phase == "OPEN" || phase == "CLOSED" || phase == "MERGED" {
+                put(mut forge, url, fact)
+            }
+        }
+    }
+    absorb_observations(mut state, at, threads, forge, stale_hours)
+}

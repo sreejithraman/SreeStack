@@ -1,0 +1,104 @@
+namespace coord
+
+test "inbox allows only Tailscale destinations and addressed media" {
+    assert inbox_valid_dns("server.private.ts.net")
+    assert !inbox_valid_dns("server.-bad.ts.net")
+    assert !inbox_valid_dns("another.target.invalid")
+    assert inbox_media("0123456789abcdef.mov")
+    assert !inbox_media("../0123456789abcdef.mov")
+    assert !inbox_media("0123456789abcdef.html")
+}
+
+test "only reversible quick recommendations can be batched" {
+    let decision = r#"{"weight":"quick","batchable":true,"options":[{"label":"yes","effect":"apply","recommended":true,"reversible":true},{"label":"no"}]}"#
+    assert inbox_choice(decision) == .Some(0)
+    put(mut decision, "blocks", r#"[{"phase":"access"}]"#)
+    assert inbox_choice(decision) == .None
+    put(mut decision, "blocks", "[]")
+    put(mut decision, "replies", "[{}]")
+    assert inbox_choice(decision) == .None
+}
+
+test "inbox keeps a single pending answer per version and rejects stale batches atomically" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("inbox")?
+        let dir = tmp.path()
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let sync = r#"{"name":"book","data":{"chief":"t3-thread://v2/host/chief","title":"Book","goal":"Ship","decisions":[{"id":"D1","status":"open","weight":"quick","batchable":true,"options":[{"label":"yes","effect":"apply","recommended":true,"reversible":true},{"label":"no"}]}],"work":[]},"delivered":[]}"#
+        assert inbox_operation(dir,"exchange",sync,100)? == "[]"
+        let other = sync.replace("/host/", "/other/")
+        assert (try inbox_operation(dir,"exchange",other,101)).is_err()
+        let board = inbox_operation(dir,"board","",102)?
+        let decision = items(get(items(board)[0], "decisions"))[0].clone()
+        let key = get(decision,"key")
+        let pair = array([quote("book"), key.clone()])
+        let pick = r#"{"action":"accept-recommendations","picks":[PAIR]}"#.replace("PAIR", pair)
+        let batch = pick.replace("]]", r#"],["book","stale"]]"#)
+        assert (try inbox_operation(dir,"reply",batch,103)).is_err()
+        assert inbox_operation(dir,"exchange",sync,104)? == "[]"
+        assert inbox_operation(dir,"reply",pick,105)? == "{}"
+        let payload = r#"{"action":"answer","name":"book","keys":[KEY],"text":"yes"}"#.replace("KEY",key)
+        assert inbox_operation(dir,"reply",payload,106)? == "{}"
+        assert (try inbox_operation(dir,"reply",payload.replace("yes","no"),107)).is_err()
+        let pending = items(inbox_operation(dir,"exchange",sync,108)?)
+        assert pending.len() == 1
+        assert txt(pending[0],"text") == "yes"
+        let ack = r#"{"name":"book","data":null,"delivered":[ID]}"#.replace("ID",get(pending[0],"id"))
+        assert inbox_operation(dir,"exchange",ack,109)? == "[]"
+        assert inbox_operation(dir,"exchange",sync,110)? == "[]"
+    }
+}
+
+test "inbox checks host login origin and JSON type" {
+    let base = "POST /reply HTTP/1.1\r\nHost: demo.host.ts.net:10443\r\nOrigin: https://demo.host.ts.net:10443\r\nTailscale-User-Login: test\r\nContent-Type: application/json\r\nContent-Length: 2"
+    let ctx = InboxServer { host: "demo.host.ts.net:10443", login: "test", dir: "", assets: "" }
+    assert inbox_parse(ctx, base)?.size == 2
+    assert (try inbox_parse(ctx, base.replace("test", "other"))).is_err()
+    assert (try inbox_parse(ctx, base.replace("https:", "http:"))).is_err()
+    assert (try inbox_parse(ctx, base.replace("application/json", "text/plain"))).is_err()
+    assert (try inbox_parse(ctx, base.replace("Length: 2", "Length: 65537"))).is_err()
+    assert (try inbox_parse(ctx, base.replace("Host:", "host: other\r\nHost:"))).is_err()
+}
+
+test "inbox parses media ranges" {
+    assert inbox_range("bytes=1-3", 5)? == (1, 3)
+    assert inbox_range("bytes=2-", 5)? == (2, 4)
+    assert inbox_range("bytes=-4", 5)? == (1, 4)
+    assert (try inbox_range("bytes=5-", 5)).is_err()
+    assert (try inbox_range("bytes=-", 5)).is_err()
+}
+
+test "inbox version keys stay compatible with existing SQLite submissions" {
+    let card = r#"{"status":"open","id":"D1","question":"YES?"}"#
+    let version = inbox_key("decisions", card)
+    assert version == "93e9f3fe761f4945de5afc0ee6652d06c0923b6da9fbe9b16af6cf3da93f5cf8"
+    put(mut card, "batchable", "true")
+    set(mut card, "checkedAt", "new check")
+    set(mut card, "explanation", "changed")
+    assert inbox_key("decisions", card) == version
+    set(mut card, "question", "different?")
+    assert inbox_key("decisions", card) != version
+}
+
+test "inbox seen state is versioned and stale feedback is never redelivered" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("inbox")?
+        let dir = tmp.path()
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let sync = r#"{"name":"demo","data":{"title":"Demo","chief":"t3-thread://v2/host/chief","work":[{"id":"W1","state":"done","title":"one"}],"decisions":[]},"delivered":[]}"#
+        let _ = inbox_operation(dir, "exchange", sync, 1)?
+        let first = items(inbox_operation(dir, "board", "", 2)?)
+        let key = get(items(get(first[0], "work"))[0], "key")
+        let req = r#"{"name":"demo","keys":[KEY],"action":"seen","text":"don't forget\nline 2"}"#.replace("KEY", key)
+        let _ = inbox_operation(dir, "reply", req, 3)?
+        let _ = inbox_operation(dir, "reply", req.replace("seen", "feedback"), 4)?
+        let second = items(inbox_operation(dir, "board", "", 5)?)
+        assert get(items(get(second[0], "work"))[0], "seen") == "true"
+        let updated = sync.replace(r#""one""#, r#""two""#)
+        assert inbox_operation(dir, "exchange", updated, 6)? == "[]"
+        let last = items(inbox_operation(dir, "board", "", 7)?)
+        assert get(items(get(last[0], "work"))[0], "seen") == "false"
+        assert txt(items(get(last[0], "undelivered"))[0], "text") == "don't forget\nline 2"
+        assert inbox_operation(dir, "exchange", sync, 8)? == "[]"
+    }
+}

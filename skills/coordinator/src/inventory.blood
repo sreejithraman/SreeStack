@@ -1,0 +1,155 @@
+namespace coord
+
+priv fn inventory_dir(path: str) -> bool needs { std.sys.Fs } {
+    let .Ok(meta) = try std.sys.Fs.lstat(path) else { return false }
+    meta.kind == .Dir
+}
+
+priv fn inventory_names(folder: str) -> Vec<str> needs { std.sys.Fs } fails { Refused } {
+    let .Ok(entries) = try std.sys.Fs.list(folder) else {
+        fail Refused { message: "cannot list $folder" }
+    }
+    let names: Vec<str> = []
+    for entry in entries { names.push(entry.name.clone()) }
+    names.sort()
+    names
+}
+
+priv fn inventory_record(folder: str) -> bool needs { std.sys.Fs } {
+    (std.sys.Fs.exists("$folder/.git") ?? false) || (std.sys.Fs.exists("$folder/program.json") ?? false)
+}
+
+priv fn inventory_dirty(folder: str) -> bool needs { std.sys.Fs, std.sys.Process } fails { Refused } {
+    if !inventory_dir("$folder/.git") {
+        fail Refused { message: "$folder is not a standalone git repository" }
+    }
+    let top = git(folder, ["rev-parse", "--show-toplevel"])?.trim()
+    let .Ok(resolved) = try std.sys.Fs.resolve(folder) else {
+        fail Refused { message: "cannot resolve $folder" }
+    }
+    if (std.sys.Fs.resolve(top) ?? "") != resolved {
+        fail Refused { message: "$folder is not a standalone git repository" }
+    }
+    !git(folder, ["status", "--porcelain", "--untracked-files=all"])?.is_empty()
+}
+
+priv fn inventory_site_dirty(site: str) -> bool needs { std.sys.Fs, std.sys.Process } fails { Refused } {
+    if !inventory_dir(site) { return true }
+    let children = inventory_names(site)?
+    if children.is_empty() { return false }
+    let reopened = "$site/.sites-checkout"
+    if children.len() == 1 && children[0] == ".sites-checkout" && inventory_dir(reopened) {
+        return inventory_dirty(reopened) ?? true
+    }
+    inventory_dirty(site) ?? true
+}
+
+priv fn inventory_facts(container: str, folder: str, at: str) -> str
+    needs { std.sys.Fs, std.sys.Process } fails { Refused } {
+    let record_dirty = inventory_dirty(folder)?
+    let state = committed(folder)?
+    let verdict = txt(assess(state, at, recorded_threads(state), 2), "verdict")
+    let work = items(get(state, "work"))
+    let terminal = !work.is_empty()
+    for row in work {
+        if !final_phase(txt(row, "state")) { terminal = false }
+    }
+    let landings: u64 = 0
+    let decisions: u64 = 0
+    let discoveries: u64 = 0
+    for landing in items(get(state, "landings")) {
+        let phase = txt(landing, "state")
+        if phase == "released" || phase == "submitted" || phase == "cancelling" { landings += 1 }
+    }
+    for decision in items(get(state, "decisions")) {
+        if txt(decision, "status") == "open" { decisions += 1 }
+    }
+    for discovery in items(get(state, "discoveries")) {
+        if txt(discovery, "status") == "open" || txt(discovery, "reply") == "pending" { discoveries += 1 }
+    }
+    let extra: Vec<str> = []
+    let site = false
+    if container != folder {
+        for name in inventory_names(container)? {
+            if name == "site" { site = true }
+            else if name != "record" { extra.push(name.clone()) }
+        }
+    }
+    let site_dirty = site && inventory_site_dirty("$container/site")?
+    let heartbeat = get(get(state, "grant"), "heartbeat")
+    let reasons: Vec<str> = []
+    if work.is_empty() { reasons.push("no-work") }
+    if verdict != "done" { reasons.push("verdict=$verdict") }
+    if record_dirty { reasons.push("record-dirty") }
+    if site_dirty { reasons.push("site-dirty") }
+    if !extra.is_empty() { reasons.push("extra=${std.text.join(extra, ",")}") }
+    if landings > 0 { reasons.push("pending-landings=$landings") }
+    if discoveries > 0 { reasons.push("open-discoveries=$discoveries") }
+    if !automation_cleared(unquote(heartbeat)) {
+        let value = if heartbeat.is_empty() { "unset" } else { unquote(heartbeat) }
+        reasons.push("heartbeat=$value")
+    }
+    let facts = "{}"
+    set(mut facts, "title", txt(state, "title"))
+    set(mut facts, "verdict", verdict)
+    put(mut facts, "workCount", std.json.encode(work.len()))
+    put(mut facts, "allTerminal", std.json.encode(terminal))
+    put(mut facts, "dirty", std.json.encode(record_dirty || site_dirty || !extra.is_empty()))
+    put(mut facts, "pendingLandings", std.json.encode(landings))
+    put(mut facts, "openDecisions", std.json.encode(decisions))
+    put(mut facts, "openDiscoveries", std.json.encode(discoveries))
+    put(mut facts, "hasSite", std.json.encode(site))
+    set(mut facts, "updatedAt", git(folder, ["log", "-1", "--format=%cI"])?.trim())
+    put(mut facts, "heartbeat", if heartbeat.is_empty() { "null" } else { heartbeat })
+    put(mut facts, "keepReasons", std.json.encode(reasons))
+    put(mut facts, "readyToPrune", std.json.encode(reasons.is_empty()))
+    facts
+}
+
+priv fn inventory_line(row: str) -> str {
+    let parts: Vec<str> = [txt(row, "program")]
+    if !get(row, "error").is_empty() {
+        parts.push("invalid: ${txt(row, "error")}")
+        parts.push("prune=keep")
+    } else {
+        parts.push(txt(row, "title"))
+        parts.push("verdict=${txt(row, "verdict")}")
+        parts.push("work=${get(row, "workCount")}")
+        parts.push("updated=${txt(row, "updatedAt")}")
+        parts.push(if get(row, "readyToPrune") == "true" { "prune=ready" } else { "prune=keep" })
+        if get(row, "hasSite") == "true" { parts.push("site") }
+        for reason in items(get(row, "keepReasons")) { parts.push(unquote(reason)) }
+    }
+    std.text.join(parts, " | ")
+}
+
+pub fn inventory(args: Vec<str>, at: str) -> str
+    needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { Refused } {
+    let path = if has(args, "--root") { arg(args, "--root") } else { programs_root() }
+    let root = absolute(path)?
+    let rows: Vec<str> = []
+    let json = has(args, "--json")
+    if (std.sys.Fs.exists(root) ?? false) {
+        for name in inventory_names(root)? {
+            let container = std.path.join(root, name)
+            if !inventory_dir(container) { continue }
+            let nested = "$container/record"
+            let folder = if inventory_dir(nested) && inventory_record(nested) { nested }
+                else if inventory_record(container) { container.clone() }
+                else { continue }
+            let row = try { inventory_facts(container, folder, at)? } catch {
+                Refused { message } => {
+                    let invalid = r#"{"readyToPrune":false}"#
+                    set(mut invalid, "error", message)
+                    invalid
+                }
+            }
+            set(mut row, "program", container)
+            set(mut row, "state", "$folder/program.json")
+            rows.push(if json { row } else { inventory_line(row) })
+        }
+    }
+    if json { return "{\"root\":${quote(root)},\"programs\":${array(rows)}}" }
+    if rows.is_empty() { return "No programs under $root" }
+    std.text.join(rows, "\n")
+}

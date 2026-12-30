@@ -1,0 +1,36 @@
+namespace coord
+
+test "private inbox limits shared work fields and separates open requests from history" {
+    let state = r#"{"title":"Inbox", "chief":"c", "goal":"Plan", "next":"Go",
+        "work":[{"id":"W0","state":"landed"},{"id":"W1","state":"building","owner":{"name":"Private"},"blockedBy":["W0"]},{"id":"W2","state":"ready"}],
+        "decisions":[{"id":"D","status":"open","blocks":[{"id":"W2","phase":"landing"}]},
+                     {"id":"A","status":"answered","date":"2026-01-02","question":"Continue?","answer":"Yes","context":["private note"]}]}"#
+    let data = projection(state)
+    assert get(data, "active") == r#"["W1"]"#
+    assert get(data, "held") == r#"["W2"]"#
+    assert !data.contains("Private")
+    assert !data.contains("private note")
+    assert get(find_id(get(data, "work"), "W1"), "blockedBy") == "[]"
+    assert items(get(data, "decisions")).len() == 1
+    let history = find_id(get(data, "history"), "A")
+    assert txt(history, "reopen").ends_with("Reopen this decision.")
+    assert get(history, "applied") == "true"
+}
+
+test "command center preserves controls and escapes user text and timestamps" {
+    let state = r#"{"title":"A & B","goal":"<script>","next":"Review 2026-12-30T01:02:03Z","work":[],
+        "decisions":[{"id":"D","status":"open","date":"2026-12-01","question":"Try?",
+        "options":[{"label":"<Yes>","effect":"Show","recommended":true}]}]}"#
+    provide { std.sys.MemFs } {
+        std.sys.Fs.create_dir("assets")?
+        std.sys.write_text("assets/command-center.html", "<title><!--TITLE--></title><!--CONTENT-->")?
+        let html = render(state,".",".","123abcd","2026-12-30T01:02:03Z")?
+        assert html.contains("<title>A &amp; B</title>")
+        assert !html.contains("<script>")
+        assert html.contains("Review <time datetime=\"2026-12-30T01:02:03Z\">")
+        assert html.contains("data-label=\"&lt;Yes&gt;\" checked")
+        assert html.contains("id=\"row-decision-44\" role=\"option\" aria-selected=\"true\"")
+        assert html.contains("I choose option 1: &quot;&lt;Yes&gt;&quot;")
+        assert html.contains(record_stamp("123abcd","2026-12-30T01:02:03Z"))
+    }
+}

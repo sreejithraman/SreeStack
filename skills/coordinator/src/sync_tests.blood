@@ -1,0 +1,36 @@
+namespace coord
+
+test "systemd paths are literal and reject additional directives" {
+    assert unit_quote("/a%h/\"b\\c")? == "\"/a%%h/\\\"b\\\\c\""
+    assert (try unit_quote("/a\nExecStart=/bad")).is_err()
+}
+
+test "sync refuses a submission reserved for a different item or a busy chief" {
+    let row = "{\"id\":\"W1\",\"title\":\"Preview\"}"
+    let data = "{\"work\":[$row],\"decisions\":[]}"
+    let message = "{}"
+    set(mut message, "key", inbox_key("work", row))
+    set(mut message, "item", "W1")
+    assert submission_current(data, message)
+    assert !can_notify("{}")
+    assert !can_notify("{\"pendingRequestCount\":1}")
+    assert !can_notify("{\"pendingRequestCount\":0,\"waitingForInput\":true}")
+    assert can_notify("{\"pendingRequestCount\":0}")
+    set(mut message, "item", "W2")
+    assert !submission_current(data, message)
+}
+
+test "visual names cannot escape the configured folder" {
+    assert !sync_leaf("../project")
+    assert !sync_leaf("..")
+    assert sync_leaf("review A")
+    assert visual_suffix("proof.JPG") == "jpg"
+    assert visual_suffix("proof.py").is_empty()
+}
+
+test "child input travels over a pipe and nonzero status is refused" {
+    provide { std.sys.Host } {
+        assert sync_command("cat", [], "opaque", 5)? == "opaque"
+        assert (try sync_command("false", [], "", 5)).is_err()
+    }
+}

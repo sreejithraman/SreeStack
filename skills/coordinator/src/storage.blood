@@ -1,0 +1,316 @@
+namespace coord
+
+pub fn layout(state: str) -> str fails { Refused } {
+    let pretty = try { std.json.format_pretty(state)? } catch {
+        _ => fail Refused { message: "invalid program JSON" }
+    }
+    "$pretty\n"
+}
+
+fn record_git(folder: str, args: Vec<str>) -> Vec<u8> needs { std.sys.Process } fails { Refused } {
+    let cmd = std.sys.command("env")
+    for name in ["GIT_CEILING_DIRECTORIES", "GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"] {
+        std.sys.arg(mut cmd, "-u")
+        std.sys.arg(mut cmd, name)
+    }
+    std.sys.arg(mut cmd, "git")
+    std.sys.arg(mut cmd, "-C")
+    std.sys.arg(mut cmd, folder)
+    for value in args { std.sys.arg(mut cmd, value) }
+    let out = try { std.sys.run_bytes(cmd, 0)? } catch {
+        _ => fail Refused { message: "cannot start git for $folder" }
+    }
+    if out.status != (.Code { code: 0 }) || out.truncated {
+        fail Refused { message: "git ${args[0]} failed in $folder" }
+    }
+    out.stdout
+}
+
+pub fn git(folder: str, args: Vec<str>) -> str needs { std.sys.Process } fails { Refused } {
+    let bytes = record_git(folder, args)?
+    try { std.text.from_utf8(bytes)? } catch {
+        _ => fail Refused { message: "git output is not UTF-8" }
+    }
+}
+
+pub fn committed(folder: str) -> str needs { std.sys.Process } fails { Refused } {
+    let state = git(folder, ["show", "HEAD:./program.json"])?
+    validate(state)?
+    state
+}
+
+pub fn dirty(folder: str) -> bool needs { std.sys.Process } fails { Refused } {
+    !git(folder, ["status", "--porcelain", "--", "program.json"])?.is_empty()
+}
+
+pub fn load(folder: str) -> str needs { std.sys.Fs, std.sys.Process } fails { Refused } {
+    let path = "$folder/program.json"
+    git(folder, ["ls-files", "--error-unmatch", "--", "program.json"])?
+    if dirty(folder)? { fail Refused { message: "$path has an uncommitted change. Settle it with the user first." } }
+    let state = try { std.sys.Fs.read_text(path)? } catch {
+        _ => fail Refused { message: "cannot read $path" }
+    }
+    validate(state)?
+    if state != layout(state)? { fail Refused { message: "$path is not one value per line" } }
+    state
+}
+
+fn seen_path(folder: str) -> str needs { std.sys.Process } fails { Refused } {
+    let dir = git(folder, ["rev-parse", "--absolute-git-dir"])?.trim()
+    "$dir/coordinator-seen.json"
+}
+
+pub fn seen(folder: str) -> str needs { std.sys.Fs, std.sys.Process } fails { Refused } {
+    let path = seen_path(folder)?
+    let raw = std.sys.Fs.read_text(path) ?? ""
+    if raw.trim().starts_with("{") && valid_json(raw) { return raw }
+    "{\"digest\":null,\"notes\":[],\"running\":null}"
+}
+
+pub fn remember(folder: str, value: str) needs { std.sys.Fs, std.sys.Process } fails { Refused } {
+    let path = seen_path(folder)?
+    try { std.sys.write_text(path, "$value\n")? } catch {
+        _ => fail Refused { message: "cannot save Coordinator observations" }
+    }
+}
+
+fn storage_failure(e: std.sys.IoError) -> Refused {
+    Refused { message: "record storage failed: $e" }
+}
+
+fn enclosing_repo(parent: str) -> bool needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
+    let probe = parent.clone()
+    loop {
+        if std.sys.Fs.exists(probe)? { break }
+        let next = std.path.parent(probe) ?? "/"
+        if next == probe { break }
+        probe = next
+    }
+    (try git(probe, ["rev-parse", "--absolute-git-dir"])).is_ok()
+}
+
+fn setup_record(folder: str) needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError, Refused } {
+    let target = std.sys.Fs.resolve(folder)?
+    let parent = std.path.parent(target) ?? "/"
+    if std.sys.Fs.exists("$target/program.json")? { fail Refused { message: "$target/program.json already exists" } }
+    if enclosing_repo(parent)? {
+        fail Refused { message: "$target is inside git repository. Keep program records outside project repos and worktrees" }
+    }
+    let git_entry = "$target/.git"
+    let existing = std.sys.Fs.exists(git_entry)?
+    if existing {
+        if std.sys.Fs.stat(git_entry)?.kind != .Dir { fail Refused { message: "$target is a linked git worktree" } }
+        if !git(target, ["ls-files"])?.is_empty() { fail Refused { message: "$target has tracked files" } }
+        if (try git(target, ["rev-parse", "--verify", "-q", "HEAD"])).is_ok() &&
+            !git(target, ["ls-tree", "--name-only", "HEAD"])?.is_empty() {
+            fail Refused { message: "$target has committed files" }
+        }
+    } else if std.sys.Fs.exists(target)? && enclosing_repo(target)? {
+        fail Refused { message: "$target is inside git repository" }
+    }
+    std.sys.Fs.make_dir_all("$target/reports")?
+    if !existing { let _ = git(target, ["init", "-q"])? }
+    let exclude = "$git_entry/info/exclude"
+    std.sys.Fs.make_dir_all("$git_entry/info")?
+    let prior = if std.sys.Fs.exists(exclude)? {
+        try { std.sys.Fs.read_text(exclude)? } catch {
+            std.Malformed {..} => fail Refused { message: "cannot read $exclude" }
+            _ => ?
+        }
+    } else { "" }
+    let lines = prior.lines()
+    let additions = ""
+    for name in ["reports/", "command-center.html", "command-center.next.html"] {
+        if !lines.contains(name) { additions.push("$name\n") }
+    }
+    if !additions.is_empty() { std.sys.write_text(exclude, "$prior\n$additions")? }
+}
+
+pub fn create(folder: str, state: str, message: str) needs { std.sys.Fs, std.sys.Process } fails { Refused } {
+    validate(state)?
+    let body = layout(state)?
+    let path = "$folder/program.json"
+    try {
+        setup_record(folder)?
+        let fd = std.sys.Fs.open(path, .CreateNew)?
+        errdefer { std.sys.Fs.remove(path) ?? () }
+        defer std.sys.Fs.close_quiet(move fd)
+        std.sys.Fs.write_all(fd, body)?
+        git(folder, ["add", "--", "program.json"])?
+        errdefer { let _ = git(folder, ["rm", "-q", "-f", "--cached", "--ignore-unmatch", "--", "program.json"]) ?? "" }
+        let _ = git(folder, ["commit", "-q", "-m", message.clone(), "--", "program.json"])?
+    } catch {
+        std.sys.IoError { path, kind } => fail storage_failure(std.sys.IoError { path, kind })
+        _ => ?
+    }
+}
+
+fn picture_paths(state: str) -> Vec<str> {
+    let paths: Vec<str> = []
+    for work in items(get(state, "work")) {
+        for result in items(get(work, "results")) {
+            let name = txt(result, "image")
+            if !name.is_empty() && !paths.contains(name) { paths.push(name) }
+        }
+    }
+    for decision in items(get(state, "decisions")) {
+        for rows in [get(get(decision, "pictures"), "images"), get(decision, "options")] {
+            for row in items(rows) {
+                let name = txt(row, "image")
+                if !name.is_empty() && !paths.contains(name) { paths.push(name) }
+            }
+        }
+    }
+    paths
+}
+
+fn verify_image(name: str, bytes: Vec<u8>) fails { Refused } {
+    let hash = sha256_bytes(bytes)
+    let stem = "files/${hash[0..16]}."
+    if !name.starts_with(stem) || name[stem.len()..name.len()].contains("/") {
+        fail Refused { message: "$name is not its content's name" }
+    }
+}
+
+pub fn check_pictures(folder: str, state: str) needs { std.sys.Fs } fails { Refused } {
+    for name in picture_paths(state) {
+        let bytes = try { std.sys.Fs.read("$folder/$name")? } catch {
+            _ => fail Refused { message: "$name is missing from $folder" }
+        }
+        verify_image(name, bytes)?
+    }
+}
+
+fn place_image(folder: str, name: str, content: Vec<u8>) -> bool needs { std.sys.Fs } fails { Refused, std.sys.IoError } {
+    verify_image(name, content)?
+    let path = "$folder/$name"
+    std.sys.Fs.make_dir_all("$folder/files")?
+    if std.sys.Fs.stat("$folder/files")?.kind != .Dir {
+        fail Refused { message: "$folder/files is not a directory" }
+    }
+    if std.sys.Fs.exists(path)? {
+        if std.sys.Fs.stat(path)?.kind != .File || std.sys.Fs.read(path)? != content {
+            fail Refused { message: "$name does not hold the bytes its name records" }
+        }
+        return false
+    }
+    let fd = std.sys.Fs.open(path, .CreateNew)?
+    errdefer { std.sys.Fs.remove(path) ?? () }
+    defer std.sys.Fs.close_quiet(move fd)
+    std.sys.Fs.write_all(fd, content)?
+    true
+}
+
+fn rollback_images(paths: Vec<str>) needs { std.sys.Fs } {
+    for path in paths { std.sys.Fs.remove(path) ?? () }
+}
+
+pub fn save(folder: str, state: str, message: str, files: Map<str, Vec<u8>>) needs { std.sys.Fs, std.sys.Process } fails { Refused } {
+    validate(state)?
+    let body = layout(state)?
+    let path = "$folder/program.json"
+    let prior = load(folder)?
+    let created: Vec<str> = []
+    let add: Vec<str> = ["add", "--"]
+    let reset: Vec<str> = ["reset", "-q", "--"]
+    let commit_args: Vec<str> = ["commit", "-q", "-m", message.clone(), "--", "program.json"]
+    try {
+        errdefer {
+            rollback_images(created)
+        }
+        for name in files.keys_view() {
+            let .Some(content) = files.get_view(name) else {
+                fail Refused { message: "missing picture bytes for $name" }
+            }
+            if place_image(folder, name, content)? { created.push("$folder/$name") }
+            if !git(folder, ["diff", "--cached", "--name-only", "--", name.clone()])?.is_empty() {
+                fail Refused { message: "settle staged changes to $name before saving" }
+            }
+            add.push(name.clone())
+            reset.push(name.clone())
+            commit_args.push(name.clone())
+        }
+        check_pictures(folder, state)?
+        errdefer { std.sys.write_text(path, prior) ?? () }
+        std.sys.write_text(path, body)?
+        errdefer {
+            if !files.is_empty() { let _ = git(folder, reset) ?? "" }
+        }
+        if !files.is_empty() { let _ = git(folder, add)? }
+        let _ = git(folder, commit_args)?
+    } catch {
+        std.sys.IoError { path, kind } => fail storage_failure(std.sys.IoError { path, kind })
+        _ => ?
+    }
+}
+
+fn without_stamp(page: str) -> str {
+    let marker = "<span id=\"record-stamp\">"
+    let .Ok(start) = try page.find(marker) else { return page.clone() }
+    let .Ok(end) = try page.find_from("</span>", start + marker.len()) else { return page.clone() }
+    "${page[0..start]}${page[end..page.len()]}"
+}
+
+fn holds_page(path: str, html: str) -> bool needs { std.sys.Fs } fails { std.sys.IoError, Refused } {
+    if !std.sys.Fs.exists(path)? { return false }
+    let existing = try { std.sys.Fs.read_text(path)? } catch {
+        std.Malformed {..} => fail Refused { message: "cannot read $path" }
+        _ => ?
+    }
+    without_stamp(existing) == without_stamp(html)
+}
+
+fn inbox_source(folder: str) -> bool needs { std.sys.Fs, std.sys.Env } fails { std.sys.IoError } {
+    let root = std.sys.Fs.resolve(programs_root())?
+    let record = std.sys.Fs.resolve(folder)?
+    let program = std.path.parent(record) ?? ""
+    (std.path.file_name(record) ?? "") == "record" && (std.path.parent(program) ?? "") == root
+}
+
+fn stage_record(folder: str, root: str, page: str) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { Refused, std.sys.IoError } {
+    let target = if page.is_empty() { "$folder/command-center.html" } else { page.clone() }
+    let suffix = std.path.extension(target) ?? ""
+    let staged = if suffix.is_empty() { "$target.next" }
+        else { std.path.with_extension(target, "next.$suffix") ?? "$target.next" }
+    let state_file = std.sys.Fs.resolve("$folder/program.json")?
+    if std.sys.Fs.resolve(target)? == state_file || std.sys.Fs.resolve(staged)? == state_file {
+        fail Refused { message: "page would overwrite the state file" }
+    }
+    let state = committed(folder)?
+    let hosting = txt(state, "hosting")
+    let private_inbox = hosting.ends_with(".ts.net:10443") || hosting.ends_with(".ts.net:10443/")
+    for row in items(get(state, "decisions")) {
+        if txt(row, "status") == "untriaged" {
+            if !private_inbox && std.sys.Fs.exists(staged)? { std.sys.Fs.remove(staged)? }
+            return "blocked"
+        }
+    }
+    if private_inbox {
+        if !inbox_source(folder)? { return "blocked" }
+        let url = inbox_url() ?? ""
+        if hosting != url && hosting != "$url/" { return "blocked" }
+        check_pictures(folder, state)?
+        return "current"
+    }
+    let dest = std.path.parent(target) ?? "."
+    for name in picture_paths(state) {
+        let bytes = record_git(folder, ["cat-file", "blob", "HEAD:./$name"])?
+        place_image(dest, name, bytes)?
+    }
+    let stamp = git(folder, ["log", "-1", "--format=%h %cI"])?.trim().split(" ")
+    if stamp.len() != 2 { fail Refused { message: "missing record stamp" } }
+    let html = render(state, root, folder, stamp[0], stamp[1])?
+    if holds_page(target, html)? {
+        if std.sys.Fs.exists(staged)? { std.sys.Fs.remove(staged)? }
+        return "current"
+    }
+    if !holds_page(staged, html)? { std.sys.write_text(staged, html)? }
+    "behind"
+}
+
+pub fn stage_page(folder: str, root: str, at: str, page: str) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Env } fails { Refused } {
+    try { stage_record(folder, root, page)? } catch {
+        std.sys.IoError { path, kind } => fail storage_failure(std.sys.IoError { path, kind })
+        _ => ?
+    }
+}

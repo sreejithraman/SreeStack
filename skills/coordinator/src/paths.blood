@@ -1,0 +1,43 @@
+namespace coord
+
+pub fn programs_root() -> str needs { std.sys.Env } {
+    let xdg = std.os.env("XDG_STATE_HOME") ?? ""
+    let home = std.os.env("HOME") ?? ""
+    let base = if xdg.is_empty() { "$home/.local/state" } else { xdg }
+    "$base/coordinator/programs"
+}
+
+fn absolute(path: str) -> str needs { std.sys.Process } fails { Refused } {
+    if path.is_empty() { fail Refused { message: "empty path" } }
+    if path.starts_with("/") { return std.path.normalize(path) }
+    std.path.normalize(std.path.join(run("pwd", ["-P"])?.trim(), path))
+}
+
+fn program_folder(args: Vec<str>, at: str) -> str needs { std.sys.Env, std.sys.Process } fails { Refused } {
+    if has(args, "--state") {
+        if has(args, "--root") || has(args, "--slug") { fail Refused { message: "--state excludes --root and --slug" } }
+        let file = absolute(arg(args, "--state"))?
+        if !file.ends_with("/program.json") { fail Refused { message: "expected a program.json path" } }
+        return std.path.parent(file) ?? "/"
+    }
+    let title = if has(args, "--slug") { arg(args, "--slug") } else { arg(args, "--title") }
+    let slug = ""
+    let gap = false
+    for i in 0..title.len() {
+        let b = title.byte(i)
+        if (b >= 97 && b <= 122) || (b >= 65 && b <= 90) || (b >= 48 && b <= 57) {
+            if gap && !slug.is_empty() {
+                if slug.len() >= 47 { break }
+                slug.push("-")
+            }
+            let k = if b < 65 { b - 48 + 26 } else if b <= 90 { b - 65 } else { b - 97 }
+            let alphabet = "abcdefghijklmnopqrstuvwxyz0123456789"
+            slug.push(alphabet[k.to_u64()..k.to_u64()+1])
+            gap = false
+            if slug.len() == 48 { break }
+        } else { gap = true }
+    }
+    if slug.is_empty() { fail Refused { message: "pass --slug with ASCII letters or digits" } }
+    let base = if has(args, "--root") { absolute(arg(args, "--root"))? } else { programs_root() }
+    "$base/${at[0..10]}-$slug/record"
+}
