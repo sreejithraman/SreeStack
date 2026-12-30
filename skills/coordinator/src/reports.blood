@@ -327,7 +327,7 @@ priv fn report_asks(mut state: str, raw: str, work: str, source: str, at: str, m
     let added: Vec<str> = []
     for ask in report_rows(raw)? {
         report_fields(ask, ["id","question","context","pictures","meanwhile","recommendation","options",
-                            "weight","phase","links","supersedes"], ["id"])?
+                            "weight","phase","links","supersedes","dueAt"], ["id"])?
         let id = txt(ask,"id")
         let existing = find_id(get(state,"decisions"), id)
         if existing != "" {
@@ -363,6 +363,10 @@ priv fn report_asks(mut state: str, raw: str, work: str, source: str, at: str, m
         put(mut decision,"phase","")
         set(mut decision,"date",at)
         set(mut decision,"source",source)
+        let session = txt(get(find_id(get(state,"work"),work),"owner"),"session")
+        if session.starts_with("t3-thread://v2/") || session.starts_with("https://app.t3.codes/threads/") {
+            set(mut decision,"sourceThread",session)
+        }
         set(mut decision,"status","untriaged")
         let gate = "{}"
         set(mut gate,"id",work)

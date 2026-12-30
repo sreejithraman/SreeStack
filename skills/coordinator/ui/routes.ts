@@ -32,30 +32,39 @@ export function queues(programs: Project[]): Lists {
     }
     lists.Progress.push(p)
   }
+  const deadline = ({ d }: Entry) => (d.dueAt ? Date.parse(d.dueAt) : Infinity)
+  lists.Inbox.sort(
+    (a, b) => deadline(a) - deadline(b) || (b.d.blocks?.length ?? 0) - (a.d.blocks?.length ?? 0)
+  )
   return lists
 }
-const localLater = new Map<string, boolean>()
+const localLater = new Map<string, string>()
 
 const laterPrefix = 'coordinator-later/'
-export function isLater(entry: Entry) {
+export function wakeTime(entry: Entry) {
   const key = laterKey(entry)
-  if (localLater.has(key)) return localLater.get(key)!
-  try {
-    return localStorage.getItem(key) === '1'
-  } catch {
-    return false
+  let value = localLater.get(key)
+  if (value === undefined) {
+    try {
+      value = localStorage.getItem(key) ?? ''
+    } catch {
+      return 0
+    }
   }
+  return value === '1' ? Infinity : Number(value) || 0
 }
 
-export function toggleLater(entry: Entry, project?: Project) {
+export const isLater = (entry: Entry) => wakeTime(entry) > Date.now()
+
+export function toggleLater(entry: Entry, project?: Project, minutes?: number) {
   const key = laterKey(entry)
-  const save = !isLater(entry)
+  const value = minutes ? String(Date.now() + minutes * 60000) : isLater(entry) ? '' : '1'
   try {
-    if (save) localStorage.setItem(key, '1')
+    if (value) localStorage.setItem(key, value)
     else localStorage.removeItem(key)
     localLater.delete(key)
   } catch {
-    localLater.set(key, save)
+    localLater.set(key, value)
   }
   navigate(inboxRoute() + suffix(project), true)
   return localLater.has(key)

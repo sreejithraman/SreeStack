@@ -1226,6 +1226,7 @@ class PictureTests(RecordCase):
         names = {path: content_name(path.read_bytes(), ".png") for path in (before, after, option)}
         ReportTests.write_report(self, {"outcome": "W1", "state": "building", "asks": [{
             "id": "W1-D9", "question": "Which empty state?", "meanwhile": "W1 pauses visual polish.",
+            "dueAt": "2027-01-02T12:00:00Z",
             "recommendation": "Hint reduces empty-screen confusion.",
             "pictures": {"shape": "before-after", "images": [
                 {"image": str(before)}, {"image": str(after), "caption": "With the hint"}]},
@@ -1233,6 +1234,7 @@ class PictureTests(RecordCase):
                         {"label": "Blank", "effect": "Stays blank.", "reversible": True}]}]})
         _, record, result = self.event("report", "--work", "W1")
         need = decision(record, "W1-D9")
+        self.assertEqual(need["dueAt"], "2027-01-02T12:00:00Z")
         self.assertEqual(need["status"], "untriaged")
         self.assertEqual(need["pictures"], {"shape": "before-after", "images": [
             {"image": names[before]}, {"image": names[after], "caption": "With the hint"}]})

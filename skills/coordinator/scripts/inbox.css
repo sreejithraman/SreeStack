@@ -402,3 +402,7 @@ article>.more{margin-top:18px}
 .graph-group>span:last-child{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .graph-owner{--wire:var(--muted)}
 .inbox .thread-link{display:inline-flex;align-items:center;min-height:var(--tap);font-size:15px;font-weight:600;gap:6px;text-underline-offset:4px}
+.inbox .triage{gap:0 16px;margin:0 0 14px;font-size:15px;color:var(--muted)}
+.triage [aria-pressed=true]{color:var(--text)}
+.snooze{font:inherit;color:inherit;background:var(--canvas);border:1px solid var(--quiet);padding:6px;border-radius:8px;min-height:var(--tap)}
+.decision-result{margin-block:12px;padding-left:12px;border-left:2px solid var(--quiet)}
