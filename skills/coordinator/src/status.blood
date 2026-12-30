@@ -72,7 +72,7 @@ fn can_pause_tick(state: str, result: str) -> bool {
     for row in rows {
         if txt(row, "state") != "ready" || should_land(row) { continue }
         for other in rows {
-            if !final_phase(txt(other, "state")) && items(get(other, "blockedBy")).contains(get(row, "id")) {
+            if !final_phase(txt(other, "state")) && string_member(items(get(other, "blockedBy")), txt(row, "id")) {
                 return false
             }
         }

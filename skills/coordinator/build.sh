@@ -13,6 +13,10 @@ cat >"$stage/coordinator" <<'LAUNCH'
 set -eu
 COORDINATOR_ROOT=$(cd "$(dirname "$0")/.." && pwd -P)
 export COORDINATOR_ROOT
+if [ -n "$(find "$COORDINATOR_ROOT/src" -name '*.blood' -newer "$COORDINATOR_ROOT/bin/coordinator-native" -print -quit)" ]; then
+    echo "Coordinator sources changed. Run $COORDINATOR_ROOT/build.sh" >&2
+    exit 1
+fi
 exec "$COORDINATOR_ROOT/bin/coordinator-native" "$@"
 LAUNCH
 chmod 755 "$stage/coordinator"

@@ -2,7 +2,9 @@ namespace coord
 
 fn read_only(args: Vec<str>, root: str, at: str)
     needs { std.sys.Fs, std.sys.Clock, std.sys.Stdio, std.sys.Process, std.sys.Env } fails { Refused } {
-    let path = if args[0] == "assess" && args.len() == 2 { args[1].clone() } else { arg(args,"--state") }
+    let positional = args[0] == "assess" && args.len() == 2 && !args[1].starts_with("--")
+    if !positional { check_args(args)? }
+    let path = if positional { args[1].clone() } else { arg(args,"--state") }
     let file = absolute(path)?
     let folder = std.path.parent(file) ?? "/"
     if args[0] == "render" && !has(args,"--html") {
@@ -105,7 +107,7 @@ fn mutate(args: Vec<str>, folder: str, root: str, at: str) -> i32
             let prior = seen(folder)?
             let running = std.num.parse_u64(get(prior,"running")) ?? 0
             if running == 0 {
-                if get(prior,"running") == "0" && !txt(get(state,"grant"),"heartbeat").is_empty() {
+                if get(prior,"running") == "0" && !automation_cleared(txt(get(state,"grant"),"heartbeat")) {
                     output("note: running owners resumed. Re-enable the heartbeat if paused.")?
                 }
                 put(mut prior,"running","1")
@@ -131,7 +133,7 @@ fn cli(args: Vec<str>) -> i32
     let at = now()
     match args[0] {
         "assess" | "validate" | "render" | "revision" => { read_only(args,root,at)?; 0 }
-        "updates" | "prepare-sites" => updates(args,root)?,
+        "updates" | "prepare-sites" => { check_args(args)?; updates(args,root)? }
         "inbox" => inbox(args,root)?,
         "inbox-sync" | "inbox-agent" => sync(args,root)?,
         _ => {
