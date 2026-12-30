@@ -50,7 +50,7 @@ async function submit(p, action, items, text = '') {
   if (action==='answer' && stayed) {
     const project = pages.find(p=>p.name===new URLSearchParams(route.split('?')[1]).get('project'))
     const next = queues(project?[project]:pages).Inbox.find(x=>queueName(x)==='open')
-    navigate(next?messageURL(next.id,project):'#inbox'+suffix(project),true)
+    navigate(next?messageURL(next.id,project):inboxRoute()+suffix(project),true)
   } else draw()
   const message = (action==='seen'?'Marked reviewed · ':'Saved · ')+label
   acknowledge(stayed?message:'')
@@ -58,7 +58,7 @@ async function submit(p, action, items, text = '') {
 function queues(programs) {
   const lists = {Inbox:[],Review:[],Progress:[]}
   for (const p of programs) {
-    for (const d of p.decisions) lists.Inbox.push({p,id:p.name+'/'+(d.id || d.key),
+    for (const d of p.decisions) if (inboxRoute()!=='#confirm' || d.escalation) lists.Inbox.push({p,id:p.name+'/'+(d.id || d.key),
       d,render:box=>decision(box,p,d)})
     const groups = new Map()
     for (const w of p.work.filter(w=>complete(w) && !w.seen)) {
@@ -96,7 +96,7 @@ function toggleLater(entry,project) {
   } catch {
     localLater.set(key,save)
   }
-  navigate('#inbox'+suffix(project),true)
+  navigate(inboxRoute()+suffix(project),true)
   if (localLater.has(key)) notice.textContent = 'Later is available only until you reload this page.'
 }
 window.addEventListener('storage',event=>{
@@ -108,7 +108,8 @@ window.addEventListener('storage',event=>{
 })
 const scope = document.querySelector('#scope')
 const suffix = p => p?'?project='+encodeURIComponent(p.name):''
-const messageURL = (id,p) => '#inbox/'+encodeURIComponent(id)+suffix(p)
+const inboxRoute = ()=>/^#confirm(?:[/?]|$)/.test(location.hash)?'#confirm':'#inbox'
+const messageURL = (id,p) => inboxRoute()+'/'+encodeURIComponent(id)+suffix(p)
 
 function scopeHeading(project,route) {
   const choose = p=>navigate(route+suffix(p))
@@ -174,7 +175,7 @@ function inbox(parent,list,project) {
   }
 }
 function backToInbox(project) {
-  const back = button(nav,'',()=>navigate('#inbox'+suffix(project),true))
+  const back = button(nav,'',()=>navigate(inboxRoute()+suffix(project),true))
   back.className = 'back'
   icon(back,'left')
   back.append('Inbox')
@@ -299,7 +300,7 @@ function showRecommendations(entries,project) {
       clearDraft(p,d)
       d.replies = [{action:'answer',text:d.options[d.batchChoice].label,sent:false}]
     }
-    if (location.hash===route) navigate('#inbox'+suffix(project),true)
+    if (location.hash===route) navigate(inboxRoute()+suffix(project),true)
     else draw()
     acknowledge('Saved · '+label)
   },true)
@@ -462,7 +463,7 @@ function draw() {
       navigate(link.hash)
     }
   }
-  scopeHeading(project,['#history','#search'].includes(path)?path:active)
+  scopeHeading(project,['#history','#search','#confirm'].includes(path)?path:active)
   for (const [route,label] of [['search','Search'],['history','History']]) {
     const action = control(tools,label,route,()=>openBrowse(route,project))
     el(action,'span',label)
@@ -479,7 +480,7 @@ function draw() {
     return progress(box,project)
   }
   const reviewRoute = path==='#review' || path.startsWith('#review/')
-  if (reviewRoute || path.startsWith('#inbox/')) {
+  if (reviewRoute || path.startsWith(inboxRoute()+'/')) {
     const list = reviewRoute?lists.Review:lists.Inbox
     const index = path==='#review'?0:list.findIndex(x=>path.split('/')[1]===encodeURIComponent(x.id))
     if (list[index]) {
@@ -497,7 +498,6 @@ function draw() {
       filter.id = 'focus-confirm'
       filter.setAttribute('aria-pressed',String(focused))
     }
-    if (focused) lists.Inbox = reserved
   }
   views.get(active)[1](lists,project)
 }
