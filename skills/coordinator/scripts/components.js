@@ -406,5 +406,5 @@ function createViews(submit) {
     const index = selections.get(key)?.index
     return Boolean(drafts.get(key)) || (index!=null && index!==d.batchChoice)
   }
-  return {decision,review,progress,clearDraft,hasOverride}
+  return {decision,review,progress,clearDraft,hasOverride,respond}
 }

@@ -25,7 +25,7 @@ pub fn visual_files(folder: str, group: str, id: str) -> Vec<str> needs { std.sy
     let .Ok(entries) = try std.sys.Fs.list(dir) else { fail Refused { message: "Cannot enumerate visual files" } }
     let paths: Vec<str> = []
     for entry in entries {
-        if entry.kind == .File && (entry.name == "reply.txt" || !visual_suffix(entry.name).is_empty()) {
+        if entry.kind == .File && (entry.name == "reply.txt" || (group == "work" && entry.name == "inbox-review.diff") || !visual_suffix(entry.name).is_empty()) {
             paths.push("$dir/${entry.name}")
         }
     }
@@ -79,6 +79,14 @@ priv fn sync_media(folder: str, group: str, mut row: str, mut files: Map<str,str
     }
     for path in visual_files(folder, group, txt(row, "id"))? {
         let .Ok(name) = try std.path.file_name(path) else { continue }
+        if name == "inbox-review.diff" {
+            let .Ok(stat) = try std.sys.Fs.stat(path) else { continue }
+            if stat.len <= 65536 {
+                let patch = sync_read(path) ?? ""
+                if !patch.is_empty() { set(mut row,"diff",patch) }
+            }
+            continue
+        }
         if name == "reply.txt" {
             set(mut row, "explanation", sync_read(path)?)
             continue

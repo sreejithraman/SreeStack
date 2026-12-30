@@ -1,7 +1,7 @@
 const nav = document.querySelector('nav')
 const content = document.querySelector('#content')
 const notice = document.querySelector('#status')
-const {decision,review,progress,clearDraft,hasOverride} = createViews(submit)
+const {decision,review,progress,respond,clearDraft,hasOverride} = createViews(submit)
 let pages = [], busy = false, refresh
 async function save(payload,label) {
   if (busy) return false
@@ -479,9 +479,56 @@ function workView({Progress}) {
   }
 }
 
+function changeLink(parent,layer) {
+  if (!/^https?:\/\//i.test(layer.url)) return
+  const github = /^https:\/\/github\.com\/[^/]+\/[^/]+\/pull\/\d+\/?$/i.test(layer.url)
+  const link = el(parent,'a',(github?'View diff':'Open PR')+' · '+layer.id+' · '+layer.status,'resource')
+  link.href = github?layer.url.replace(/\/$/,'')+'/files':layer.url
+  link.target = '_blank'
+  link.rel = 'noreferrer'
+  icon(link,'link')
+}
+
+function patch(parent,diff) {
+  const panel = el(parent,'details',null,'patch')
+  el(panel,'summary','Attached diff')
+  const code = el(panel,'pre')
+  code.tabIndex = 0
+  for (const line of diff.split('\n')) {
+    const style = line.startsWith('+')?'add':line.startsWith('-')?'remove':''
+    el(code,'span',line+'\n',style)
+  }
+}
+
+function reviewsView({Progress}) {
+  el(content,'h2','Reviews')
+  const rows = Progress.flatMap(p=>p.work.map(w=>({p,w})))
+  const pending = rows.filter(({w})=>['shown','in-review','ready'].includes(w.state))
+  const finished = rows.filter(({w})=>complete(w) && !w.seen)
+  if (!pending.length && !finished.length) el(content,'p','No changes waiting for review.','context')
+  for (const [label,group] of [['Ready to inspect',pending],['Recently finished',finished]]) {
+    if (!group.length) continue
+    el(content,'p',label+' · '+group.length,'eyebrow')
+    for (const {p,w} of group) {
+      const card = el(content,'section',null,'outcome')
+      el(card,'small',[p.title,w.repo,w.state].filter(Boolean).join(' · '))
+      el(card,'h3',w.title)
+      if (w.description) el(card,'p',w.description)
+      for (const layer of w.layers || []) changeLink(card,layer)
+      if (w.diff) patch(card,w.diff)
+      evidence(card,w)
+      more(card,w,[],true)
+      gates(card,p,w)
+      respond(card,p,w,false)
+      if (complete(w)) button(card,'Mark reviewed',()=>submit(p,'seen',[w]),true)
+    }
+  }
+}
+
 const views = new Map([
   ['#inbox', ['Inbox',home]],
   ['#work', ['Work',workView]],
+  ['#reviews', ['Reviews',reviewsView]],
 ])
 
 function draw() {

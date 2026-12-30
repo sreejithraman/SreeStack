@@ -39,7 +39,7 @@ priv fn update_has_image(folder: str, row: str) -> bool needs { std.sys.Fs, std.
         }
     }
     for path in visual_files(folder, "work", txt(row, "id"))? {
-        if !path.ends_with("/reply.txt") { return true }
+        if !path.ends_with("/reply.txt") && !path.ends_with("/inbox-review.diff") { return true }
     }
     false
 }

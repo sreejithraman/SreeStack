@@ -265,6 +265,7 @@ esac
         visuals.mkdir(parents=True)
         image = visuals / "after.JPG"
         image.write_bytes(b"picture")
+        (visuals / "inbox-review.diff").write_text("-before\n+after")
         digest = hashlib.sha256(b"picture").hexdigest()
         self.program.update(hosting=URL, chief="[Project](https://host/project) [Ops](https://host/threads/current)")
         self.program["work"][0]["owner"] = {"session": "private"}
@@ -287,6 +288,7 @@ esac
         local(0)
         work = self.board()[0]["work"]
         self.assertNotIn("owner", work[0])
+        self.assertEqual(work[0]["diff"], "-before\n+after")
         self.assertEqual([w["id"] for w in work if w["active"]], ["d", "i"])
         self.assertTrue(work[-3]["held"])
         self.assertFalse(work[-2].get("blockedBy"))

@@ -869,6 +869,21 @@ class ScrollTests(CommandCenterCase):
 
 
 class PrivateInboxTests(CommandCenterCase):
+    def test_view_reviews_shows_evidence_and_routes_approval(self):
+        page = self.open_page((320,720), r"""
+          window.fetch=async()=>({ok:true,json:async()=>[{name:'app',title:'App',
+            decisions:[{id:'D',key:'d',question:'Ship?',blocks:[{id:'A',phase:'landing'}],replies:[]}],
+            work:[{id:'A',title:'Build',state:'ready',diff:'-old\n+<img onerror=alert()>',
+              layers:[{id:'L',status:'open',url:'https://github.com/org/repo/pull/2'}]}]}]})
+        """)
+        page.click('#views a[href="#reviews"]')
+        page.click('.patch summary')
+        self.assertIn('+<img onerror=alert()>', page.text())
+        self.assertFalse(page.run("!!document.querySelector('.patch img,.seen')"))
+        self.assertEqual(page.run("document.querySelector('.outcome .resource').href"), "https://github.com/org/repo/pull/2/files")
+        page.click('.gate')
+        self.assertIn('Ship?', page.text())
+
     def test_view_work_updates_activity_and_blockers(self):
         page = self.open_page((320,720), """
           window.board=[{name:'app',title:'App',decisions:[],work:[

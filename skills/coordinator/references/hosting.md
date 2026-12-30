@@ -17,6 +17,10 @@ A current local source does not prove remote delivery.
 
 - Inbox decisions explain the original goal, why the user is needed, options, consequences
   and what happens while waiting. Use `coordinator picture` for option images.
+- Reviews shows attached evidence and PR links. To include a reviewed, redacted UTF-8
+  diff, place up to 64 KiB in `<program>/visuals/work/<outcome ID>/inbox-review.diff`.
+  It syncs to the private Inbox. Remove or replace stale patches when the work changes.
+  Feedback goes to the coordinator. Open the linked decision to answer an approval request.
 - For a recording, additional image or diagram, copy approved evidence beside the
   record into `<program>/visuals/decisions/<decision ID>/` or
   `<program>/visuals/work/<outcome ID>/`. Use short descriptive filenames in display
