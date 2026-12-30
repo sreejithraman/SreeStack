@@ -1,0 +1,68 @@
+namespace coord
+
+// Each option accepts one value unless listed as a switch.
+struct Options { values: str, switches: str, required: str, repeated: str }
+
+fn options(command: str) -> Options fails { Refused } {
+    let common = "--page --next --state --chief-id "
+    match command {
+        "init" => Options { values: "--page --next --state --title --goal --chief --request --request-source --finish-line --hosting --slug --root", switches: "", required: "--title --goal --chief --request", repeated: "--request-source" }
+        "programs" => Options { values: "--root", switches: "--json", required: "", repeated: "" }
+        "grant" => Options { values: "${common}--source --start --resolve --user --heartbeat --landing --hosting --finish-line", switches: "", required: "--state", repeated: "" }
+        "failure" => Options { values: "${common}--work --incident --kind --event", switches: "--resolve", required: "--state --work --incident", repeated: "" }
+        "work" => Options { values: "${common}--id --title --repo --kind --status --unknown-reason --description --scope --finish-line --finish-line-reason --origin --source --blocked --blocked-by --provisional-basis --provisional-clears --provisional-on --rebase-onto --stack-on --decision --option --answer-source", switches: "--add --clear-blocked --clear-blocked-by --optional --required --clear-provisional --scrap", required: "--state --id", repeated: "--source --blocked-by --provisional-on" }
+        "start" => Options { values: "${common}--work --owner --session --mode --route --workspace", switches: "--replace", required: "--state --work --owner", repeated: "" }
+        "report" => Options { values: "${common}--work", switches: "", required: "--state --work", repeated: "" }
+        "answer" => Options { values: "${common}--source --decision --option --text --remember --covers --picks --approval-id --expires", switches: "--pasted", required: "--state", repeated: "" }
+        "approval" => Options { values: "${common}--revoke --id --source --text --covers --picks --expires", switches: "--list --add", required: "--state", repeated: "" }
+        "picture" => Options { values: "${common}--decision --image --caption --option --shape", switches: "", required: "--state --decision --image", repeated: "--image --caption" }
+        "resolve" => Options { values: "${common}--decision --basis --option --text", switches: "", required: "--state --decision --basis", repeated: "" }
+        "escalate" => Options { values: "${common}--decision --class --why --option --effect --meanwhile --recommendation --weight --recommended --reversible --irreversible", switches: "", required: "--state --decision --class --why", repeated: "--option --effect --reversible --irreversible" }
+        "bounce" => Options { values: "${common}--decision --missing", switches: "--hold --unblock", required: "--state --decision --missing", repeated: "" }
+        "reopen" => Options { values: "${common}--decision --why --block", switches: "", required: "--state --decision --why", repeated: "--block" }
+        "withdraw" => Options { values: "${common}--decision --why", switches: "", required: "--state --decision --why", repeated: "" }
+        "move" => Options { values: "${common}--chief", switches: "--takeover", required: "--state --chief", repeated: "" }
+        "applied" => Options { values: "${common}--decision", switches: "", required: "--state --decision", repeated: "--decision" }
+        "land" => Options { values: "${common}--work --lander --target --keep --landing --to --note", switches: "--takeover", required: "--state", repeated: "--work" }
+        "wait" => Options { values: "${common}--on --event --work", switches: "--clear", required: "--state --on", repeated: "" }
+        "discovery" => Options { values: "${common}--id --origin --work --text --evidence --impact --route", switches: "--add --reply-sent", required: "--state", repeated: "" }
+        "status" => Options { values: "${common}--stale-hours", switches: "--turn-end --heartbeat --brief --exit-code --json", required: "--state", repeated: "" }
+        _ => fail Refused { message: "unknown command $command" }
+    }
+}
+
+fn check_args(args: Vec<str>) fails { Refused } {
+    let spec = options(args[0])?
+    let visited = Set.new<str>()
+    let modes: u64 = 0
+    loop (i: u64 = 1) {
+        if i >= args.len() { break }
+        let flag = args[i]
+        if !flag.starts_with("--") || (!spec.values.split(" ").contains(flag) && !spec.switches.split(" ").contains(flag)) {
+            fail Refused { message: "unexpected argument to ${args[0]}: $flag" }
+        }
+        if !visited.insert(flag.clone()) && !spec.repeated.split(" ").contains(flag) {
+            fail Refused { message: "duplicate $flag" }
+        }
+        if args[0] == "approval" && (flag == "--list" || flag == "--add" || flag == "--revoke") { modes += 1 }
+        if spec.switches.split(" ").contains(flag) {
+            if args[0] == "status" && flag != "--json" { modes += 1 }
+            continue(i + 1)
+        }
+        if i + 1 == args.len() || args[i + 1].starts_with("--") {
+            fail Refused { message: "expected a value for $flag" }
+        }
+        continue(i + 2)
+    }
+    if args[0] == "approval" && modes != 1 { fail Refused { message: "choose one approval action" } }
+    if modes > 1 { fail Refused { message: "choose only one status mode" } }
+    for flag in spec.required.split(" ") {
+        if !flag.is_empty() && !visited.contains(flag) { fail Refused { message: "missing $flag" } }
+    }
+    if has(args, "--next") {
+        let action = arg(args, "--next").trim()
+        if action.is_empty() || action.len() > 280 || action.contains("\n") || action.contains("\r") {
+            fail Refused { message: "next must be one short line" }
+        }
+    }
+}

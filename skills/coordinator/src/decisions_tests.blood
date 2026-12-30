@@ -1,0 +1,107 @@
+namespace coord
+
+fn d_action(mut state: str, args: Vec<str>) -> str fails { Refused } {
+    decision_event(mut state, args, "2026-12-30T12:00:00Z")?
+}
+
+test "answer and remember share one event, with distinct approval and decision history" {
+    let state = r#"{"decisions":[{"id":"D","status":"open","options":[{"label":"Café"},{"label":"Other"}]}]}"#
+    let before = state.clone()
+    assert (try d_action(mut state, ["answer", "--decision", "D", "--option", "1", "--source", "msg", "--remember", "Always"])).is_err()
+    assert state == before
+    let _ = d_action(mut state, ["answer", "--decision", "D", "--option", "1", "--source", "msg", "--remember", "Always", "--covers", "orders", "--picks", "first"] )?
+    let row = find_id(get(state, "decisions"), "D")
+    assert txt(row, "answer") == "Café"
+    assert get(row, "applied") == "false"
+    assert list_approvals(state, "2026-12-30").contains("A1:")
+    let _ = d_action(mut state, ["approval", "--revoke", "A1"])?
+    assert list_approvals(state, "2026-12-30") == "No active standing approvals."
+    let _ = d_action(mut state, ["applied", "--decision", "D"])?
+    assert get(find_id(get(state, "decisions"), "D"), "applied") == ""
+}
+
+test "a held bounce gates landing until superseded or withdrawn" {
+    let state = r#"{"decisions":[{"id":"D","status":"open","batchable":true,"blocks":[{"id":"W","phase":"landing"}]}]}"#
+    assert (try d_action(mut state, ["bounce", "--decision", "D", "--missing", "proof"])).is_err()
+    let _ = d_action(mut state, ["bounce", "--decision", "D", "--missing", "proof", "--hold"])?
+    assert get(find_id(get(state, "decisions"), "D"), "hold") == "true"
+    withdraw_decision(mut state, "2026-12-30T12:00:00Z", "D", "new ask", false)?
+    let row = find_id(get(state, "decisions"), "D")
+    assert get(row, "hold") == ""
+    assert get(row, "batchable") == ""
+    assert txt(row, "rationale").contains("bounced: proof")
+}
+
+test "reopening keeps history and drops terminal gates" {
+    let state = r#"{"work":[{"id":"W","state":"landed"}],"decisions":[{"id":"D","status":"resolved","basis":"policy","answer":"yes","blocks":[{"id":"W","phase":"landing"}]}]}"#
+    let _ = d_action(mut state, ["reopen", "--decision", "D", "--why", "changed scope"])?
+    let row = find_id(get(state, "decisions"), "D")
+    assert txt(row, "status") == "open"
+    assert get(row, "blocks") == ""
+    assert txt(row, "rationale").contains("basis: policy")
+    assert (try d_action(mut state, ["bounce", "--decision", "D", "--missing", "proof"])).is_err()
+}
+
+test "pasted answers bind to the exact opening, option label and history-independent digest" {
+    let state = r#"{"decisions":[{"id":"D","status":"open","options":[{"label":"Café"},{"label":"Other"}]},{"id":"B","status":"open"}]}"#
+    let row = find_id(get(state, "decisions"), "D")
+    assert revision(row) == "40c950f9ec"
+    let text = r#"Decision "D" (revision 40c950f9ec): I choose option 1: "Café""#
+    assert (try d_action(mut state,["answer", "--pasted", "--source", "chat", text.replace("Café", "Other")])).is_err()
+    let prompt = text.replace(": I choose", " in a program\nQuestion: what?\nI choose")
+    let stale = r#"Decision "B" (revision 0000000000): I choose option 1: "Other""#
+    let msg = d_action(mut state,["answer", "--pasted", "--source", "chat", "$prompt\n$stale"])?
+    assert msg.contains("ask again: B")
+    assert txt(find_id(get(state, "decisions"), "D"), "answer") == "Café"
+    assert (try d_action(mut state,["answer", "--pasted", "--source", "chat", text])).is_err()
+}
+
+test "escalation replaces options only in matched pairs and honors grant gates" {
+    let state = r#"{"decisions":[{"id":"D","status":"untriaged"}]}"#
+    assert (try d_action(mut state, ["escalate", "--decision", "D", "--class", "grant-user", "--why", "needs permission"])).is_err()
+    assert (try d_action(mut state, ["escalate", "--decision", "D", "--class", "spend", "--why", "pay", "--option", "Pay"])).is_err()
+    let _ = d_action(mut state, ["escalate", "--decision", "D", "--class", "spend", "--why", "pay", "--option", "Pay", "--effect", "charge", "--option", "Wait", "--effect", "delay", "--reversible", "2", "--recommended", "2"])?
+    let row = find_id(get(state, "decisions"), "D")
+    assert txt(row, "status") == "open"
+    let options = items(get(row, "options"))
+    assert get(options[1],"recommended") == "true"
+    assert get(options[1],"reversible") == "true"
+}
+
+test "two bounces in one supersedes chain cap further returns" {
+    let state = r#"{"decisions":[{"id":"A","status":"withdrawn","rationale":"2026-12-22T09:05:00Z: bounced: incomplete"},{"id":"B","status":"bounced","supersedes":"A"},{"id":"D","status":"untriaged","supersedes":"B"}]}"#
+    assert (try d_action(mut state, ["bounce", "--decision", "D", "--missing", "proof"])).is_err()
+    let _ = d_action(mut state, ["resolve", "--decision", "D", "--text", "Wait", "--basis", "approval needed"])?
+    let _ = d_action(mut state, ["answer", "--decision", "D", "--text", "Proceed", "--source", "chat"])?
+    let row = find_id(get(state, "decisions"), "D")
+    assert txt(row, "rationale").contains("approval needed")
+    assert get(row, "basis") == ""
+    assert txt(row, "answer") == "Proceed"
+}
+
+test "approval expiry is inclusive and revoked IDs stay reserved" {
+    let state = "{}"
+    let _ = d_action(mut state, ["approval", "--add", "--text", "Rule", "--covers", "launch", "--picks", "first", "--source", "msg", "--expires", "2026-12-30"])?
+    assert list_approvals(state, "2026-12-30").contains("A1:")
+    assert list_approvals(state, "2026-12-31") == "No active standing approvals."
+    let _ = d_action(mut state, ["approval", "--revoke", "A1"])?
+    let _ = d_action(mut state, ["approval", "--add", "--text", "Rule", "--covers", "launch", "--picks", "last", "--source", "msg"])?
+    assert list_approvals(state, "2026-12-31").contains("A2:")
+    assert (try d_action(mut state, ["approval", "--revoke", "A1"])).is_err()
+}
+
+test "pasted reopen prompts never reopen directly" {
+    let state = r#"{"decisions":[{"id":"D","status":"answered","answer":"Go"}]}"#
+    let row = find_id(get(state, "decisions"), "D")
+    let text = "Decision \"D\" (revision ${revision(row)}) in \"Demo\"\nReopen this decision."
+    let .Err(error) = try answer_pasted(mut state, text, "chat") else { assert false; return }
+    assert error.message.contains("verified reopen request")
+    assert find_id(get(state, "decisions"), "D") == row
+}
+
+test "reopening a landing gate directs cancellation before notification" {
+    let state = r#"{"work":[{"id":"W1","state":"ready"}],"decisions":[{"id":"D","status":"resolved","basis":"policy","answer":"yes","blocks":[{"id":"W1","phase":"landing"}]}]}"#
+    let message = d_action(mut state,["reopen","--decision","D","--why","new hold"])?
+    assert message.contains("--to cancelling")
+    assert message.contains("W1")
+}

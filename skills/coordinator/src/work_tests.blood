@@ -1,0 +1,96 @@
+namespace coord
+
+fn run_work(mut state: str, args: Vec<str>) fails { Refused } {
+    let _ = work_event(mut state, args, "2026-01-01T00:00:00Z")?
+}
+
+test "init and grant record only the source-backed scope" {
+    let state = "{}"
+    run_work(mut state, ["init", "--title", "Launch", "--goal", "Ship it", "--chief", "t3-thread://chief", "--request", "Coordinate", "--request-source", "m1", "--request-source", "m2"])?
+    assert txt(state, "next") == "Start ready outcomes"
+    assert get(get(state, "request"), "sources") == r#"["m1","m2"]"#
+    let before = state.clone()
+    assert (try run_work(mut state, ["grant", "--start", "owners"])).is_err()
+    assert state == before
+    run_work(mut state, ["grant", "--source", "m3", "--start", "owners", "--resolve", "routine", "--user", "cost", "--landing", "none"])?
+    run_work(mut state, ["grant", "--heartbeat", "paused"])?
+    assert txt(get(state, "grant"), "source") == "m3"
+    assert txt(get(state, "landingAuthority"), "text") == "none"
+}
+
+test "start respects holds, unfinished dependencies, and the current owner" {
+    let state = r#"{"work":[{"id":"W1","state":"building"}],"decisions":[]}"#
+    run_work(mut state, ["work", "--add", "--id", "W2", "--repo", "example/app", "--title", "Next", "--blocked-by", "W1", "--optional"])?
+    let start: Vec<str> = ["start", "--work", "W2", "--owner", "Owner"]
+    assert (try run_work(mut state, start)).is_err()
+    run_work(mut state, ["work", "--id", "W2", "--required", "--clear-blocked-by"])?
+    put(mut state, "decisions", r#"[{"id":"D","status":"bounced","hold":true,"blocks":[{"id":"W2","phase":"proof"}]}]"#)
+    assert (try run_work(mut state, start)).is_err()
+    put(mut state, "decisions", "[]")
+    run_work(mut state, start)?
+    let row = find_id(get(state, "work"), "W2")
+    assert txt(row, "state") == "building"
+    assert get(row, "required").is_empty()
+    assert (try run_work(mut state, start)).is_err()
+    assert (try run_work(mut state, ["start", "--work", "W2", "--owner", "Next"])).is_err()
+    run_work(mut state, ["start", "--work", "W2", "--owner", "Next", "--replace", "--mode", "delegated"])?
+    let owner = get(find_id(get(state, "work"), "W2"), "owner")
+    assert txt(owner, "route").contains("report")
+    run_work(mut state, ["move", "--chief", "t3-thread://new"])?
+    assert txt(get(find_id(get(state, "work"), "W2"), "owner"), "route").contains("t3_thread_send")
+}
+
+test "rebase changes only stack roots and invalidates stale readiness" {
+    let state = r#"{"work":[{"id":"W0","state":"scrapped"},{"id":"W1","repo":"org/app","state":"building","layers":[{"id":"L1","branch":"parent","status":"open"}]},{"id":"W2","repo":"org/app","state":"ready","acceptance":"passed","provisional":{"on":["W0"]},"layers":[{"id":"L2","branch":"feature","status":"ready","base":"old"},{"id":"L3","branch":"tests","status":"ready","base":"feature","stackedOn":"L2"}]}]}"#
+    let rebase: Vec<str> = ["work", "--id", "W2", "--rebase-onto", "parent", "--stack-on", "L1"]
+    put(mut state, "landings", r#"[{"id":"P","state":"cancelling","work":["W2"]}]"#)
+    assert (try run_work(mut state, rebase)).is_err()
+    assert (try run_work(mut state, ["move", "--chief", "new"])).is_err()
+    put(mut state, "landings", "")
+    run_work(mut state, rebase)?
+    let row = find_id(get(state, "work"), "W2")
+    assert txt(row, "state") == "in-review"
+    assert get(row, "acceptance").is_empty()
+    assert get(get(row, "provisional"), "on") == r#"["W1"]"#
+    assert txt(find_id(get(row, "layers"), "L2"), "stackedOn") == "L1"
+    assert txt(find_id(get(row, "layers"), "L3"), "base") == "feature"
+    assert txt(find_id(get(row, "layers"), "L3"), "status") == "local"
+}
+
+test "failure events deduplicate, escalate, and stay closed on replay" {
+    let state = r#"{"work":[{"id":"W1","state":"building"}]}"#
+    let event: Vec<str> = ["failure", "--work", "W1", "--incident", "run", "--kind", "provider", "--event", "1"]
+    run_work(mut state, event)?
+    let first = state.clone()
+    assert first.contains("retry-safe-read")
+    run_work(mut state, event)?
+    assert first == state
+    event[8] = "2"
+    run_work(mut state, event)?
+    event[8] = "3"
+    run_work(mut state, event)?
+    assert state.contains("escalate")
+    run_work(mut state, ["failure", "--work", "W1", "--incident", "run", "--resolve"])?
+    let closed = state.clone()
+    run_work(mut state, event)?
+    assert state == closed
+    event[8] = "4"
+    assert (try run_work(mut state, event)).is_err()
+    assert state == closed
+    assert recovery("approval", 3) == "await-approval"
+    assert recovery("unknown-owner", 3) == "reconcile-owner"
+}
+
+test "scrap and an open decision settle together or neither changes" {
+    let state = r#"{"work":[{"id":"W1","state":"building","blocked":"needs an answer"}],"decisions":[{"id":"D","status":"open","options":[{"label":"Scrap"}],"blocks":[{"id":"W1","phase":"proof"}]}]}"#
+    let before = state.clone()
+    let args: Vec<str> = ["work", "--id", "W1", "--scrap", "--decision", "D", "--option", "2", "--answer-source", "m2"]
+    assert (try run_work(mut state, args)).is_err()
+    assert state == before
+    args[7] = "1"
+    run_work(mut state, args)?
+    let row = find_id(get(state, "work"), "W1")
+    assert txt(row, "state") == "scrapped"
+    assert get(row, "blocked").is_empty()
+    assert txt(find_id(get(state, "decisions"), "D"), "answer") == "Scrap"
+}

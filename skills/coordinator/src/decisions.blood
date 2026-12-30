@@ -1,0 +1,437 @@
+namespace coord
+
+pub fn revision(row: str) -> str {
+    let snapshot = row.clone()
+    for key in ["date", "source", "answerSource", "rationale", "applied", "escalation", "supersedes", "batchable"] {
+        put(mut snapshot, key, "")
+    }
+    sha256(sorted_dump(snapshot))[0..10].clone()
+}
+
+fn decision_required(args: Vec<str>, flag: str) -> str fails { Refused } {
+    let value = arg(args, flag)
+    if value.trim().is_empty() { fail Refused { message: "${args[0]} needs $flag" } }
+    value
+}
+
+fn decision_row(state: str, id: str) -> str fails { Refused } {
+    let row = find_id(get(state, "decisions"), id)
+    if row.is_empty() { fail Refused { message: "no decision $id" } }
+    row
+}
+
+fn decision_number(raw: str) -> u64 {
+    (try std.num.parse_u64(raw)).ok() ?? 0
+}
+
+fn decision_option(row: str, number: str) -> str fails { Refused } {
+    let index = decision_number(number)
+    let options = items(get(row, "options"))
+    if index == 0 || index > options.len() {
+        fail Refused { message: "${txt(row, "id")} has no option $number"}
+    }
+    txt(options[index - 1], "label")
+}
+
+fn decision_history(mut row: str, at: str, note: str) {
+    let rationale = txt(row, "rationale")
+    if get(row, "answer") != "" {
+        let label = if note == "" { "replaced the earlier" } else { "prior" }
+        rationale.push(" $at: $label ${txt(row, "status")} answer ${get(row, "answer")}")
+        if get(row, "basis") != "" {
+            rationale.push(" (basis: ${txt(row, "basis")})")
+        } else if get(row, "answerSource") != "" {
+            rationale.push(" (source: ${txt(row, "answerSource")})")
+        }
+        rationale.push(".")
+        put(mut row, "answer", "")
+    }
+    put(mut row, "basis", "")
+    put(mut row, "answerSource", "")
+    if note != "" {
+        put(mut row, "batchable", "")
+        rationale.push(" $at: $note")
+    }
+    set(mut row, "rationale", rationale.trim())
+}
+
+fn decision_settle(mut row: str, at: str, answer: str, user: bool, source: str) fails { Refused } {
+    let status = txt(row, "status")
+    let id = txt(row, "id")
+    if status == "bounced" || status == "withdrawn" { fail Refused { message: "$id was $status" } }
+    if user && status == "untriaged" {
+        fail Refused { message: "$id is untriaged; triage it with resolve, bounce, or escalate before recording a user answer"}
+    }
+    if status != "open" && status != "untriaged" {
+        if !user { fail Refused { message: "only an untriaged or open decision can be resolved" } }
+        decision_history(mut row, at, "")
+    }
+    set(mut row, "status", if user { "answered" } else { "resolved" })
+    set(mut row, "answer", answer)
+    set(mut row, if user { "answerSource" } else { "basis" },source)
+    put(mut row, "applied", "false")
+}
+
+pub fn list_approvals(state: str, at: str) -> str {
+    let lines: Vec<str> = []
+    for approval in items(get(state, "approvals")) {
+        let expires = txt(approval, "expires")
+        if get(approval, "revoked") != "" || (expires != "" && expires < at[0..10]) { continue }
+        let suffix = if expires == "" { "" } else { " (expires $expires)" }
+        lines.push("${txt(approval, "id")}: covers=${txt(approval, "covers")} | picks=${txt(approval, "picks")} | ${txt(approval, "text")}$suffix")
+    }
+    if lines.is_empty() { "No active standing approvals." } else { std.text.join(lines, "\n") }
+}
+
+fn next_approval_id(rows: str) -> str fails { Refused } {
+    let max = 0u64
+    for row in items(rows) {
+        let id = txt(row, "id")
+        if id.starts_with("A") {
+            let n = decision_number(id[1..id.len()])
+            if n > max { max = n }
+        }
+    }
+    if max == std.u64.MAX { fail Refused { message: "approval ID exhausted" } }
+    "A${max + 1}"
+}
+
+fn decision_approval(mut state: str, args: Vec<str>, at: str) -> str fails { Refused } {
+    let rows = get(state, "approvals")
+    let remember = args[0] == "answer"
+    if !remember && has(args, "--revoke") {
+        if has(args, "--add") || has(args, "--list") { fail Refused { message: "choose one approval action" } }
+        let id = decision_required(args, "--revoke")?
+        let row = find_id(rows, id)
+        if row.is_empty() { fail Refused { message: "no approval $id in this program" } }
+        if get(row, "revoked") != "" { fail Refused { message: "approval $id is already revoked" } }
+        set(mut row, "revoked", at)
+        upsert(mut state, "approvals", row)
+        return "revoke approval $id"
+    }
+    if !remember && (!has(args, "--add") || has(args, "--list")) { fail Refused { message: "choose one approval action" } }
+    let id_key = if remember { "--approval-id" } else { "--id" }
+    let id = if has(args, id_key) { arg(args, id_key).trim() } else { next_approval_id(rows)? }
+    if id.is_empty() { fail Refused { message: "approval ID must be a non-empty string" } }
+    if find_id(rows, id) != "" { fail Refused { message: "duplicate approval $id" } }
+    if remember && (!has(args, "--covers") || !has(args, "--picks")) {
+        fail Refused { message: "--remember requires --covers and --picks"}
+    }
+    let row = "{}"
+    set(mut row, "id", id)
+    set(mut row, "date", at)
+    set(mut row, "source", decision_required(args, "--source")?)
+    set(mut row, "text", decision_required(args, if remember { "--remember" } else { "--text" })?)
+    for key in ["covers", "picks"] { set(mut row, key, decision_required(args, "--$key")?) }
+    if has(args, "--expires") { set(mut row, "expires", decision_required(args, "--expires")?.trim()) }
+    upsert(mut state, "approvals", row)
+    "add approval $id"
+}
+
+fn decision_update(mut state: str, args: Vec<str>, at: str) -> str fails { Refused } {
+    let cmd = args[0]
+    if cmd == "approval" { return decision_approval(mut state, args, at)? }
+    if cmd == "answer" && has(args, "--pasted") {
+        if has(args, "--text") || has(args, "--option") { fail Refused { message: "--pasted excludes --text and --option" } }
+        return answer_pasted(mut state, args[args.len()-1], decision_required(args, "--source")?)?
+    }
+    let id = decision_required(args, "--decision")?
+    if cmd == "withdraw" {
+        withdraw_decision(mut state, at, id, decision_required(args, "--why")?, false)?
+        return "$id withdrawn"
+    }
+    if cmd == "applied" {
+        let ids = args_for(args, "--decision")
+        for key in ids {
+            let row = decision_row(state, key)?
+            if get(row, "applied") != "false" { fail Refused { message: "$key has no answer waiting to be applied" } }
+            put(mut row, "applied", "")
+            upsert(mut state, "decisions", row)
+        }
+        return "${std.text.join(ids, ", ")} applied"
+    }
+    let row = decision_row(state, id)?
+    if cmd == "escalate" {
+        decision_escalate(mut row, state, args)?
+    } else if cmd == "reopen" {
+        decision_reopen(mut row, get(state, "work"), args, at)?
+    } else if cmd == "bounce" {
+        decision_bounce(mut row, state, args, at)?
+    } else if cmd == "answer" || cmd == "resolve" {
+        if has(args, "--option") == has(args, "--text") { fail Refused { message: "$cmd needs either --option or --text" } }
+        let answer = if has(args, "--option") { decision_option(row, arg(args, "--option"))? } else { decision_required(args, "--text")? }
+        let source = decision_required(args, if cmd == "answer" { "--source" } else { "--basis" })?
+        decision_settle(mut row, at, answer, cmd == "answer", source)?
+    } else {
+        fail Refused { message: "unknown decision command $cmd"}
+    }
+    upsert(mut state, "decisions", row)
+    if cmd == "reopen" {
+        let affected: Vec<str> = []
+        for block in items(get(row,"blocks")) { affected.push(txt(block,"id")) }
+        let owners = if affected.is_empty() { "if any" } else { std.text.join(affected,", ") }
+        return "$id reopened\nMove any affected pending landing to --to cancelling before notifying owners ($owners). Confirm forge cancellation before withdrawal."
+    }
+    if cmd == "escalate" { return "$id escalated (${arg(args, "--class")})" }
+    "$id ${txt(row, "status")}"
+}
+
+pub fn decision_event(mut state: str, args: Vec<str>, at: str) -> str fails { Refused } {
+    let next = state.clone()
+    let message = decision_update(mut next, args, at)?
+    if args[0] == "answer" {
+        if has(args, "--remember") {
+            let _ = decision_approval(mut next, args, at)?
+        } else if has(args, "--covers") || has(args, "--picks") || has(args, "--approval-id") || has(args, "--expires") {
+            fail Refused { message: "--covers, --picks, --approval-id, and --expires require --remember"}
+        }
+    }
+    state = move next
+    message
+}
+
+pub fn withdraw_decision(mut state: str, at: str, id: str, why: str, allow_bounced: bool) fails { Refused } {
+    let row = decision_row(state, id)?
+    let status = txt(row, "status")
+    if status == "withdrawn" || (status == "bounced" && !allow_bounced && get(row, "hold") != "true") {
+        fail Refused { message: "$id is already $status"}
+    }
+    decision_history(mut row, at, "withdrawn: $why")
+    set(mut row, "status", "withdrawn")
+    put(mut row, "hold", "")
+    put(mut row, "applied", "")
+    upsert(mut state, "decisions", row)
+}
+
+fn decision_reopen(mut row: str, work: str, args: Vec<str>, at: str) fails { Refused } {
+    let status = txt(row, "status")
+    if status != "answered" && status != "resolved" {
+        fail Refused { message: "only a resolved or answered decision can be reopened"}
+    }
+    let why = decision_required(args, "--why")?
+    decision_history(mut row, at, "reopened: $why")
+    set(mut row, "status", "open")
+    let count = decision_number(get(row, "reopened"))
+    if count == std.u64.MAX { fail Refused { message: "too many reopenings" } }
+    put(mut row, "reopened", "${count + 1}")
+    put(mut row, "applied", "")
+    let blocks: Vec<str> = []
+    if has(args, "--block") {
+        for spec in args_for(args, "--block") {
+            let parts = spec.split(":")
+            if parts.len() < 2 { fail Refused { message: "--block $spec must be WORK_ID:PHASE" } }
+            let phase = parts[parts.len()-1]
+            let id = spec[0..spec.len()-phase.len()-1]
+            let block = "{}"
+            set(mut block, "id", id)
+            set(mut block, "phase", phase)
+            blocks.push(move block)
+        }
+    } else {
+        for block in items(get(row, "blocks")) {
+            let phase = txt(find_id(work, txt(block, "id")), "state")
+            if phase != "landed" && phase != "done" && phase != "scrapped" {
+                blocks.push(block.clone())
+            }
+        }
+    }
+    put(mut row, "blocks", if blocks.is_empty() { "" } else { array(blocks) })
+}
+
+fn previous_bounce(row: str) -> bool {
+    if txt(row, "status") == "bounced" { return true }
+    let parts = txt(row, "rationale").split(": bounced: ")
+    for i in 1..parts.len() {
+        let words = parts[i-1].split_whitespace()
+        if words.is_empty() { continue }
+        let stamp = words[words.len()-1]
+        if stamp.len() >= 17 && epoch(stamp) >= 0 {
+            return true
+        }
+    }
+    false
+}
+
+fn decision_bounce(mut row: str, state: str, args: Vec<str>, at: str) fails { Refused } {
+    let id = txt(row, "id")
+    let status = txt(row, "status")
+    if status != "untriaged" && status != "open" {
+        fail Refused { message: "$id is $status; only an untriaged or open decision can be bounced"}
+    }
+    if decision_number(get(row, "reopened")) > 0 { fail Refused { message: "$id was reopened by the user and stays with the user" } }
+    let chain: Vec<str> = [id.clone()]
+    let prior = 0u64
+    let parent = txt(row, "supersedes")
+    loop {
+        if parent.is_empty() { break }
+        if chain.contains(parent) { fail Refused { message: "cycle in supersedes chain" } }
+        let ancestor = find_id(get(state, "decisions"), parent)
+        if ancestor.is_empty() { break }
+        chain.push(parent.clone())
+        if previous_bounce(ancestor) { prior += 1 }
+        parent = txt(ancestor, "supersedes")
+    }
+    if prior >= 2 { fail Refused { message: "$id already has $prior prior bounces in its supersedes chain (${std.text.join(chain, " -> ")})" } }
+    let reason = decision_required(args, "--missing")?.trim()
+    let hold = has(args, "--hold")
+    let unblock = has(args, "--unblock")
+    if hold && unblock { fail Refused { message: "choose --hold or --unblock" } }
+    if !hold && !unblock {
+        for block in items(get(row, "blocks")) {
+            let work = find_id(get(state, "work"), txt(block, "id"))
+            let phase = txt(work, "state")
+            if txt(block, "phase") == "landing" || phase == "ready" || phase == "shown" {
+                fail Refused { message: "$id gates landing or ready/shown work; pass --hold or --unblock"}
+            }
+        }
+    }
+    decision_history(mut row, at, "bounced: $reason")
+    set(mut row, "status", "bounced")
+    put(mut row, "applied", "false")
+    if hold { put(mut row, "hold", "true") }
+}
+
+fn decision_escalate(mut row: str, state: str, args: Vec<str>) fails { Refused } {
+    if txt(row, "status") != "untriaged" { fail Refused { message: "only an untriaged ask can be escalated" } }
+    let reason = decision_required(args, "--why")?.trim()
+    let category = decision_required(args, "--class")?
+    let allowed: Vec<str> = ["destructive", "spend", "access", "outward", "product", "grant", "human-only", "grant-user"]
+    if !allowed.contains(category) { fail Refused { message: "unknown reserved class $category" } }
+    if category == "grant-user" && txt(get(state, "grant"), "user").trim().is_empty() {
+        fail Refused { message: "--class grant-user requires grant.user in the program record"}
+    }
+    let options = items(get(row, "options"))
+    if has(args, "--option") || has(args, "--effect") {
+        options.clear()
+        let label = ""
+        for i in 0..args.len() {
+            if args[i] == "--option" {
+                if label != "" || i + 1 >= args.len() { fail Refused { message: "each --option needs a following --effect" } }
+                label = args[i+1].clone()
+            } else if args[i] == "--effect" {
+                if label == "" || i + 1 >= args.len() { fail Refused { message: "each --effect needs a preceding --option" } }
+                let opt = "{}"
+                set(mut opt, "label", label)
+                set(mut opt, "effect", args[i+1])
+                options.push(move opt)
+                label = ""
+            }
+        }
+        if label != "" { fail Refused { message: "each --option needs a following --effect" } }
+    }
+    let recommended = decision_number(arg(args, "--recommended"))
+    if has(args, "--recommended") {
+        if recommended == 0 || recommended > options.len() { fail Refused { message: "no option $recommended" } }
+        for i in 0..options.len() {
+            put(mut options[i], "recommended", if i + 1 == recommended { "true" } else { "" })
+        }
+    }
+    let yes: Vec<u64> = []
+    for flag in ["--reversible", "--irreversible"] {
+        for value in args_for(args, flag) {
+            let number = decision_number(value)
+            if number == 0 || number > options.len() { fail Refused { message: "no option $value" } }
+            if flag == "--reversible" { yes.push(number) }
+            else if yes.contains(number) { fail Refused { message: "the same option cannot be both --reversible and --irreversible" } }
+            put(mut options[number-1], "reversible", if flag == "--reversible" { "true" } else { "false" })
+        }
+    }
+    if !options.is_empty() { put(mut row, "options", array(options)) }
+    for key in ["meanwhile", "recommendation", "weight"] {
+        if has(args, "--$key") { set(mut row, key, decision_required(args, "--$key")?) }
+    }
+    let escalation = "{}"
+    set(mut escalation, "class", category)
+    set(mut escalation, "reason", reason)
+    set(mut row, "status", "open")
+    put(mut row, "escalation", escalation)
+}
+
+fn decision_header(line: str) -> (str, str, str) fails { Refused } {
+    let prefix = "Decision "
+    let mark = " (revision "
+    let err = "cannot read the copied decision"
+    let tail = line[prefix.len()..line.len()]
+    let start = 0u64
+    loop {
+        let pos = tail.find_from(mark, start) ?? tail.len()
+        if pos == tail.len() { fail Refused { message: err.clone()} }
+        if unquote(tail[0..pos]) != "" {
+            start = pos
+            break
+        }
+        start = pos + mark.len()
+    }
+    let id = unquote(tail[0..start])
+    let after = start + mark.len()
+    let end = tail.find_from(")", after) ?? tail.len()
+    if end == tail.len() || end == after { fail Refused { message: err.clone()} }
+    let digest = tail[after..end].clone()
+    let rest = tail[end+1..tail.len()]
+    if rest.starts_with(" in ") { return (id, digest, "") }
+    if !rest.starts_with(": ") { fail Refused { message: err.clone()} }
+    (id, digest, rest[2..rest.len()].clone())
+}
+
+fn decision_choice(row: str, digest: str, line: str) -> str {
+    let prefix = "I choose option "
+    if !line.starts_with(prefix) || txt(row, "status") != "open" || revision(row) != digest { return "" }
+    let end = line.find(": ") ?? line.len()
+    if end == line.len() || end <= prefix.len() { return "" }
+    let label = unquote(line[end+2..line.len()])
+    let expected = decision_option(row, line[prefix.len()..end]) ?? ""
+    if label == "" || normalized_quote(label) != normalized_quote(expected) { return "" }
+    expected
+}
+
+pub fn answer_pasted(mut state: str, text: str, source: str) -> str fails { Refused } {
+    pasted_result(mut state, text, source)?.message
+}
+
+pub struct PastedResult { message: str, partial: bool }
+
+pub fn pasted_result(mut state: str, text: str, source: str) -> PastedResult fails { Refused } {
+    let saved: Vec<str> = []
+    let notes: Vec<str> = []
+    let next = state.clone()
+    let id = ""
+    let digest = ""
+    for raw in text.lines() {
+        let line = raw.trim()
+        if line.starts_with("Decision \"") {
+            let (key, rev, inline) = decision_header(line)?
+            id = move key
+            digest = move rev
+            if inline == "" { continue }
+            if !inline.starts_with("I choose option ") { fail Refused { message: "cannot read the choice in the pasted text" } }
+            line = move inline
+        }
+        if id == "" { continue }
+        let row = find_id(get(next, "decisions"), id)
+        if line == "Reopen this decision." {
+            let status = txt(row, "status")
+            if (status != "resolved" && status != "answered") || revision(row) != digest {
+                fail Refused { message: "$id: stale reopen prompt (revision $digest does not match current settled revision); ask again"}
+            }
+            fail Refused { message: "$id: verified reopen request (revision $digest); run record.py reopen --decision $id --why \"...\""}
+        }
+        if !line.starts_with("I choose option ") { continue }
+        let label = decision_choice(row, digest, line)
+        if label.is_empty() {
+            notes.push("ask again: $id changed or closed since the page showed it")
+        } else {
+            decision_settle(mut row, "", label, true, source)?
+            upsert(mut next, "decisions", row)
+            saved.push(id.clone())
+        }
+        id = ""
+    }
+    if saved.is_empty() {
+        if notes.is_empty() { fail Refused { message: "no decision choice found in the pasted text" } }
+        fail Refused { message: std.text.join(notes, "; ")}
+    }
+    state = move next
+    let message = "${std.text.join(saved, ", ")} answered"
+    for note in notes { message.push("\n$note") }
+    PastedResult { message, partial: !notes.is_empty() }
+}

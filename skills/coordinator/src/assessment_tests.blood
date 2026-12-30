@@ -1,0 +1,45 @@
+namespace coord
+
+test "snapshots use stable sorted keys and ASCII Unicode escapes" {
+    assert sorted_dump(r#"{"z":[true,{"b":1,"a":"ä🌳"}],"a":null}"#) == r#"{"a": null, "z": [true, {"a": "\u00e4\ud83c\udf33", "b": 1}]}"#
+}
+
+test "a held bounce prevents completion even at a stop" {
+    let state = r#"{"work":[{"id":"W","state":"done"}],"decisions":[{"status":"bounced","hold":true}]}"#
+    assert txt(assess(state, "2026-11-01", "{}", 2), "verdict") == "waiting"
+}
+
+test "reversible decisions only allow provisional work after dependencies land" {
+    let state = r#"{"decisions":[{"status":"open","id":"D","date":"2026-10-01","question":"Pick?","options":[{"recommended":true,"reversible":true}],"blocks":[{"id":"W","phase":"start"}]}],"work":[{"state":"shown","id":"A","checkedAt":"2026-10-01"},{"state":"planned","id":"W","blockedBy":["A"],"checkedAt":"2026-10-01"}]}"#
+    let blocked = assess(state, "2026-11-01", "{}", 2)
+    assert !blocked.contains("provisional start")
+    let free = assess(state.replace("shown", "landed"), "2026-11-01", "{}", 2)
+    assert txt(free, "verdict") == "runnable"
+    assert free.contains("provisional start")
+    assert !free.contains("orphan")
+}
+
+test "the same observed facts keep persisted digests and briefing hashes" {
+    let state = r#"{"work":[{"id":"W","state":"building","owner":{"name":"Alex","session":"a","seen":{"state":"running","approvals":2,"at":"2026-01-01"}},"checkedAt":"2026-01-01"}],"decisions":[],"landings":[{"id":"L","work":["W"],"state":"released"}]}"#
+    let result = assess(state, "2026-01-03T01:25:00Z", recorded_threads(state), 2)
+    assert txt(result, "verdict") == "working"
+    assert txt(result, "digest") == "8cd8936a6d81"
+    assert result.contains("2d1h")
+    let before = snapshot(state, result)
+    assert txt(before, "W") == "c319b0bab0b2a9b6b887d447bbc8272ee017bf00684e238b47e2719bfd8c295d"
+    assert before == snapshot(state.replace("2026-01-01", "2026-01-02"), result)
+    assert before != snapshot(state.replace("released", "cancelling"), result)
+    assert before != snapshot(state.replace("approvals\":2", "approvals\":1"), result)
+}
+
+test "provisional references match complete decision IDs beside punctuation" {
+    let row = r#"{"provisional":{"basis":"Follow “D1” and D2-extended, not αD3."}}"#
+    assert already_assumed(row, "D1")
+    assert !already_assumed(row, "D2")
+    assert !already_assumed(row, "D3")
+}
+
+test "pending releases compare decoded ids" {
+    let row = r#"{"state":"released","work":["Caf\u00e9"]}"#
+    assert active_landing([row.clone()], "Café") == row
+}

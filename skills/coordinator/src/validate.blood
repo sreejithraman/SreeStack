@@ -1,0 +1,642 @@
+namespace coord
+
+priv fn valid_digits(s: str, start: u64, n: u64) -> u64 {
+    if start + n > s.len() { return 10000 }
+    let value: u64 = 0
+    for i in start..start+n {
+        let b = s.byte(i)
+        if b < 48 || b > 57 { return 10000 }
+        value = value * 10 + (b.to_u64() - 48)
+    }
+    value
+}
+
+priv fn valid_day(s: str) -> bool {
+    if s.len() < 10 || s.byte(4) != 45 || s.byte(7) != 45 { return false }
+    let y = valid_digits(s, 0, 4)
+    let m = valid_digits(s, 5, 2)
+    let d = valid_digits(s, 8, 2)
+    if y == 0 || y > 9999 || m == 0 || m > 12 || d == 0 { return false }
+    let leap = y % 4 == 0 && (y % 100 != 0 || y % 400 == 0)
+    let limit: u64 = if m == 2 { if leap { 29 } else { 28 } }
+        else if m == 4 || m == 6 || m == 9 || m == 11 { 30 } else { 31 }
+    d <= limit
+}
+
+priv fn valid_clock(s: str, i: u64) -> bool {
+    valid_digits(s, i, 2) < 24 && valid_digits(s, i+3, 2) < 60 && s.byte(i+2) == 58
+}
+
+priv fn valid_time(s: str) -> bool {
+    if !valid_day(s) || s.len() < 17 || s.byte(10) != 84 || !valid_clock(s, 11) { return false }
+    let i: u64 = 16
+    if s.byte(i) == 58 {
+        if valid_digits(s, i+1, 2) > 59 { return false }
+        i = i + 3
+        if i < s.len() && s.byte(i) == 46 {
+            i = i + 1
+            if valid_digits(s, i, 1) > 9 { return false }
+            for k in i..s.len() {
+                if valid_digits(s, k, 1) > 9 { break }
+                i = i + 1
+            }
+        }
+    }
+    if s.len() == i+1 { return s.byte(i) == 90 }
+    s.len() == i+6 && (s.byte(i) == 43 || s.byte(i) == 45) && valid_clock(s, i+1)
+}
+
+priv fn valid_url(value: str) -> bool {
+    let s = value.clone()
+    if value.starts_with("<") && value.ends_with(">") { s = value[1..value.len()-1].clone() }
+    for c in s.chars() {
+        if c <= 32 || c == 133 || c == 160 || c == 5760 || (c >= 8192 && c <= 8202) ||
+            c == 8232 || c == 8233 || c == 8239 || c == 8287 || c == 12288 { return false }
+    }
+    let parts = s.split("://")
+    if parts.len() < 2 || !"http https t3-thread".split(" ").contains(std.text.ascii_lower_str(parts[0])) { return false }
+    let host = parts[1]
+    !host.is_empty() && !host.starts_with("/") && !host.starts_with("?") && !host.starts_with("#")
+}
+
+priv fn v_picture(value: str, path: str) fails { Refused } {
+    if !value.starts_with("files/") || value.len() < 26 {
+        fail Refused { message: "$path must be files/ and its content name" }
+    }
+    for i in 6..22 {
+        let c = value.byte(i)
+        if !(c >= 48 && c <= 57 || c >= 97 && c <= 102) {
+            fail Refused { message: "$path must be files/ and its content name with a lowercase 16-digit hex digest" }
+        }
+    }
+    if !".png .jpg .jpeg .gif .webp .avif".split(" ").contains(value[22..].clone()) {
+        fail Refused { message: "$path must be files/ and its content name with a supported image extension" }
+    }
+}
+
+priv fn v_text(row: str, key: str, path: str) fails { Refused } {
+    let value = txt(row, key)
+    if value.trim().is_empty() {
+        let where = if path == "program" { key.clone() } else { "$path.$key" }
+        fail Refused { message: "$where must be a nonempty string" }
+    }
+    if key == "date" && !(value.len() == 10 && valid_day(value)) && !valid_time(value) {
+        fail Refused { message: "$path.date must be a date or timestamp with timezone" }
+    }
+}
+
+// Required and optional names are nonempty strings. The caller validates the other fields.
+priv fn v_fields(row: str, path: str, required: str, optional: str, other: str) fails { Refused } {
+    if !row.starts_with("{") { fail Refused { message: "$path must be an object" } }
+    let allowed = "$required $optional $other".split(" ")
+    let seen = Set.new<str>()
+    for key in keys(row) {
+        if !seen.insert(key.clone()) { fail Refused { message: "$path contains duplicate field $key" } }
+        if key.is_empty() || !allowed.contains(key) {
+            let where = if path == "program" { key.clone() } else { "$path.$key" }
+            fail Refused { message: "$where is not a known field" }
+        }
+    }
+    for key in required.split(" ") {
+        if !key.is_empty() { v_text(row, key, path)? }
+    }
+    for key in optional.split(" ") {
+        if !key.is_empty() && get(row, key) != "" { v_text(row, key, path)? }
+    }
+}
+
+priv fn v_choice(row: str, key: str, choices: str, path: str) fails { Refused } {
+    if !choices.split(" ").contains(txt(row, key)) { fail Refused { message: "$path.$key must be one of $choices" } }
+}
+
+priv fn v_bool(row: str, key: str, path: str) fails { Refused } {
+    let raw = get(row, key)
+    if raw != "" && raw != "true" && raw != "false" { fail Refused { message: "$path.$key must be a boolean" } }
+}
+
+priv fn v_count(row: str, key: str, path: str) fails { Refused } {
+    let raw = get(row, key)
+    if raw == "" { return }
+    for i in 0..raw.len() {
+        if valid_digits(raw, i, 1) > 9 || raw == "0" {
+            fail Refused { message: "$path.$key must be a positive integer" }
+        }
+    }
+}
+
+priv fn v_url(row: str, key: str, path: str) fails { Refused } {
+    if !valid_url(txt(row, key)) { fail Refused { message: "$path.$key must be an http, https, or t3-thread URL" } }
+}
+
+priv fn v_time(row: str, key: str, path: str) fails { Refused } {
+    if !valid_time(txt(row, key)) { fail Refused { message: "$path.$key must be an ISO timestamp with a timezone" } }
+}
+
+priv fn v_array(row: str, key: str, path: str) -> Vec<str> fails { Refused } {
+    let raw = get(row, key)
+    if raw == "" { return [] }
+    if !raw.starts_with("[") { fail Refused { message: "$path.$key must be an array" } }
+    items(raw)
+}
+
+priv fn v_strings(row: str, key: str, path: str) -> Vec<str> fails { Refused } {
+    let out: Vec<str> = []
+    for raw in v_array(row, key, path)? {
+        let s = unquote(raw)
+        if s.trim().is_empty() { fail Refused { message: "$path.$key needs nonempty strings" } }
+        out.push(s)
+    }
+    out
+}
+
+priv fn v_ids(rows: Vec<str>, path: str, key: str) fails { Refused } {
+    let ids = Set.new<str>()
+    for row in rows {
+        v_text(row, key, path)?
+        if !ids.insert(txt(row, key)) { fail Refused { message: "$path contains duplicate IDs" } }
+    }
+}
+
+priv fn v_links(row: str, key: str, path: str) fails { Refused } {
+    let links = v_array(row, key, path)?
+    for i in 0..links.len() {
+        let link = links[i]
+        let optional = if key == "results" { "access image" } else { "" }
+        v_fields(link, "$path.$key[$i]", "label url", optional, "")?
+        v_url(link, "url", "$path.$key[$i]")?
+        if get(link, "image") != "" { v_picture(txt(link, "image"), "$path.$key[$i].image")? }
+    }
+}
+
+priv fn v_terminal(row: str) -> bool {
+    "done landed scrapped".split(" ").contains(txt(row, "state"))
+}
+
+priv fn v_owner(owner: str, path: str) fails { Refused } {
+    v_fields(owner, path, "name route start", "workspace resources", "session tasks handled seen")?
+    v_choice(owner, "start", "top-level delegated adopted", path)?
+    if get(owner, "session") != "" { v_url(owner, "session", path)? }
+    let _ = v_strings(owner, "tasks", path)?
+    let _ = v_strings(owner, "handled", path)?
+    let seen = get(owner, "seen")
+    if seen != "" {
+        v_fields(seen, "$path.seen", "state at", "", "approvals")?
+        v_choice(seen, "state", "running idle unknown", "$path.seen")?
+        v_time(seen, "at", "$path.seen")?
+        v_count(seen, "approvals", "$path.seen")?
+    }
+}
+
+priv fn v_work(row: str, mut layers: Map<str, str>, mut owners: Map<str, str>) fails { Refused } {
+    let id = txt(row, "id")
+    let path = "work[$id]"
+    v_fields(row, path, "id title repo kind state checkedAt",
+        "description scope finishLineReason acceptance blocked origin unknownReason",
+        "sources tickets finishLine owner provisional layers results evidence blockedBy required failures")?
+    v_choice(row, "state", "planned building shown in-review ready landed done scrapped unknown", path)?
+    v_choice(row, "kind", "outcome follow-up support", path)?
+    v_time(row, "checkedAt", path)?
+    v_failures(row, path)?
+    let _ = v_strings(row, "sources", path)?
+    let owner = get(row, "owner")
+    if owner != "" { v_owner(owner, "$path.owner")? }
+    let phase = txt(row, "state")
+    if get(row, "unknownReason") != "" && phase != "unknown" {
+        fail Refused { message: "$path.unknownReason applies only to unknown state" }
+    }
+    for key in ["tickets", "evidence", "results"] { v_links(row, key, path)? }
+    v_bool(row, "required", path)?
+    if v_terminal(row) && (!items(get(row, "blockedBy")).is_empty() || get(row, "blocked") != "") {
+        fail Refused { message: "$path: terminal work cannot retain active blockers" }
+    }
+    if "building shown in-review ready".split(" ").contains(phase) && owner == "" {
+        fail Refused { message: "$path: $phase work needs its owner" }
+    }
+    if txt(row, "kind") == "support" {
+        for key in ["finishLine", "layers", "provisional"] {
+            if get(row, key) != "" { fail Refused { message: "$path.$key: support work has no finish line or layers" } }
+        }
+        if !"planned building done scrapped unknown".split(" ").contains(phase) {
+            fail Refused { message: "$path: support work uses planned, building, done, scrapped, or unknown" }
+        }
+        return
+    }
+    v_layers(row, path, mut layers, mut owners)?
+}
+
+priv fn v_layers(row: str, path: str, mut layers: Map<str, str>, mut owners: Map<str, str>) fails { Refused } {
+    let phase = txt(row, "state")
+    v_choice(row, "finishLine", "land try pr-review pr-draft", path)?
+    if phase == "done" { fail Refused { message: "$path: an outcome ends landed, at its shown Try, or at its PR state, not done" } }
+    let provisional = get(row, "provisional")
+    if provisional != "" {
+        v_fields(provisional, "$path.provisional", "basis clears", "", "on")?
+        let _ = v_strings(provisional, "on", "$path.provisional")?
+    }
+    let finish = txt(row, "finishLine")
+    let target = if provisional != "" && finish == "land" { "try" } else { finish.clone() }
+    let published = false
+    let all_merged = true
+    let all_ready = true
+    let own = v_array(row, "layers", path)?
+    for layer in own {
+        let lid = txt(layer, "id")
+        let at = "$path.layers[$lid]"
+        v_fields(layer, at, "id branch status", "url head base stackedOn", "")?
+        if layers.contains(lid) { fail Refused { message: "layer $lid appears more than once" } }
+        layers.insert(lid.clone(), layer.clone())
+        owners.insert(lid.clone(), txt(row, "id"))
+        v_choice(layer, "status", "local draft open ready merged closed", at)?
+        let status = txt(layer, "status")
+        let has_url = get(layer, "url") != ""
+        if (status == "local") == has_url {
+            fail Refused { message: "$at: a local layer has no url, and a published layer needs its PR url" }
+        }
+        if has_url {
+            v_url(layer, "url", at)?
+            published = true
+        }
+        if status == "merged" {
+            if provisional != "" { fail Refused { message: "$at: provisional work never merges; clear the condition before recording a merge" } }
+        } else {
+            all_merged = false
+            if status != (if finish == "pr-draft" { "draft" } else { "ready" }) { all_ready = false }
+        }
+    }
+    if finish == "try" && published { fail Refused { message: "$path: Try stops before the PR" } }
+    if phase == "ready" {
+        if provisional != "" && target != "pr-draft" && target != "pr-review" {
+            fail Refused { message: "$path: provisional work is never ready" }
+        }
+        if own.is_empty() || !all_ready {
+            let expected = if finish == "pr-draft" { "a draft or merged" } else { "ready or merged" }
+            fail Refused { message: "$path: ready needs every layer $expected for its finish line" }
+        }
+    }
+    if phase == "shown" && (target != "try" || items(get(row, "results")).is_empty()) {
+        fail Refused { message: "$path: shown is a Try result, and needs results the user can open" }
+    }
+    if (phase == "ready" || phase == "in-review") && !published {
+        fail Refused { message: "$path: $phase needs a published layer" }
+    }
+    if phase == "landed" && (target != "land" || own.is_empty() || !all_merged) {
+        fail Refused { message: "$path: landed needs a Land finish line and every layer merged" }
+    }
+}
+
+priv fn v_failures(row: str, path: str) fails { Refused } {
+    let failures = v_array(row, "failures", path)?
+    v_ids(failures, path, "incident")?
+    for incident in failures {
+        v_fields(incident, path, "incident kind recovery", "resolved", "events")?
+        let events = v_strings(incident, "events", path)?
+        if events.is_empty() { fail Refused { message: "$path: expected distinct failure events" } }
+        let seen = Set.new<str>()
+        for event in events {
+            if !seen.insert(event.clone()) { fail Refused { message: "$path: duplicate failure event" } }
+        }
+        let kind = txt(incident, "kind")
+        if txt(incident, "recovery") != recovery(kind, events.len()) {
+            fail Refused { message: "$path: incompatible recovery for $kind after ${events.len()} attempts" }
+        }
+        if get(incident, "resolved") != "" { v_time(incident, "resolved", path)? }
+    }
+}
+
+priv fn v_pictures(pics: str, path: str) fails { Refused } {
+    v_fields(pics, path, "", "shape", "images")?
+    let images = v_array(pics, "images", path)?
+    let n = images.len()
+    let shape = txt(pics, "shape")
+    if shape != "" { v_choice(pics, "shape", "side-by-side before-after sequence", path)? }
+    if shape == "before-after" && n != 2 { fail Refused { message: "$path: before-after takes exactly 2 images" } }
+    if shape == "side-by-side" && (n < 2 || n > 3) { fail Refused { message: "$path: side-by-side takes 2 to 3 images" } }
+    if n < 1 || n > 8 { fail Refused { message: "$path needs 1 to 8 images" } }
+    for i in 0..images.len() {
+        v_fields(images[i], "$path.images[$i]", "image", "caption", "")?
+        v_picture(txt(images[i], "image"), "$path.images[$i].image")?
+    }
+}
+
+priv fn v_options(row: str, path: str, reserved: bool) fails { Refused } {
+    let recommended = ""
+    let labels: Vec<str> = []
+    let explicit = true
+    let opts = v_array(row, "options", path)?
+    for i in 0..opts.len() {
+        let opt = opts[i]
+        v_fields(opt, "$path.options", "label effect", "image", "recommended reversible")?
+        if get(opt, "image") != "" { v_picture(txt(opt, "image"), "$path.options[$i].image")? }
+        v_bool(opt, "recommended", path)?
+        v_bool(opt, "reversible", path)?
+        if get(opt, "reversible") == "" { explicit = false }
+        labels.push(txt(opt, "label"))
+        if get(opt, "recommended") == "true" {
+            if recommended != "" { fail Refused { message: "$path: only one option can be recommended" } }
+            recommended = opt.clone()
+        }
+    }
+    if !opts.is_empty() && get(row, "recommendation") != "" && recommended == "" {
+        fail Refused { message: "$path: mark the recommended option to attach its recommendation" }
+    }
+    if get(row, "weight") != "" && !"quick judgment".split(" ").contains(txt(row, "weight")) {
+        fail Refused { message: "$path.weight must be quick or judgment" }
+    }
+    let quick = txt(row, "weight") == "quick"
+    if quick && (opts.len() < 2 || recommended == "") {
+        fail Refused { message: "$path: quick needs at least two options with one recommended" }
+    }
+    if get(row, "batchable") != "" {
+        let n: u64 = 0
+        for label in labels { if label == txt(recommended, "label") { n = n + 1 } }
+        if !quick || reserved || n != 1 || get(row, "batchable") != "true" || get(recommended, "reversible") != "true" {
+            fail Refused { message: "$path.batchable requires an unreserved quick pick with a uniquely labeled reversible recommendation" }
+        }
+    }
+    if txt(row, "status") == "open" && get(row, "escalation") != "" {
+        if opts.len() < 2 || recommended == "" || !explicit {
+            fail Refused { message: "$path: escalated Inbox decisions need at least two options, exactly one recommendation and explicit reversibility" }
+        }
+        v_text(row, "recommendation", path)?
+        v_text(row, "meanwhile", path)?
+    }
+}
+
+priv fn v_decision(row: str, work: Map<str,str>, discoveries: Set<str>, mut halted: Set<str>) fails { Refused } {
+    let path = "decisions[${txt(row,"id")}]"
+    v_fields(row, path, "id question date source status", "recommendation meanwhile answer rationale supersedes",
+        "reopened escalation context pictures options weight batchable blocks holdsDiscoveries links answerSource basis applied hold")?
+    v_choice(row, "status", "untriaged open answered resolved bounced withdrawn", path)?
+    let status = txt(row, "status")
+    if status == "answered" || status == "resolved" { v_text(row, "answer", path)? }
+    for key in ["answerSource", "basis"] {
+        let required = if key == "answerSource" { "answered" } else { "resolved" }
+        if status == required { v_text(row, key, path)? }
+        else if get(row, key) != "" { fail Refused { message: "$path.$key applies only to $required decisions" } }
+    }
+    if status == "bounced" || status == "withdrawn" { v_text(row, "rationale", path)? }
+    let applied = get(row, "applied")
+    if applied != "" && (applied != "false" || !"answered resolved bounced".split(" ").contains(status)) {
+        fail Refused { message: "$path.applied must be false on an answer or bounce" }
+    }
+    let hold = get(row, "hold")
+    if hold != "" && (hold != "true" || status != "bounced") {
+        fail Refused { message: "$path.hold must be true on a bounced decision" }
+    }
+    v_count(row, "reopened", path)?
+    let esc = get(row, "escalation")
+    if status == "untriaged" && (get(row, "reopened") != "" || esc != "") {
+        fail Refused { message: "$path: untriaged asks cannot have escalation or reopened" }
+    }
+    if esc != "" {
+        v_fields(esc, "$path.escalation", "class reason", "", "")?
+        v_choice(esc, "class", "destructive spend access outward product grant human-only grant-user", path)?
+    }
+    let _ = v_strings(row, "context", path)?
+    let holds = v_strings(row, "holdsDiscoveries", path)?
+    for id in holds {
+        if !discoveries.contains(id) { fail Refused { message: "$path.holdsDiscoveries names missing discovery $id" } }
+    }
+    let reserved = status == "untriaged" || esc != "" || !holds.is_empty() || hold != ""
+    let active = status == "untriaged" || status == "open" || hold == "true"
+    let blocks = v_array(row, "blocks", path)?
+    let blocked = Set.new<str>()
+    for block in blocks {
+        v_fields(block, "$path.blocks", "id phase", "", "")?
+        v_choice(block, "phase", "start access proof acceptance landing", "$path.blocks")?
+        let id = txt(block, "id")
+        let phase = txt(block, "phase")
+        if !blocked.insert(id.clone()) { fail Refused { message: "$path.blocks names $id twice; record the earliest phase it blocks" } }
+        let .Some(target) = work.get_view(id) else { fail Refused { message: "$path.blocks references missing work $id" } }
+        if active && v_terminal(target) { fail Refused { message: "$path: a blocking decision cannot block terminal work" } }
+        if active && phase == "start" && txt(target, "state") != "planned" {
+            fail Refused { message: "$path: $id has started" }
+        }
+        if phase != "start" && phase != "proof" { reserved = true }
+        if active && "start access proof".split(" ").contains(phase) { let _ = halted.insert(id.clone()) }
+    }
+    let pics = get(row, "pictures")
+    if pics != "" { v_pictures(pics, "$path.pictures")? }
+    v_options(row, path, reserved)?
+    v_links(row, "links", path)?
+}
+
+priv fn v_acyclic(graph: Map<str,Vec<str>>, name: str) fails { Refused } {
+    let done = Set.new<str>()
+    loop {
+        if done.len() == graph.len() { return }
+        let prior = done.len()
+        for id in graph.keys_view() {
+            if done.contains(id) { continue }
+            let .Some(edges) = graph.get_view(id) else { continue }
+            let ready = true
+            for parent in edges {
+                if !done.contains(parent) { ready = false }
+            }
+            if ready { let _ = done.insert(id.clone()) }
+        }
+        if prior == done.len() { fail Refused { message: "$name cycle" } }
+    }
+}
+
+priv fn v_dead(row: str) -> bool {
+    if txt(row, "state") == "scrapped" { return true }
+    let layers = items(get(row, "layers"))
+    if txt(row, "state") == "landed" || layers.is_empty() { return false }
+    for layer in layers { if txt(layer, "status") != "closed" { return false } }
+    true
+}
+
+priv fn v_lookup(table: Map<str,str>, key: str) -> str {
+    table.get(key) ?? ""
+}
+
+priv fn v_edges(work: Map<str,str>, layers: Map<str,str>, owners: Map<str,str>, halted: Set<str>) fails { Refused } {
+    let stack = Map.new<str,Vec<str>>()
+    let graph = Map.new<str,Vec<str>>()
+    for id in work.keys_view() {
+        let row = v_lookup(work, id)
+        let path = "work[$id]"
+        let parents = v_strings(row, "blockedBy", path)?
+        for other in parents {
+            if !work.contains(other) { fail Refused { message: "$path.blockedBy references missing work $other" } }
+        }
+        let on = v_strings(get(row, "provisional"), "on", path)?
+        let active = !v_terminal(row)
+        let must_live = active && !halted.contains(id)
+        for other in on {
+            if other == id || !work.contains(other) { fail Refused { message: "$path.provisional.on must name other work" } }
+            if must_live && v_dead(v_lookup(work, other)) {
+                let reason = if txt(v_lookup(work, other), "state") == "scrapped" { "scrapped" } else { "closed" }
+                fail Refused { message: "$path rests on $reason $other; record its new base or halt it with a decision" }
+            }
+            parents.push(other.clone())
+        }
+        let repo = txt(row, "repo")
+        for layer in items(get(row, "layers")) {
+            let lid = txt(layer, "id")
+            let base = txt(layer, "base")
+            let below = txt(layer, "stackedOn")
+            let at = "$path.layers[$lid]"
+            let live = "local draft open ready".split(" ").contains(txt(layer, "status"))
+            if below == lid || (below != "" && !layers.contains(below)) {
+                fail Refused { message: "$at.stackedOn must name another layer" }
+            }
+            if live && base != "" {
+                let known = ""
+                let named = false
+                for candidate in layers.keys_view() {
+                    if candidate != lid && txt(v_lookup(layers, candidate), "branch") == base &&
+                        txt(v_lookup(work, v_lookup(owners, candidate)), "repo") == repo {
+                        if known == "" { known = candidate.clone() }
+                        if candidate == below { named = true }
+                    }
+                }
+                if known != "" && !named { fail Refused { message: "$at.base is $known's branch; name $known in stackedOn" } }
+            }
+            if below == "" {
+                stack.insert(lid.clone(), [])
+                continue
+            }
+            stack.insert(lid.clone(), [below.clone()])
+            let other = v_lookup(owners, below)
+            let parent = v_lookup(work, other)
+            let lower = v_lookup(layers, below)
+            if other != id { parents.push(other.clone()) }
+            if !active { continue }
+            if repo != txt(parent, "repo") { fail Refused { message: "$at.stackedOn: cannot stack $id across repositories" } }
+            let owner = txt(get(row, "owner"), "name")
+            let shared = owner != "" && owner == txt(get(parent, "owner"), "name")
+            if other != id && txt(lower, "status") != "merged" && !shared && !on.contains(other) {
+                fail Refused { message: "$at.stackedOn: $below is another owner's unmerged layer; mark this outcome provisional on $other" }
+            }
+            if must_live && live && (txt(lower, "status") == "closed" || (other != id && v_dead(parent))) {
+                fail Refused { message: "$at.stackedOn names closed $below; record the restack or halt it with its decision" }
+            }
+        }
+        graph.insert(id.clone(), parents)
+    }
+    v_acyclic(graph, "work dependency")?
+    v_acyclic(stack, "stack")?
+}
+
+priv fn v_metadata(state: str, work: Map<str,str>) -> Set<str> fails { Refused } {
+    let discoveries = Set.new<str>()
+    let revisits = v_array(state, "revisits", "program")?
+    v_ids(revisits, "revisits", "id")?
+    for row in revisits {
+        v_fields(row, "revisits[${txt(row,"id")}]", "id title tradeoff revisit", "source", "")?
+    }
+    for group in ["corrections", "requirements", "approvals", "directions", "waits", "discoveries"] {
+        let rows = v_array(state, group, "program")?
+        if group == "approvals" { v_ids(rows, group, "id")? }
+        for i in 0..rows.len() {
+            let row = rows[i]
+            let path = "$group[$i]"
+            match group {
+                "approvals" => {
+                    v_fields(row, path, "date source text id covers picks", "expires revoked", "")?
+                    let expires = txt(row, "expires")
+                    if expires != "" && (expires.len() != 10 || !valid_day(expires)) {
+                        fail Refused { message: "$path.expires must be a valid calendar date YYYY-MM-DD" }
+                    }
+                    if get(row, "revoked") != "" { v_time(row, "revoked", path)? }
+                },
+                "directions" => v_fields(row, path, "date source text", "until", "")?,
+                "waits" => v_fields(row, path, "date on event", "work", "")?,
+                "discoveries" => {
+                    v_fields(row, path, "date origin text route", "id work impact evidence thread reply status", "")?
+                    if get(row, "status") != "" { v_choice(row, "status", "open routed", path)? }
+                    if get(row, "impact") != "" { v_choice(row, "impact", "unrelated shared-contract requested-scope", path)? }
+                    if get(row, "reply") != "" { v_choice(row, "reply", "pending sent", path)? }
+                    if txt(row, "reply") == "pending" {
+                        v_text(row, "thread", path)?
+                        v_text(row, "id", path)?
+                    }
+                    if txt(row, "status") == "open" { v_text(row, "id", path)? }
+                    if get(row, "id") != "" && !discoveries.insert(txt(row, "id")) {
+                        fail Refused { message: "discoveries contain duplicate ids" }
+                    }
+                },
+                _ => v_fields(row, path, "date source text", "", "")?,
+            }
+            let id = txt(row, "work")
+            if id != "" && !work.contains(id) { fail Refused { message: "$path.work names missing work $id" } }
+        }
+    }
+    discoveries
+}
+
+priv fn v_landings(state: str, work: Map<str,str>) fails { Refused } {
+    let rows = v_array(state, "landings", "program")?
+    v_ids(rows, "landings", "id")?
+    for row in rows {
+        let path = "landings[${txt(row, "id")}]"
+        v_fields(row, path, "date id chief lander target state", "keep note", "work prs")?
+        v_choice(row, "state", "released submitted cancelling landed withdrawn", path)?
+        let ids = v_strings(row, "work", path)?
+        let prs = v_array(row, "prs", path)?
+        if ids.is_empty() || prs.is_empty() { fail Refused { message: "$path needs its work and PRs" } }
+        for id in ids {
+            if !work.contains(id) { fail Refused { message: "$path.work names missing work $id" } }
+        }
+        for i in 0..prs.len() {
+            v_fields(prs[i], "$path.prs[$i]", "url head base", "", "")?
+            v_url(prs[i], "url", "$path.prs[$i]")?
+        }
+    }
+}
+
+pub fn validate(state: str) fails { Refused } {
+    let obj = state.trim()
+    if !valid_json(obj) { fail Refused { message: "invalid program JSON" } }
+    v_fields(obj, "program", "title goal chief next", "finishLine",
+        "demo hosting request grant corrections requirements approvals directions landingAuthority decisions work revisits discoveries landings waits")?
+    v_bool(obj, "demo", "program")?
+    if get(obj, "hosting") != "" { v_url(obj, "hosting", "program")? }
+    let request = get(obj, "request")
+    v_fields(request, "request", "text", "", "sources")?
+    let _ = v_strings(request, "sources", "request")?
+    let auth = get(obj, "landingAuthority")
+    if auth != "" { v_fields(auth, "landingAuthority", "date source text", "", "")? }
+    let grant = get(obj, "grant")
+    if grant != "" {
+        if get(grant,"source") != "" || get(grant,"start") != "" || get(grant,"resolve") != "" || get(grant,"user") != "" {
+            v_fields(grant, "grant", "date source start resolve user", "heartbeat", "")?
+        } else {
+            v_fields(grant, "grant", "date heartbeat", "", "")?
+        }
+    }
+    if get(obj, "work") == "" || get(obj, "decisions") == "" {
+        fail Refused { message: "work and decisions are required arrays" }
+    }
+    let rows = v_array(obj, "work", "program")?
+    let decisions = v_array(obj, "decisions", "program")?
+    v_ids(rows, "work", "id")?
+    v_ids(decisions, "decisions", "id")?
+    let work = Map.new<str,str>()
+    let layers = Map.new<str,str>()
+    let owners = Map.new<str,str>()
+    for row in rows {
+        v_work(row, mut layers, mut owners)?
+        work.insert(txt(row, "id"), row.clone())
+    }
+    let discoveries = v_metadata(obj, work)?
+    let halted = Set.new<str>()
+    let history = Map.new<str,Vec<str>>()
+    for row in decisions {
+        v_decision(row, work, discoveries, mut halted)?
+        let id = txt(row, "id")
+        let prev = txt(row, "supersedes")
+        if prev == "" { history.insert(id.clone(), []) }
+        else {
+            if prev == id || find_id(get(obj, "decisions"), prev) == "" {
+                fail Refused { message: "decisions[$id].supersedes must name another decision" }
+            }
+            history.insert(id.clone(), [prev.clone()])
+        }
+    }
+    v_acyclic(history, "decision supersedes")?
+    v_edges(work, layers, owners, halted)?
+    v_landings(obj, work)?
+}

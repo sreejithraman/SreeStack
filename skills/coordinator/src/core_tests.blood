@@ -1,0 +1,17 @@
+namespace coord
+
+test "raw record fields preserve nested JSON and escaped strings" {
+    let row = "{}"
+    set(mut row, "id", "W1")
+    set(mut row, "title", "café \"👍\"")
+    let state = "{}"
+    upsert(mut state, "work", row)
+    assert valid_json(state)
+    assert !valid_json("{")
+    assert keys(state).len() == 1
+    assert txt(find_id(get(state, "work"), "W1"), "title") == "café \"👍\""
+    put(mut row, "title", "")
+    upsert(mut state, "work", row)
+    assert items(get(state, "work")).len() == 1
+    assert get(find_id(get(state, "work"), "W1"), "title").is_empty()
+}

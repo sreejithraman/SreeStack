@@ -1,0 +1,129 @@
+namespace coord
+@derive(Show)
+pub struct Refused { message: str }
+pub fn valid_json(raw: str) -> bool { (try std.json.decode<std.json.Value>(raw)).is_ok() }
+pub fn quote(s: str) -> str { std.json.encode(s) }
+pub fn unquote(raw: str) -> str { std.json.decode<str>(raw) ?? "" }
+pub fn txt(obj: str, key: str) -> str { unquote(get(obj, key)) }
+
+fn raw_value(cursor: std.json.Cursor) -> str {
+    let .Ok(bytes) = try cursor.raw() else { return "" }
+    std.text.from_utf8_slice(bytes) ?? ""
+}
+
+pub fn get(obj: str, key: str) -> str {
+    let .Ok(child) = try std.json.Cursor.new(obj).field(key) else { return "" }
+    raw_value(child)
+}
+
+pub fn items(raw: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let c = std.json.Cursor.new(raw)
+    loop {
+        let .Some(v) = c.next_elem() ?? .None else { break }
+        out.push(raw_value(v))
+    }
+    out
+}
+
+pub fn keys(raw: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let c = std.json.Cursor.new(raw)
+    loop {
+        let .Some(v) = c.next_field() ?? .None else { break }
+        let k = std.text.from_utf8_slice(v.key_raw) ?? ""
+        out.push(unquote("\"$k\""))
+    }
+    out
+}
+
+pub fn array(values: Vec<str>) -> str { "[${std.text.join(values, ",")}]" }
+pub fn put(mut obj: str, key: str, raw: str) {
+    let pairs: Vec<str> = []
+    let found = false
+    for k in keys(obj) {
+        let v = if k == key { found = true; raw.clone() } else { get(obj, k) }
+        if !v.is_empty() { pairs.push("${quote(k)}:$v") }
+    }
+    if !found && !raw.is_empty() { pairs.push("${quote(key)}:$raw") }
+    obj = "{${std.text.join(pairs, ",")}}"
+}
+
+pub fn set(mut obj: str, key: str, value: str) { put(mut obj, key, quote(value)) }
+
+pub fn find_id(rows: str, id: str) -> str {
+    for row in items(rows) {
+        if txt(row, "id") == id { return row.clone() }
+    }
+    ""
+}
+
+pub fn upsert(mut obj: str, key: str, row: str) {
+    let id = txt(row, "id")
+    let rows = items(get(obj, key))
+    for i in 0..rows.len() {
+        if txt(rows[i], "id") == id {
+            rows[i] = row.clone()
+            put(mut obj, key, array(rows))
+            return
+        }
+    }
+    rows.push(row.clone())
+    put(mut obj, key, array(rows))
+}
+
+pub fn args_for(args: Vec<str>, flag: str) -> Vec<str> {
+    let out: Vec<str> = []
+    for i in 0..args.len() {
+        if args[i] == flag && i + 1 < args.len() { out.push(args[i + 1].clone()) }
+    }
+    out
+}
+
+pub fn has(args: Vec<str>, flag: str) -> bool { args.contains(flag) }
+
+pub fn arg(args: Vec<str>, flag: str) -> str {
+    args_for(args, flag).get_cloned(0) ?? ""
+}
+
+pub fn run(cmd: str, args: Vec<str>) -> str needs { std.sys.Process } fails { Refused } {
+    let command = std.sys.command(cmd)
+    for a in args { std.sys.arg(mut command, a) }
+    let out = try { std.sys.Process.run(command)? } catch {
+        _ => fail Refused { message: "$cmd failed" }
+    }
+    out.stdout
+}
+
+pub fn output(s: str) needs { std.sys.Stdio } fails { Refused } {
+    if (try std.sys.Stdio.write_out("$s\n")).is_err() { fail Refused { message: "cannot write output" } }
+}
+
+pub fn automation_cleared(value: str) -> bool {
+    let v = std.text.ascii_lower_str(value.trim())
+    if v == "none" { return true }
+    if !v.starts_with("none") || !v.ends_with(")") { return false }
+    let why = v[4..v.len()-1].trim()
+    why.starts_with("(") && !why.contains(")") && !why[1..why.len()].trim().is_empty()
+}
+
+pub fn normalized_quote(value: str) -> str {
+    let words = ""
+    let space = false
+    for c in value.chars() {
+        if (c >= 9 && c <= 13) || (c >= 28 && c <= 32) || c == 133 || c == 160 || c == 5760 ||
+           (c >= 8192 && c <= 8202) || c == 8232 || c == 8233 || c == 8239 || c == 8287 || c == 12288 {
+            space = !words.is_empty()
+        } else {
+            if space { words.push(" ") }
+            space = false
+            std.text.push_char(mut words, c)
+        }
+    }
+    quote(words)
+}
+
+pub fn string_member(values: Vec<str>, key: str) -> bool {
+    for value in values { if unquote(value) == key { return true } }
+    false
+}

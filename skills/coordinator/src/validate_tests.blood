@@ -1,0 +1,91 @@
+namespace coord
+
+priv fn sample_record() -> str {
+    r#"{"title":"Program","goal":"Ship","chief":"owner","next":"Start","request":{"text":"Build"},"work":[],"decisions":[]}"#
+}
+
+test "validate accepts a minimal record and rejects unknown fields and invalid dates" {
+    let state = sample_record()
+    validate(state)?
+    put(mut state, "grant", r#"{"date":"2028-02-29","heartbeat":"hourly"}"#)
+    validate(state)?
+    put(mut state, "grant", r#"{"date":"2027-02-29","heartbeat":"hourly"}"#)
+    assert (try validate(state)).is_err()
+    put(mut state, "grant", "")
+    put(mut state, "surprise", "true")
+    assert (try validate(state)).is_err()
+}
+
+priv fn planned_record(id: str) -> str {
+    let row = r#"{"title":"Feature","kind":"outcome","repo":"app","state":"planned","finishLine":"land","checkedAt":"2026-12-31T00:01:02.345+05:30"}"#
+    set(mut row, "id", id)
+    row
+}
+
+test "validate catches stack and work dependency cycles" {
+    let state = sample_record()
+    let a = planned_record("A")
+    let b = planned_record("B")
+    put(mut a, "blockedBy", r#"["B"]"#)
+    upsert(mut state, "work", a)
+    assert (try validate(state)).is_err()
+    upsert(mut state, "work", b)
+    validate(state)?
+    put(mut b, "blockedBy", r#"["A"]"#)
+    upsert(mut state, "work", b)
+    assert (try validate(state)).is_err()
+    put(mut b, "blockedBy", "")
+    put(mut b, "layers", r#"[{"id":"P1","branch":"one","status":"local","stackedOn":"P2"},{"id":"P2","branch":"two","status":"local","stackedOn":"P1"}]"#)
+    upsert(mut state, "work", b)
+    assert (try validate(state)).is_err()
+}
+
+test "only a halting decision can hold active work on a discarded base" {
+    let state = sample_record()
+    let base = planned_record("A")
+    let dependent = planned_record("B")
+    set(mut base, "state", "scrapped")
+    put(mut dependent, "provisional", r#"{"basis":"A","clears":"Restack","on":["A"]}"#)
+    upsert(mut state, "work", base)
+    upsert(mut state, "work", dependent)
+    assert (try validate(state)).is_err()
+    let d = r#"{"id":"D","question":"Rebase?","source":"owner","date":"2026-11-01","status":"open","blocks":[{"id":"B","phase":"proof"}]}"#
+    upsert(mut state, "decisions", d)
+    validate(state)?
+    put(mut d, "blocks", r#"[{"id":"B","phase":"landing"}]"#)
+    upsert(mut state, "decisions", d)
+    assert (try validate(state)).is_err()
+}
+
+test "validation rejects unsafe recommendations and misclassified recovery" {
+    let state = sample_record()
+    let d = r#"{"id":"D","question":"Pick","date":"2026-11-01","source":"owner","status":"open","weight":"quick","batchable":true,"options":[{"label":"A","effect":"do","recommended":true,"reversible":true},{"label":"B","effect":"stop"}]}"#
+    upsert(mut state, "decisions", d)
+    validate(state)?
+    put(mut d, "escalation", r#"{"class":"access","reason":"owner only"}"#)
+    upsert(mut state, "decisions", d)
+    assert (try validate(state)).is_err()
+    put(mut state, "decisions", "[]")
+    let row = planned_record("A")
+    put(mut row, "failures", r#"[{"incident":"gate","kind":"approval","events":["first"],"recovery":"retry-safe-read"}]"#)
+    upsert(mut state, "work", row)
+    assert (try validate(state)).is_err()
+    put(mut row, "failures", r#"[{"incident":"gate","kind":"approval","events":["first"],"recovery":"await-approval"}]"#)
+    upsert(mut state, "work", row)
+    validate(state)?
+}
+
+test "validate rejects malformed timestamps and untrusted image names" {
+    assert valid_time("2026-12-29T23:59Z")
+    assert !valid_time("2026-02-29T12:00Z")
+    assert !valid_time("2026-12-29T23:59:12+24:00")
+    assert !valid_time("2026-12-29T23:59:12.")
+    assert !valid_time("2026-12-29T23:59:12")
+    assert (try v_picture("files/../image.png", "image")).is_err()
+    v_picture("files/0123456789abcdef.avif", "image")?
+}
+
+test "validate refuses ambiguous duplicate fields" {
+    let state = sample_record().replace(r#""work":[]"#, r#""work":[],"work":false"#)
+    assert (try validate(state)).is_err()
+}

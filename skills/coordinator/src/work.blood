@@ -1,0 +1,431 @@
+namespace coord
+
+priv fn work_arg(args: Vec<str>, flag: str) -> str fails { Refused } {
+    let value = arg(args, flag)
+    if value.trim().is_empty() { fail Refused { message: "expected $flag" } }
+    value
+}
+
+priv fn work_flag(args: Vec<str>, flag: str, fallback: str) -> str {
+    if has(args, flag) { arg(args, flag) } else { fallback.clone() }
+}
+
+priv fn work_object(row: str, key: str) -> str {
+    let value = get(row, key)
+    if value.is_empty() { "{}" } else { value }
+}
+
+priv fn work_field(mut row: str, args: Vec<str>, key: str, flag: str) {
+    if has(args, flag) { set(mut row, key, arg(args, flag)) }
+}
+
+priv fn work_list(mut row: str, args: Vec<str>, key: str, flag: str) {
+    if has(args, flag) { put(mut row, key, std.json.encode(args_for(args, flag))) }
+}
+
+priv fn work_hosting(mut state: str, args: Vec<str>) fails { Refused } {
+    if has(args, "--hosting") {
+        let value = work_arg(args, "--hosting")?
+        if std.text.ascii_lower_str(value).ends_with("#no_universal_links") {
+            fail Refused { message: "hosting must not include #no_universal_links" }
+        }
+        set(mut state, "hosting", value)
+    }
+}
+
+priv fn work_init(mut state: str, args: Vec<str>) -> str fails { Refused } {
+    if !keys(state).is_empty() { fail Refused { message: "cannot overwrite an existing program" } }
+    let title = work_arg(args, "--title")?
+    set(mut state, "title", title)
+    set(mut state, "goal", work_arg(args, "--goal")?)
+    work_field(mut state, args, "finishLine", "--finish-line")
+    set(mut state, "chief", work_arg(args, "--chief")?)
+    work_hosting(mut state, args)?
+    set(mut state, "next", work_flag(args, "--next", "Start ready outcomes"))
+    let request = "{}"
+    set(mut request, "text", work_arg(args, "--request")?)
+    work_list(mut request, args, "sources", "--request-source")
+    put(mut state, "request", request)
+    put(mut state, "decisions", "[]")
+    put(mut state, "work", "[]")
+    "init: $title"
+}
+
+priv fn work_grant(mut state: str, args: Vec<str>, at: str) -> str fails { Refused } {
+    let rules = has(args, "--start") || has(args, "--resolve") || has(args, "--user")
+    let authority = rules || has(args, "--finish-line") || has(args, "--landing")
+    let source = arg(args, "--source")
+    if authority && source.trim().is_empty() {
+        fail Refused { message: "changing grant authority needs --source: the user's message that authorized it" }
+    }
+    let parts: Vec<str> = []
+    if rules || has(args, "--heartbeat") || (has(args, "--source") && !has(args, "--landing")) {
+        let grant = work_object(state, "grant")
+        if get(grant, "date").is_empty() || has(args, "--source") { set(mut grant, "date", at) }
+        for key in ["source", "start", "resolve", "user", "heartbeat"] {
+            work_field(mut grant, args, key, "--$key")
+        }
+        put(mut state, "grant", grant)
+        parts.push("grant")
+    }
+    if has(args, "--landing") {
+        let landing = "{}"
+        set(mut landing, "date", at)
+        set(mut landing, "source", source)
+        set(mut landing, "text", work_arg(args, "--landing")?)
+        put(mut state, "landingAuthority", landing)
+        parts.push("landingAuthority")
+    }
+    if has(args, "--hosting") {
+        work_hosting(mut state, args)?
+        parts.push("hosting")
+    }
+    if has(args, "--finish-line") {
+        set(mut state, "finishLine", work_arg(args, "--finish-line")?)
+        parts.push("finishLine")
+    }
+    if parts.is_empty() { fail Refused { message: "grant needs at least one field to set" } }
+    if authority {
+        let decisions = items(get(state, "decisions"))
+        for d in mut decisions {
+            if txt(d, "status") == "open" { put(mut d, "batchable", "") }
+        }
+        put(mut state, "decisions", array(decisions))
+    }
+    "update ${std.text.join(parts, ", ")}"
+}
+
+pub fn work_event(mut state: str, args: Vec<str>, at: str) -> str fails { Refused } {
+    if args.is_empty() { fail Refused { message: "missing work command" } }
+    let next = state.clone()
+    let message = match args[0] {
+        "init" => work_init(mut next, args)?,
+        "grant" => work_grant(mut next, args, at)?,
+        "failure" => work_failure(mut next, args, at)?,
+        "start" => work_start(mut next, args, at)?,
+        "move" => work_move(mut next, args)?,
+        "work" => work_change(mut next, args, at)?,
+        _ => fail Refused { message: "unknown work command" }
+    }
+    state = next
+    message
+}
+
+priv fn work_pending(state: str, id: str) -> str {
+    txt(active_landing(items(get(state, "landings")), id), "id")
+}
+
+priv fn work_move(mut state: str, args: Vec<str>) -> str fails { Refused } {
+    let chief = work_arg(args, "--chief")?
+    let pending = work_pending(state, "")
+    if !pending.is_empty() {
+        fail Refused { message: "pending landing $pending must be withdrawn or confirmed merged before moving" }
+    }
+    set(mut state, "chief", chief)
+    let rows = items(get(state, "work"))
+    for row in mut rows {
+        let owner = get(row, "owner")
+        if !owner.is_empty() && !final_phase(txt(row, "state")) {
+            set(mut owner, "route", "`t3_thread_send` to the coordinator")
+            put(mut row, "owner", owner)
+        }
+    }
+    put(mut state, "work", array(rows))
+    "move coordinator to $chief"
+}
+
+priv fn work_start(mut state: str, args: Vec<str>, at: str) -> str fails { Refused } {
+    let id = work_arg(args, "--work")?
+    let name = work_arg(args, "--owner")?
+    let rows = get(state, "work")
+    let row = find_id(rows, id)
+    if row.is_empty() { fail Refused { message: "no work $id" } }
+    let phase = txt(row, "state")
+    if final_phase(phase) { fail Refused { message: "$id is $phase" } }
+    let owner = if has(args, "--replace") { "{}" } else { work_object(row, "owner") }
+    let existing = txt(owner, "name")
+    if !existing.is_empty() {
+        if existing != name {
+            fail Refused { message: "$id already has owner $existing, reconcile it before --replace" }
+        }
+        if phase != "planned" && phase != "unknown" {
+            fail Refused { message: "$id is already $phase under $name" }
+        }
+    }
+    let missing = missing_work(rows, row)
+    if !missing.is_empty() {
+        fail Refused { message: "$id is blocked by ${std.text.join(missing, ", ")}" }
+    }
+    for decision in items(get(state, "decisions")) {
+        let status = txt(decision, "status")
+        if held_decision(decision) || status == "open" || status == "untriaged" {
+            for entry in items(get(decision, "blocks")) {
+                if txt(entry, "id") == id && halting_phase(txt(entry, "phase")) {
+                    fail Refused { message: "$id is held by decision ${txt(decision, "id")}" }
+                }
+            }
+        }
+    }
+    let mode = work_flag(args, "--mode", "top-level")
+    let route = match mode {
+        "delegated" => "End its turn with the report; the coordinator watches its PR",
+        "top-level" => "`t3_thread_send` to the coordinator",
+        "adopted" => "`t3_thread_send` to the coordinator",
+        _ => fail Refused { message: "unknown owner mode $mode" }
+    }
+    put(mut row, "blockedBy", "")
+    set(mut owner, "name", name)
+    if has(args, "--session") {
+        put(mut owner, "seen", "")
+        set(mut owner, "session", work_arg(args, "--session")?)
+    }
+    set(mut owner, "start", mode)
+    set(mut owner, "route", work_flag(args, "--route", route))
+    work_field(mut owner, args, "workspace", "--workspace")
+    put(mut row, "owner", owner)
+    if phase == "planned" || phase == "unknown" {
+        set(mut row, "state", "building")
+        put(mut row, "unknownReason", "")
+    }
+    set(mut row, "checkedAt", at)
+    upsert(mut state, "work", row)
+    "$id start: $name"
+}
+
+priv fn work_change(mut state: str, args: Vec<str>, at: str) -> str fails { Refused } {
+    let id = work_arg(args, "--id")?
+    let scrap = has(args, "--scrap")
+    let rebase = has(args, "--rebase-onto")
+    if scrap && rebase { fail Refused { message: "choose either --scrap or --rebase-onto" } }
+    if has(args, "--stack-on") && !rebase { fail Refused { message: "--stack-on requires --rebase-onto" } }
+    if has(args, "--optional") && has(args, "--required") {
+        fail Refused { message: "choose either --optional or --required" }
+    }
+    let status = arg(args, "--status")
+    if status == "scrapped" { fail Refused { message: "use --scrap instead of --status scrapped" } }
+    if status == "landed" { fail Refused { message: "record landed work through land or status after forge merge confirmation" } }
+    let row = find_id(get(state, "work"), id)
+    let action = "$id update"
+    if has(args, "--add") {
+        if !row.is_empty() { fail Refused { message: "work $id already exists" } }
+        row = "{}"
+        set(mut row, "id", id)
+        set(mut row, "title", work_arg(args, "--title")?)
+        set(mut row, "repo", work_arg(args, "--repo")?)
+        set(mut row, "kind", work_flag(args, "--kind", "outcome"))
+        set(mut row, "state", work_flag(args, "--status", "planned"))
+        action = "$id add: ${txt(row, "title")}"
+    } else {
+        if row.is_empty() { fail Refused { message: "no work $id, pass --add to create it" } }
+        if txt(row, "state") == "landed" { fail Refused { message: "$id is already landed" } }
+        let updating = false
+        for flag in ["--title", "--repo", "--kind", "--status", "--unknown-reason", "--description",
+                     "--scope", "--finish-line", "--finish-line-reason", "--origin", "--source",
+                     "--blocked", "--clear-blocked", "--blocked-by", "--clear-blocked-by", "--optional",
+                     "--required", "--provisional-basis", "--provisional-clears", "--provisional-on",
+                     "--clear-provisional", "--scrap", "--rebase-onto", "--decision"] {
+            if has(args, flag) { updating = true }
+        }
+        if !updating { fail Refused { message: "work needs at least one field to update" } }
+    }
+    for key in ["title", "repo", "kind", "description", "scope", "origin"] {
+        work_field(mut row, args, key, "--$key")
+    }
+    work_field(mut row, args, "finishLine", "--finish-line")
+    work_field(mut row, args, "finishLineReason", "--finish-line-reason")
+    work_field(mut row, args, "unknownReason", "--unknown-reason")
+    if !status.is_empty() {
+        set(mut row, "state", status)
+        if status != "unknown" { put(mut row, "unknownReason", "") }
+    }
+    work_list(mut row, args, "sources", "--source")
+    work_field(mut row, args, "blocked", "--blocked")
+    work_list(mut row, args, "blockedBy", "--blocked-by")
+    if has(args, "--clear-blocked") { put(mut row, "blocked", "") }
+    if has(args, "--clear-blocked-by") { put(mut row, "blockedBy", "") }
+    if has(args, "--optional") { put(mut row, "required", "false") }
+    if has(args, "--required") { put(mut row, "required", "") }
+    if has(args, "--clear-provisional") {
+        put(mut row, "provisional", "")
+    } else if has(args, "--provisional-basis") || has(args, "--provisional-clears") || has(args, "--provisional-on") {
+        let provisional = work_object(row, "provisional")
+        work_field(mut provisional, args, "basis", "--provisional-basis")
+        work_field(mut provisional, args, "clears", "--provisional-clears")
+        work_list(mut provisional, args, "on", "--provisional-on")
+        put(mut row, "provisional", provisional)
+    }
+    if scrap || rebase {
+        let pending = work_pending(state, id)
+        if !pending.is_empty() { fail Refused { message: "$id has pending landing $pending, withdraw it first" } }
+    }
+    if scrap {
+        set(mut row, "state", "scrapped")
+        for key in ["blockedBy", "blocked", "unknownReason"] { put(mut row, key, "") }
+        action = "$id scrapped"
+    }
+    if rebase { action = work_rebase(mut row, state, args)? }
+    if has(args, "--decision") { work_answer(mut state, args, id, at)? }
+    set(mut row, "checkedAt", at)
+    upsert(mut state, "work", row)
+    action
+}
+
+priv fn work_answer(mut state: str, args: Vec<str>, id: str, at: str) fails { Refused } {
+    let key = work_arg(args, "--decision")?
+    let decision = find_id(get(state, "decisions"), key)
+    if txt(decision, "status") != "open" { fail Refused { message: "work --decision only answers an open decision" } }
+    if find_id(get(decision, "blocks"), id).is_empty() { fail Refused { message: "$key does not block $id" } }
+    let number = work_arg(args, "--option")?
+    let source = work_arg(args, "--answer-source")?
+    let _ = decision_event(mut state, ["answer", "--decision", key, "--option", number, "--source", source], at)?
+}
+
+priv fn work_dead(row: str) -> bool {
+    let phase = txt(row, "state")
+    if phase == "scrapped" { return true }
+    let layers = items(get(row, "layers"))
+    if phase == "landed" || layers.is_empty() { return false }
+    for layer in layers {
+        if txt(layer, "status") != "closed" { return false }
+    }
+    true
+}
+
+priv fn work_rebase(mut row: str, state: str, args: Vec<str>) -> str fails { Refused } {
+    let id = txt(row, "id")
+    let base = work_arg(args, "--rebase-onto")?
+    let stack = arg(args, "--stack-on")
+    let parent = ""
+    let rows = get(state, "work")
+    if has(args, "--stack-on") {
+        let found = false
+        for other in items(rows) {
+            let layer = find_id(get(other, "layers"), stack)
+            if layer.is_empty() { continue }
+            found = true
+            if txt(other, "repo") != txt(row, "repo") {
+                fail Refused { message: "cannot stack $id (${txt(row,"repo")}) on $stack in ${txt(other,"repo")}" }
+            }
+            if txt(layer, "branch") != base {
+                fail Refused { message: "--rebase-onto $base does not match $stack's branch ${txt(layer, "branch")}" }
+            }
+            if txt(other, "id") != id && txt(layer, "status") != "merged" { parent = txt(other, "id") }
+            break
+        }
+        if !found { fail Refused { message: "no layer $stack to stack on" } }
+    }
+    let original = get(row, "layers")
+    let layers = items(original)
+    let live: Vec<u64> = []
+    let bottom: Vec<u64> = []
+    for i in 0..layers.len() {
+        let status = txt(layers[i], "status")
+        if status == "local" || status == "draft" || status == "open" || status == "ready" {
+            live.push(i)
+            if find_id(original, txt(layers[i], "stackedOn")).is_empty() { bottom.push(i) }
+        }
+    }
+    if bottom.is_empty() && !live.is_empty() { bottom.push(live[0]) }
+    for i in live {
+        let layer = layers[i].clone()
+        if bottom.contains(i) {
+            set(mut layer, "base", base)
+            if stack.is_empty() { put(mut layer, "stackedOn", "") } else { set(mut layer, "stackedOn", stack) }
+        }
+        if txt(layer, "status") == "ready" {
+            let status = if txt(layer, "url").is_empty() { "local" } else { "open" }
+            set(mut layer, "status", status)
+        }
+        layers[i] = layer
+    }
+    if !live.is_empty() { put(mut row, "layers", array(layers)) }
+    if txt(row, "state") == "ready" {
+        set(mut row, "state", "in-review")
+        put(mut row, "acceptance", "")
+    }
+    let provisional = work_object(row, "provisional")
+    let on = get(provisional, "on")
+    let kept: Vec<str> = []
+    for encoded in items(on) {
+        let dep = unquote(encoded)
+        if dep != parent && !work_dead(find_id(rows, dep)) { kept.push(dep) }
+    }
+    if !parent.is_empty() {
+        kept.push(parent.clone())
+        let clears = if kept.len() == 1 { "$parent lands" } else { "${std.text.join(kept, ", ")} land" }
+        set(mut provisional, "basis", work_flag(args, "--provisional-basis", "Stacked on $parent ($stack)"))
+        set(mut provisional, "clears", work_flag(args, "--provisional-clears", clears))
+    }
+    if !kept.is_empty() {
+        put(mut provisional, "on", std.json.encode(kept))
+        put(mut row, "provisional", provisional)
+    } else if !on.is_empty() {
+        if has(args, "--provisional-basis") || has(args, "--provisional-clears") {
+            put(mut provisional, "on", "")
+            put(mut row, "provisional", provisional)
+        } else { put(mut row, "provisional", "") }
+    }
+    "$id rebased onto $base"
+}
+
+pub fn recovery(kind: str, attempts: u64) -> str {
+    match kind {
+        "approval" => "await-approval",
+        "credentials" => "use-credentials",
+        "unknown-owner" => "reconcile-owner",
+        "provider" => if attempts > 2 { "escalate" } else { "retry-safe-read" },
+        "ci" => if attempts > 2 { "escalate" } else { "return-to-owner" },
+        "tooling" => if attempts > 2 { "escalate" } else { "coordinate-support" },
+        _ => ""
+    }
+}
+
+priv fn work_failure(mut state: str, args: Vec<str>, at: str) -> str fails { Refused } {
+    let id = work_arg(args, "--work")?
+    let incident = work_arg(args, "--incident")?
+    let row = find_id(get(state, "work"), id)
+    if row.is_empty() { fail Refused { message: "no work $id" } }
+    let failures = items(get(row, "failures"))
+    let index = failures.len()
+    for i in 0..failures.len() {
+        if txt(failures[i], "incident") == incident { index = i; break }
+    }
+    let label = "$id failure $incident"
+    let failure = if index == failures.len() { "{}" } else { failures[index].clone() }
+    let closed = !get(failure, "resolved").is_empty()
+    let advice = "resolved"
+    if has(args, "--resolve") {
+        if has(args, "--event") || has(args, "--kind") || index == failures.len() {
+            fail Refused { message: "Resolve an existing incident without --kind or --event" }
+        }
+        if closed { return "$label resolved" }
+        set(mut failure, "resolved", at)
+    } else {
+        let kind = work_arg(args, "--kind")?
+        let event = work_arg(args, "--event")?
+        if index == failures.len() {
+            set(mut failure, "incident", incident)
+            set(mut failure, "kind", kind)
+        }
+        if kind != txt(failure, "kind") { fail Refused { message: "Incident kind changed" } }
+        let events = items(get(failure, "events"))
+        for recorded in events {
+            if unquote(recorded) == event {
+                if closed { return "$label resolved" }
+                return "$label: ${txt(failure, "recovery")}"
+            }
+        }
+        if closed || final_phase(txt(row, "state")) {
+            fail Refused { message: "Cannot add an attempt to a closed incident or terminal work" }
+        }
+        events.push(quote(event))
+        advice = recovery(kind, events.len())
+        if advice.is_empty() { fail Refused { message: "unknown failure kind $kind" } }
+        put(mut failure, "events", array(events))
+        set(mut failure, "recovery", advice)
+    }
+    if index == failures.len() { failures.push(failure) } else { failures[index] = failure }
+    put(mut row, "failures", array(failures))
+    upsert(mut state, "work", row)
+    "$label: $advice"
+}
