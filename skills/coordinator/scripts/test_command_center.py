@@ -1269,6 +1269,57 @@ class PrivateInboxTests(CommandCenterCase):
         self.assertTrue(page.run("document.activeElement.matches('a,button,summary')"))
         self.assertEqual(page.run("getComputedStyle(document.activeElement).outlineStyle"), "solid")
 
+    def test_mobile_graph_touch_sheet_layout_and_fullscreen(self):
+        page = self.open_page((390,820), """
+          window.fetch=async()=>({ok:true,json:async()=>[{name:'app',title:'Atlas',decisions:[],work:[
+            {id:'A',title:'Library',state:'building',activity:{agent:'A',thread:'t3-thread://v2/env/worker'}},
+            {id:'B',title:'Reader',state:'planned',blockedBy:['A'],activity:{agent:'B',parentAlias:'A'}}]}]})
+        """)
+        page.send('Emulation.setTouchEmulationEnabled',enabled=True,maxTouchPoints=2)
+        page.click('#views a[href="#topology"]')
+        self.assertTrue(page.run("""const [a,b]=document.querySelectorAll('.graph-node')
+          a.offsetTop+a.offsetHeight<b.offsetTop && a.offsetLeft===b.offsetLeft"""))
+        page.click('[aria-label="Full screen"]')
+        page.run("new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(true))))")
+        self.assertTrue(page.run("document.querySelector('.graph-window').offsetHeight>innerHeight*.65"))
+        x,y=page.run("""const rect=document.querySelector('.graph-node').getBoundingClientRect();
+          [rect.x+rect.width/2,rect.y+rect.height/2]""")
+        def touch(kind,*points):
+            page.send('Input.dispatchTouchEvent',type='touch'+kind,
+                      touchPoints=[dict(x=x+dx,y=y+dy,id=i) for i,(dx,dy) in enumerate(points)])
+        touch('Start',(0,0))
+        touch('End')
+        self.assertEqual(page.run("document.querySelector('.graph-sheet[open] .thread-link').href"),'t3-thread://v2/env/worker')
+        page.click('.graph-sheet .relation')
+        self.assertEqual(page.run("document.querySelector('.graph-sheet h3').textContent"),'Reader')
+        page.click('[aria-label="Close details"]')
+        camera="document.querySelector('.graph-window').__zoom"
+        before=page.run(camera)
+        touch('Start',(0,0))
+        touch('Move',(26,34))
+        touch('End')
+        self.assertGreater(page.run(camera+'.x'),before['x'])
+        touch('Start',(-30,0),(30,0))
+        touch('Move',(-58,0),(58,0))
+        touch('End')
+        self.assertGreater(page.run(camera+'.k'),before['k'])
+        page.click('[aria-label="Group by agent"]')
+        self.assertTrue(page.run("""const labels=document.querySelectorAll('.graph-group')
+          labels.length===3 && labels[2].offsetTop>labels[1].offsetTop"""))
+        page.click('[aria-label="Exit full screen"]')
+        page.run("new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(true))))")
+        self.assertTrue(page.run("document.activeElement.matches('.graph-expand')"))
+        page.click('[aria-label="List view"]')
+        self.assertEqual(page.run("document.querySelectorAll('.diagram .node').length"),2)
+        page.click('[aria-label="Graph view"]')
+        self.assertTrue(page.run("!!document.querySelector('.graph-group') && document.body.scrollWidth<=innerWidth"))
+
+        page.click('[aria-label="Full screen"]')
+        for size in [(1200,820),(320,720)]:
+            page.set_viewport(size)
+            page.run("new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(true))))")
+            self.assertTrue(page.run("document.querySelector('.graph-window').offsetWidth>0 && !document.querySelector('dialog[open]')"))
+
     def test_view_topology_follows_dependencies_and_stacked_prs(self):
         page = self.open_page((320,720), """
           window.fetch=async()=>({ok:true,json:async()=>[{name:'app',title:'App',decisions:[],work:[
@@ -1278,6 +1329,7 @@ class PrivateInboxTests(CommandCenterCase):
             {id:'B',title:'Reader',state:'planned',blockedBy:['A'],layers:[{id:'feature',stackedOn:'base',status:'open'}]}]}]})
         """)
         page.click('#views a[href="#topology"]')
+        page.click('[aria-label="List view"]')
         self.assertIn('Stacked on base', page.text())
         self.assertIn("Provisional on Library", page.text())
         self.assertNotIn("Obsolete", page.text())

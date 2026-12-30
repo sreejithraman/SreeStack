@@ -35,7 +35,14 @@ const steps = new Map([
 type Group = { x: number; y: number; label: string; project?: Project; model?: string }
 type Branch = { label: string; card?: Card; children?: Branch[] }
 const groupWidth = 144
-function ownership(p: Project, cards: Card[], top: number, groups: Group[], lines: string[]) {
+function ownership(
+  p: Project,
+  cards: Card[],
+  top: number,
+  groups: Group[],
+  lines: string[],
+  vertical: boolean
+) {
   const owners = new Map<string, Branch>()
   for (const card of cards) {
     const activity = card.w.activity
@@ -45,7 +52,9 @@ function ownership(p: Project, cards: Card[], top: number, groups: Group[], line
     owners.set(key, owner)
   }
   const parents = new Map<string, string>()
-  for (const { w: { activity } } of cards) {
+  for (const {
+    w: { activity },
+  } of cards) {
     const key = agentKey(activity)
     const parent = activity?.parentAlias
     if (!key || !parent || !owners.has(parent) || parents.has(key)) continue
@@ -61,70 +70,85 @@ function ownership(p: Project, cards: Card[], top: number, groups: Group[], line
   }
   const root = hierarchy<Branch>({ label: p.title, children })
   const nodes = tree<Branch>()
-    .nodeSize([cardHeight + 36, groupWidth + 52])
+    .nodeSize(vertical ? [cardWidth + 28, cardHeight + 40] : [cardHeight + 36, groupWidth + 52])
     .separation(() => 1)(root)
     .descendants()
   const min = Math.min(...nodes.map((n) => n.x))
   for (const node of nodes) {
-    const x = node.y + 20,
-      y = top + 20 + node.x - min
+    const x = 20 + (vertical ? node.x - min : node.y)
+    const y = top + 20 + (vertical ? node.y : node.x - min)
     if (node.data.card) Object.assign(node.data.card, { x, y })
     else
       groups.push({
-        x,
+        x: vertical ? x + (cardWidth - groupWidth) / 2 : x,
         y: y + 32,
         label: node.data.label,
         project: node.depth === 0 ? p : undefined,
         model: node.depth > 0 ? node.children?.[0].data.card?.w.activity?.model : undefined,
       })
-    if (node.parent) {
+    if (node.parent && vertical) {
+      const from = 20 + node.parent.x - min + cardWidth / 2
+      const to = x + cardWidth / 2
+      const end = node.data.card ? y : y + 32
+      lines.push(`M${from} ${y - 72} C${from} ${y - 20} ${to} ${y - 20} ${to} ${end}`)
+    } else if (node.parent) {
       const from = top + 20 + node.parent.x - min + cardHeight / 2
       const to = y + cardHeight / 2
       lines.push(`M${x - 52} ${from} C${x - 26} ${from} ${x - 26} ${to} ${x} ${to}`)
     }
   }
+  if (vertical)
+    return {
+      width: Math.max(...nodes.map((n) => n.x)) - min + cardWidth + 40,
+      height: root.height * (cardHeight + 40) + cardHeight + 40,
+    }
   return {
     width: root.height * (groupWidth + 52) + cardWidth + 40,
     height: Math.max(...nodes.map((n) => n.x)) - min + cardHeight + 40,
   }
 }
 
-function dependencies(cards: Card[], edges: Edge[], top: number) {
+function dependencies(cards: Card[], edges: Edge[], top: number, vertical: boolean) {
   const dag = graph<Card, Edge>()
   const nodes = new Map(cards.map((card) => [card, dag.node(card)]))
   for (const edge of edges) dag.link(nodes.get(edge.from)!, nodes.get(edge.to)!, edge)
   const bounds = sugiyama()
     .layering(layeringLongestPath())
     .coord(coordGreedy())
-    .nodeSize([cardHeight, cardWidth])
+    .nodeSize(vertical ? [cardWidth, cardHeight] : [cardHeight, cardWidth])
     .gap([40, 60])
-    .tweaks([tweakDirection('LR')] as const)(dag)
-  const columns = new Set<number>()
+    .tweaks([tweakDirection(vertical ? 'TB' : 'LR')] as const)(dag)
+  const ranks = new Set<number>()
   for (const node of dag.nodes()) {
-    columns.add(node.x)
+    ranks.add(vertical ? node.y : node.x)
     node.data.x = node.x - cardWidth / 2 + 20
     node.data.y = node.y - cardHeight / 2 + top + 20
   }
   for (const link of dag.links()) {
-    const direction = link.source.x < link.target.x ? 1 : -1
-    const half = (direction * cardWidth) / 2
-    // Cross each intermediate column at the free row D3 reserved for this edge.
+    const axis = vertical ? 'y' : 'x'
+    const direction = link.source[axis] < link.target[axis] ? 1 : -1
+    const half = (direction * (vertical ? cardHeight : cardWidth)) / 2
+    // Stay on D3's reserved track through each intermediate rank.
     const points = link.points.flatMap(([x, y], i) => {
-      if (!columns.has(x)) return [[x + 20, y + top + 20]]
-      const enter = [x + 20 - half, y + top + 20]
-      const exit = [x + 20 + half, y + top + 20]
-      if (i === 0) return [exit]
-      if (i === link.points.length - 1) return [enter]
-      return [enter, exit]
+      const point = (offset: number) => [
+        x + 20 + (vertical ? 0 : offset),
+        y + top + 20 + (vertical ? offset : 0),
+      ]
+      if (!ranks.has(vertical ? y : x)) return [point(0)]
+      if (i === 0) return [point(half)]
+      if (i === link.points.length - 1) return [point(-half)]
+      return [point(-half), point(half)]
     })
-    link.data.path =
-      'M' + points.join(' L') + ` m${-7 * direction} -4 l${6 * direction} 4 ${-6 * direction} 4`
+    const arrow = vertical
+      ? ` m-4 ${-7 * direction} l4 ${6 * direction} 4 ${-6 * direction}`
+      : ` m${-7 * direction} -4 l${6 * direction} 4 ${-6 * direction} 4`
+    link.data.path = 'M' + points.join(' L') + arrow
   }
   return { width: bounds.width + 40, height: bounds.height + 40 }
 }
 
 type Mode = 'dependencies' | 'agents'
-function topology(projects: Project[], mode: Mode, wide: boolean) {
+function topology(projects: Project[], mode: Mode, interactive: boolean, vertical: boolean) {
   const labels: Group[] = [],
     lines: string[] = []
   const edges: Edge[] = []
@@ -174,11 +198,11 @@ function topology(projects: Project[], mode: Mode, wide: boolean) {
           link(layers.get(layer.stackedOn), 'stack', 'Stacked on ' + layer.stackedOn, layer)
       }
     }
-    if (wide) {
+    if (interactive) {
       const bounds =
         mode === 'agents'
-          ? ownership(p, cards, height, labels, lines)
-          : dependencies(cards, edges.slice(start), height)
+          ? ownership(p, cards, height, labels, lines, vertical)
+          : dependencies(cards, edges.slice(start), height, vertical)
       width = Math.max(width, bounds.width)
       height += bounds.height
     }
@@ -255,7 +279,6 @@ function CompactTopology({ groups }: Pick<Graph, 'groups'>) {
   }
   return (
     <>
-      <h2>Topology</h2>
       {groups.map(({ p, cards, agents }) => (
         <section key={p.name} className="diagram">
           <p className="eyebrow">
@@ -296,12 +319,18 @@ function CompactTopology({ groups }: Pick<Graph, 'groups'>) {
 type View = { scope?: string; selection: string; bounds: string; camera: ZoomTransform }
 let previousView: View | undefined
 
-function DesktopTopology({
+function GraphView({
+  mobile,
+  expand,
+  full,
   graph,
   scope,
   mode,
   setMode,
 }: {
+  mobile: boolean
+  full: boolean
+  expand: () => void
   graph: Graph
   scope?: string
   mode: Mode
@@ -326,24 +355,37 @@ function DesktopTopology({
       y = (box.clientHeight - height * scale) / 2
     if (card && x < 0) x = box.clientWidth / 2 - (card.x + cardWidth / 2) * scale
     if (card && y < 0) y = box.clientHeight / 2 - (card.y + cardHeight / 2) * scale
+    if (mobile && card) {
+      if (width * scale > box.clientWidth) x = Math.min(0, Math.max(box.clientWidth - width * scale, x))
+      if (height * scale > box.clientHeight) y = Math.min(0, Math.max(box.clientHeight - height * scale, y))
+    }
     return zoomIdentity.translate(x, y).scale(scale)
   }
-  const bounds = mode + ':' + width + 'x' + height
+  const sheet = useRef<HTMLDialogElement>(null)
+  const bounds =
+    (full ? 'fullscreen' : mobile ? 'vertical' : 'horizontal') + mode + ':' + width + 'x' + height
   useLayoutEffect(() => {
     const box = viewport.current!
     const target = select(box)
     const controller = zoom<HTMLDivElement, unknown>()
       .filter(
-        (e) => !e.button && (e.type === 'wheel' || e.touches?.length > 1 || !e.target.closest('button'))
+        (e) =>
+          !e.button &&
+          (e.type === 'wheel' ||
+            (mobile && e.touches) ||
+            e.touches?.length > 1 ||
+            !e.target.closest('button'))
       )
       .on('zoom', (e: D3ZoomEvent<HTMLDivElement, unknown>) => setCamera(e.transform))
     behavior.current = controller
+    if (mobile) controller.touchable(true)
     target.call(controller)
+    if (mobile) target.on('dblclick.zoom', null)
     return () => {
       target.on('.zoom', null)
       controller.on('zoom', null)
     }
-  }, [])
+  }, [mobile])
   useLayoutEffect(() => {
     const box = viewport.current!
     const target = select(box)
@@ -352,7 +394,7 @@ function DesktopTopology({
     const initial =
       saved && saved.scope === scope && saved.bounds === bounds && saved.selection === selected.key
         ? saved.camera
-        : center(Math.max(0.6, fit()), selected)
+        : center(Math.max(mobile ? 0.8 : 0.6, fit()), selected)
     controller.scaleExtent([fit(), 2]).transform(target, initial)
     let lastWidth = box.clientWidth,
       lastHeight = box.clientHeight
@@ -374,13 +416,36 @@ function DesktopTopology({
   function jump(card: Card) {
     setSelection(card.key)
     behavior.current?.transform(select(viewport.current!), center(camera.k, card))
+    if (sheet.current?.open) {
+      sheet.current.scrollTop = 0
+      sheet.current.querySelector('button')?.focus()
+      return
+    }
     scene.current?.querySelectorAll('button')[cards.indexOf(card)]?.focus({ preventScroll: true })
   }
   const { p, w } = selected
+  const details = (
+    <div className="graph-details">
+      <small className="graph-identity">
+        <ProjectIcon project={p} />
+        {p.title} · {w.id}
+      </small>
+      <h3 id="graph-title">{w.title}</h3>
+      <State role={workRole(w)} text={w.state} />
+      {w.activity?.model && (
+        <small className="graph-identity">
+          <ModelIcon model={w.activity.model} />
+          {w.activity.model}
+        </small>
+      )}
+      {w.description && <p>{w.description}</p>}
+      <Relations card={selected} jump={jump} wide />
+    </div>
+  )
   return (
     <>
       <div className="graph-bar">
-        <h2>Topology</h2>
+        {!mobile && <h2>Topology</h2>}
         <button aria-label="Zoom out" onClick={() => scaleBy(0.8)}>
           −
         </button>
@@ -393,6 +458,15 @@ function DesktopTopology({
         >
           Fit
         </button>
+        {mobile && (
+          <button
+            className="graph-expand"
+            aria-label={full ? 'Exit full screen' : 'Full screen'}
+            onClick={expand}
+          >
+            {full ? 'Done' : 'Full screen'}
+          </button>
+        )}
         <span className="graph-scale">{Math.max(1, Math.round(100 * camera.k))}%</span>
       </div>
       <div className="graph-modes" role="group" aria-label="Layout">
@@ -448,7 +522,10 @@ function DesktopTopology({
               aria-pressed={card === selected}
               tabIndex={card === selected ? 0 : -1}
               style={{ left: card.x, top: card.y, width: cardWidth, height: cardHeight }}
-              onClick={() => setSelection(card.key)}
+              onClick={() => {
+                setSelection(card.key)
+                sheet.current?.showModal()
+              }}
               onKeyDown={(e) => {
                 if (e.altKey || e.ctrlKey || e.metaKey) return
                 const step = steps.get(e.key)
@@ -480,24 +557,27 @@ function DesktopTopology({
           <span className="graph-stack">PR stack</span>
         </div>
       )}
-      {createPortal(
-        <div className="graph-details">
-          <small className="graph-identity">
-            <ProjectIcon project={p} />
-            {p.title} · {w.id}
-          </small>
-          <h3>{w.title}</h3>
-          <State role={workRole(w)} text={w.state} />
-          {w.activity?.model && (
-            <small className="graph-identity">
-              <ModelIcon model={w.activity.model} />
-              {w.activity.model}
-            </small>
-          )}
-          {w.description && <p>{w.description}</p>}
-          <Relations card={selected} jump={jump} wide />
-        </div>,
-        document.getElementById('inspector')!
+      {mobile ? (
+        <dialog
+          ref={sheet}
+          className="graph-sheet"
+          aria-labelledby="graph-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) e.currentTarget.close()
+          }}
+        >
+          <div className="sheet-body">
+            <div className="row">
+              <small>Work details</small>
+              <button aria-label="Close details" onClick={() => sheet.current?.close()}>
+                Close
+              </button>
+            </div>
+            {details}
+          </div>
+        </dialog>
+      ) : (
+        createPortal(details, document.getElementById('inspector')!)
       )}
     </>
   )
@@ -513,8 +593,25 @@ export function Topology({
   wide: boolean
 }) {
   const [mode, setMode] = useState<Mode>('dependencies')
-  const interactive = wide && typeof Reflect.get(new Set().values(), 'map') === 'function'
-  const graph = useMemo(() => topology(projects, mode, interactive), [projects, mode, interactive])
+  const [list, setList] = useState(false)
+  const [full, setFull] = useState(false)
+  const overlay = useRef<HTMLDialogElement>(null)
+  const restoreFocus = useRef(false)
+  const supported = typeof Reflect.get(new Set().values(), 'map') === 'function'
+  const interactive = supported && (wide || !list)
+  const graph = useMemo(
+    () => topology(projects, mode, interactive, !wide),
+    [projects, mode, interactive, wide]
+  )
+  const expanded = full && !wide && graph.cards.length > 0
+  useLayoutEffect(() => {
+    if (!expanded && full) setFull(false)
+    if (expanded) overlay.current?.querySelector<HTMLButtonElement>('.graph-expand')?.focus()
+    else if (restoreFocus.current) {
+      overlay.current?.parentElement?.querySelector<HTMLButtonElement>('.graph-expand')?.focus()
+      restoreFocus.current = false
+    }
+  }, [expanded, full])
   if (!graph.cards.length)
     return (
       <>
@@ -522,9 +619,60 @@ export function Topology({
         <p className="context">No work recorded yet.</p>
       </>
     )
-  return interactive ? (
-    <DesktopTopology mode={mode} setMode={setMode} key={project?.name} graph={graph} scope={project?.name} />
-  ) : (
-    <CompactTopology groups={graph.groups} />
+  if (!supported)
+    return (
+      <>
+        <h2>Topology</h2>
+        <CompactTopology groups={graph.groups} />
+      </>
+    )
+  function expand() {
+    if (full) overlay.current?.close()
+    else {
+      overlay.current?.showModal()
+      setFull(true)
+    }
+  }
+  const view = (
+    <GraphView
+      mobile={!wide}
+      full={expanded}
+      expand={expand}
+      mode={mode}
+      setMode={setMode}
+      key={project?.name}
+      graph={graph}
+      scope={project?.name}
+    />
+  )
+  if (wide) return view
+  return (
+    <>
+      <div className="row topology-heading">
+        <h2>Topology</h2>
+        <div className="graph-modes" role="group" aria-label="View">
+          <button aria-label="Graph view" aria-pressed={!list} onClick={() => setList(false)}>
+            Graph
+          </button>
+          <button aria-label="List view" aria-pressed={list} onClick={() => setList(true)}>
+            List
+          </button>
+        </div>
+      </div>
+      {!interactive ? <CompactTopology groups={graph.groups} /> : !expanded && view}
+      <dialog
+        className="graph-full"
+        aria-label="Full screen topology"
+        ref={overlay}
+        onClose={(e) => {
+          if (e.target === e.currentTarget && !e.currentTarget.open) {
+            restoreFocus.current = true
+            setFull(false)
+          }
+        }}
+      >
+        {expanded && view}
+      </dialog>
+    </>
   )
 }
