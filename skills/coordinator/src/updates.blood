@@ -127,7 +127,7 @@ priv fn update_scan_state(mut data: str, current: str, state: str) fails { Refus
 
 priv fn update_stage(mut data: str, identity: str, slot: str, event: str) {
     let flags = items(get(data, "flags"))
-    if flags.contains(quote(identity)) { return }
+    if string_member(flags, identity) { return }
     flags.push(quote(identity))
     let staged = get(data, "staged")
     put(mut staged, slot, event)

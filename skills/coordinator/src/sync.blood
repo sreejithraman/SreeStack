@@ -166,7 +166,11 @@ priv fn sync_command(cmd: str, args: Vec<str>, input: str, seconds: u64) -> str 
         fail Refused { message: "Cannot write to $cmd" }
     }
     let .Ok(out) = try std.sys.IoChild.close(move child) else { fail Refused { message: "Cannot run $cmd" } }
-    if out.timed_out || out.status != (std.sys.Exit.Code { code: 0 }) { fail Refused { message: "$cmd failed" } }
+    if out.timed_out { fail Refused { message: "$cmd timed out" } }
+    if out.status != (std.sys.Exit.Code { code: 0 }) {
+        if cmd == "bash" { fail Refused { message: "Inbox install failed: ${out.stderr.trim()}" } }
+        fail Refused { message: "$cmd failed" }
+    }
     out.stdout
 }
 

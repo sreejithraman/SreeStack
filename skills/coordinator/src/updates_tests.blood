@@ -120,3 +120,10 @@ test "Sites prepares a repeatable sibling build without nesting in the record" {
         assert nested.is_none()
     }
 }
+
+test "confirmed legacy flags are independent of JSON escapes" {
+    let data = r#"{"flags":["risk/Caf\u00e9/key"],"staged":{}}"#
+    let original = data.clone()
+    update_flag(mut data,r#"{"work":[{"id":"Café"}]}"#,["flag","--kind","risk","--work","Café","--key","key"])?
+    assert data == original
+}
