@@ -6,7 +6,9 @@ import {
   Breakdown,
   Callout,
   Due,
+  deliveryLabel,
   complete,
+  confirmationFor,
   Control,
   Evidence,
   ReviewEvidence,
@@ -36,6 +38,19 @@ export function hasOverride(p: Project, d: Decision) {
   return Boolean(draft?.text) || (draft?.choice != null && draft.choice !== d.batchChoice)
 }
 
+const undoWarning = 'You may not be able to undo this.'
+const confirmWarning = 'Your answer takes effect only after you confirm it in the T3 conversation.'
+
+function confirmationNote(d: Decision, choice?: string) {
+  const rule = confirmationFor(d)
+  if (rule === 'none') return null
+  if (rule === 'required') return confirmWarning
+  if (!choice) return 'Some choices need confirmation in T3.'
+  return confirmationFor(d, choice) === 'none'
+    ? '“' + choice + '” can take effect without confirmation in T3.'
+    : '“' + choice + '” won’t take effect until you confirm it in T3.'
+}
+
 function Choices({ d, index, select }: { d: Decision; index: number; select: (index: number) => void }) {
   const saved = answerFor(d)
   return (
@@ -59,7 +74,7 @@ function Choices({ d, index, select }: { d: Decision; index: number; select: (in
             </label>
             {photo && <Evidence item={{ media: [{ ...photo, caption: photo.caption || option.label }] }} />}
             <small>{option.effect}</small>
-            {!option.reversible && <em>Hard to undo</em>}
+            {!option.reversible && <em>{undoWarning}</em>}
           </div>
         )
       })}
@@ -73,7 +88,7 @@ export function Respond(props: ResponseProps) {
     const text = drafts.get(draftKey(p, item))?.text
     return text ? (
       <label>
-        Previous draft · copy before refreshing
+        Copy your draft before refreshing
         <textarea readOnly value={text} />
       </label>
     ) : null
@@ -91,10 +106,13 @@ function Response({ p, item, submit, later }: ResponseProps) {
     () => draft?.choice ?? d?.options?.findIndex((o) => o.recommended && o.reversible) ?? -1
   )
   const pick = d?.options?.[index]
+  const note = d && confirmationNote(d, pick?.label)
   const field = useRef<HTMLTextAreaElement>(null)
+  const [typed, setTyped] = useState(draft?.text?.trim() ?? '')
+  const typedNeedsT3 = d && typed && note !== confirmWarning && confirmationFor(d, typed) !== 'none'
   const [expanded, setExpanded] = useState(() => Boolean(draft?.text))
   const [editing, setEditing] = useState(false)
-  const placeholder = decision ? 'Ask a question or reply…' : 'What would you change?'
+  const placeholder = decision ? 'Write a question or answer' : 'What would you change?'
 
   useLayoutEffect(() => {
     if (editing) {
@@ -110,15 +128,23 @@ function Response({ p, item, submit, later }: ResponseProps) {
 
   function answer() {
     if (!d || !pick || saved) return
-    if (pick.reversible || confirm('Confirm this choice? ' + pick.label + ' — ' + pick.effect))
+    if (
+      pick.reversible ||
+      confirm(pick.label + '\n' + pick.effect + '\n\n' + undoWarning + ' Send this answer?')
+    )
       void submit(p, 'answer', [d], pick.label)
+  }
+
+  function write(text: string) {
+    drafts.set(id, { ...drafts.get(id), text })
+    setTyped(text.trim())
   }
 
   function edit(text: string) {
     const input = field.current
-    if (!input || (input.value && !confirm('Replace this draft?'))) return
+    if (!input || (input.value && !confirm('Replace your current draft with this reply?'))) return
     input.value = text
-    drafts.set(id, { ...drafts.get(id), text })
+    write(text)
     setExpanded(true)
     setEditing(true)
   }
@@ -135,7 +161,7 @@ function Response({ p, item, submit, later }: ResponseProps) {
         ?.filter((r) => r.item === item.id && (r.action === 'feedback') !== decision)
         .map((r, i) => (
           <div className="reply" key={i}>
-            <small>Not delivered · item changed</small>
+            <small>Not delivered · this item changed</small>
             <p>{r.text}</p>
             <button onClick={() => edit(r.text)}>Edit reply</button>
           </div>
@@ -147,8 +173,13 @@ function Response({ p, item, submit, later }: ResponseProps) {
           placeholder={placeholder}
           aria-label={placeholder}
           defaultValue={draft?.text}
-          onInputCapture={(e) => drafts.set(id, { ...drafts.get(id), text: e.currentTarget.value })}
+          onInputCapture={(e) => write(e.currentTarget.value)}
         />
+        {typedNeedsT3 && (
+          <p className="pending" role="status">
+            {confirmWarning}
+          </p>
+        )}
         <div className="row">
           {decision && (
             <button className="plain" onClick={() => post('question')}>
@@ -156,7 +187,7 @@ function Response({ p, item, submit, later }: ResponseProps) {
             </button>
           )}
           <button className="primary" onClick={() => post(decision ? 'answer' : 'feedback')}>
-            {decision ? 'Answer' : 'Send'}
+            {decision ? 'Send answer' : 'Send feedback'}
           </button>
         </div>
       </div>
@@ -166,6 +197,11 @@ function Response({ p, item, submit, later }: ResponseProps) {
     <>
       {d && (
         <>
+          {note && (
+            <p className="pending" role="status">
+              {note}
+            </p>
+          )}
           <Choices d={d} index={index} select={select} />
           {!saved && (
             <div className="actions">
@@ -193,12 +229,12 @@ function Response({ p, item, submit, later }: ResponseProps) {
       )}
       {item.replies?.map((reply, i) => (
         <div className="reply" key={i}>
-          <small>{reply.sent ? 'Sent to T3' : 'Saved · awaiting delivery'}</small>
+          <small>{deliveryLabel(reply.sent)}</small>
           <p>{reply.text}</p>
         </div>
       ))}
       {saved ? (
-        <p className="pending">To change your answer, reply directly in T3.</p>
+        <p className="pending">You can change your answer in the T3 conversation.</p>
       ) : decision ? (
         composer
       ) : (
@@ -226,8 +262,12 @@ export function DecisionView({ p, d, submit, later }: Context & { d: Decision; l
   const summary = lead || (!d.media?.length && p.goal)
   const attached = new Set(d.options?.map((option) => optionMedia(d, option)))
   const notes = [...new Set(background)].filter((text) => text !== summary)
+  const answered = !!answerFor(d)
+  const confirmation = confirmationFor(d)
   const gates = d.blocks?.map((b) =>
-    [p.work.find((w) => w.id === b.id)?.title || b.id, b.phase].filter(Boolean).join(' · ')
+    [p.work.find((w) => w.id === b.id)?.title || b.id, b.phase === 'landing' ? 'merge' : b.phase]
+      .filter(Boolean)
+      .join(' · ')
   )
   return (
     <>
@@ -236,22 +276,25 @@ export function DecisionView({ p, d, submit, later }: Context & { d: Decision; l
       <div className="facts">
         {d.dueAt && <Due at={d.dueAt} exact />}
         {threadLink(d.sourceThread ?? d.source) ? (
-          <ThreadLink source={d.sourceThread ?? d.source} label="Open original conversation" />
+          <ThreadLink source={d.sourceThread ?? d.source} label="Open original T3 thread" />
         ) : (
-          <ThreadLink source={p.thread} label="Open coordinator" />
+          <ThreadLink source={p.thread} label="Coordinator in T3" />
         )}
       </div>
       {summary && <p className="context">{summary}</p>}
       <Evidence item={{ ...d, media: d.media?.filter((m) => !attached.has(m)) }} />
       <More item={d} notes={notes} inline />
       <Callout title="Recommendation" text={d.recommendation} />
-      {d.escalation && <p className="pending">Confirm this action in T3.</p>}
       <Respond p={p} item={d} submit={submit} later={later} />
       <div className="background">
-        <Callout title="What this blocks" text={gates?.join('\n')} />
-        <Callout title="While you decide" text={d.meanwhile} />
+        <Callout title="What depends on this" text={gates?.join('\n')} />
+        <Callout title={answered ? 'Meanwhile' : 'While you decide'} text={d.meanwhile} />
         <Callout title="Project goal" text={p.goal !== summary && p.goal} />
-        {!d.escalation && <small>Confirm reserved actions in T3.</small>}
+        {confirmation === 'none' && (
+          <small>
+            {answered && 'No action needed now. '}The coordinator will ask if anything else comes up.
+          </small>
+        )}
       </div>
     </>
   )
@@ -265,8 +308,8 @@ function WorkDetails({ p, w, submit, review = false }: Context & { w: Work; revi
           <h3>{w.title}</h3>
           <Control
             className="seen"
-            title="Mark reviewed"
-            label={'Mark reviewed: ' + w.title}
+            title="Mark as reviewed without approving or merging"
+            label={'Mark as reviewed without approving or merging · ' + w.title}
             symbol="check"
             onClick={() => submit(p, 'seen', [w])}
           />
@@ -289,10 +332,15 @@ export function BatchReview({ p, batch, submit }: Context & { batch: Batch }) {
       <h2>{repo || p.title}</h2>
       <div className="row">
         <p className="context">
-          {batch.items.length} finished {batch.items.length === 1 ? 'change' : 'changes'}
+          {batch.items.length} completed {batch.items.length === 1 ? 'change' : 'changes'}
         </p>
         {batch.items.length > 1 && (
-          <button className="secondary" data-batch="" onClick={() => submit(p, 'seen', batch.items)}>
+          <button
+            className="secondary"
+            data-batch=""
+            title="Mark all reviewed without approving or merging"
+            onClick={() => submit(p, 'seen', batch.items)}
+          >
             Mark all reviewed
           </button>
         )}
@@ -304,7 +352,7 @@ export function BatchReview({ p, batch, submit }: Context & { batch: Batch }) {
   )
 }
 
-const order = ['decision', 'blocked', 'active', 'shared', 'waiting']
+const order = ['decision', 'blocked', 'active', 'shared', 'waiting', 'planned']
 
 function Outcomes({ rows, ...context }: Context & { rows: Work[] }) {
   return (
@@ -362,7 +410,7 @@ export function Progress({ p, submit }: Context) {
   return (
     <>
       <div className="overview">
-        {included.length ? <Breakdown p={p} /> : <p className="context">No work items yet</p>}
+        {included.length ? <Breakdown p={p} /> : <p className="context">No work yet.</p>}
       </div>
       <Next key={p.name + '/' + p.next} text={p.next} />
       {open.length > 0 && <Outcomes p={p} rows={open} submit={submit} />}

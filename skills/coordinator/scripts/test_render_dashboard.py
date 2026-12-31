@@ -483,7 +483,7 @@ class PageTests(unittest.TestCase):
     def test_health_strip_counts_what_status_finds(self):
         html = render(self.state)
         self.assertEqual(tallies(html), {"running": 2, "idle": 1, "start": 0, "land": 0})
-        self.assertIn("Runnable The coordinator has work to act on now.", text_of(health(html)))
+        self.assertIn("Ready to continue The coordinator can take the next step.", text_of(health(html)))
         self.assertIn("Next Release W1's landing once PR 44 is ready.", text_of(health(html)))
         w1, w3 = work(self.state, "W1"), work(self.state, "W3")
         w1["state"] = "ready"
@@ -520,22 +520,22 @@ class PageTests(unittest.TestCase):
 
     def test_each_card_says_what_happens_now_and_how_its_owner_was_seen(self):
         html = render(self.state)
-        self.assertEqual(now_line(html, "W1"), "Waits on PR 44 checks until Required checks finish. Owner idle · seen 2026-11-02T16:55:00Z")
-        self.assertEqual(now_line(html, "W2"), "API owner is working. Owner running · seen 2026-11-02T16:50:00Z")
-        self.assertEqual(now_line(html, "W5"), "Waits on your answer to W5-T. Owner idle · seen 2026-11-02T16:40:00Z")
-        self.assertEqual(now_line(html, "W3"), "Support worker has no session to read. Owner state unknown")
-        self.assertEqual(now_line(html, "W4"), "Proposed, outside the committed scope.")
-        self.assertEqual(now_line(html, "W0"), "Landed.")
+        self.assertEqual(now_line(html, "W1"), "Waiting for PR 44 checks until Required checks finish. Agent idle · seen 2026-11-02T16:55:00Z")
+        self.assertEqual(now_line(html, "W2"), "API owner is working. Agent running · seen 2026-11-02T16:50:00Z")
+        self.assertEqual(now_line(html, "W5"), "Waiting for your answer to W5-T. Agent idle · seen 2026-11-02T16:40:00Z")
+        self.assertEqual(now_line(html, "W3"), "Support worker has no session to read. Agent status unknown")
+        self.assertEqual(now_line(html, "W4"), "Proposed work outside the current plan.")
+        self.assertEqual(now_line(html, "W0"), "Merged.")
         work(self.state, "W2")["owner"]["seen"] = {"state": "unknown", "at": "2026-11-02T16:30:00Z"}
         self.assertEqual(now_line(render(self.state), "W2"),
-                         "API owner's thread could not be read. Owner thread unreadable · since 2026-11-02T16:30:00Z")
+                         "API owner's thread could not be read. Agent thread unavailable · since 2026-11-02T16:30:00Z")
 
     def test_an_owner_status_has_not_read_yet_is_not_counted_idle(self):
         before = tallies(render(self.state))
         work(self.state, "W2")["owner"].pop("seen")
         html = render(self.state)
         self.assertEqual(tallies(html), before | {"running": before["running"] - 1}, "neither running nor idle")
-        self.assertTrue(now_line(html, "W2").endswith("Owner not observed yet"))
+        self.assertTrue(now_line(html, "W2").endswith("Agent status not checked yet"))
         self.assertNotIn("could not be read", now_line(html, "W2"))
 
     def test_no_utc_time_shows_outside_a_local_time_element(self):
@@ -590,11 +590,11 @@ class PageTests(unittest.TestCase):
         for original in (row["answer"], row["basis"], *row["context"]):
             self.assertIn(original, hidden)
             self.assertNotIn(original, visible)
-        self.assertIn("Technical details", visible)
+        self.assertIn("Decision details", visible)
         self.assertIn("Copy to reopen", visible)
         self.assertEqual(row, before, "rendering must not rewrite the authoritative decision")
         self.assertEqual(revision(row), revision({key: value for key, value in row.items() if key != "rationale"}))
-        self.assertIn('aria-label="Copy prompt to reopen W1-D2"', html)
+        self.assertIn('aria-label="Copy request to reopen W1-D2"', html)
 
     def test_prior_answers_remain_inside_technical_details(self):
         for transition in ("reopen", "replace"):
@@ -640,7 +640,7 @@ class PageTests(unittest.TestCase):
         resolved = [dict(decision(self.state, "W1-D2"), id=f"CALL-{i}", status="resolved",
                          answer="Exact technical answer " * 40, basis="Original basis.") for i in range(174)]
         html = render(self.state | {"decisions": resolved, "revisits": []})
-        self.assertLess(html.index('<p class="empty">Your Inbox is empty.</p>'), html.index('aria-labelledby="resolved-heading"'))
+        self.assertLess(html.index('<p class="empty">No decisions waiting.</p>'), html.index('aria-labelledby="resolved-heading"'))
         self.assertIn('Coordinator decided <span class="count-pill">174</span>', html)
         self.assertIn('aria-labelledby="resolved-heading"><details><summary', html)
         self.assertEqual(html.count('<details class="decision-details">'), 174)
@@ -708,8 +708,8 @@ class PageTests(unittest.TestCase):
 
     def test_provisional_land_reads_as_try(self):
         html = render(self.state)
-        self.assertIn("Finish line Land → Try while provisional", text_of(card(html, "W2")))
-        self.assertIn("Finish line Land", text_of(card(html, "W1")))
+        self.assertIn("Finish line Merge → Preview while provisional", text_of(card(html, "W2")))
+        self.assertIn("Finish line Merge", text_of(card(html, "W1")))
         self.assertNotIn("while provisional", text_of(card(html, "W1")))
 
     def test_iso_times_in_prose_become_time_elements(self):
@@ -730,7 +730,8 @@ class PageTests(unittest.TestCase):
     def test_halting_phases_block_work_and_later_phases_let_it_continue(self):
         html = render(self.state)
         self.assertEqual(badges(html, "W5"), ["shown"])
-        self.assertIn("Waits on W5-T Decision · blocks landing", text_of(card(html, "W5")))
+        self.assertIn("Waiting for W5-T Decision · blocks merge", text_of(card(html, "W5")))
+        self.assertIn("Blocks W5 merge", text_of(html))
         decision(self.state, "W6-D1")["blocks"] = [{"id": "W6", "phase": "access"}, {"id": "W4", "phase": "start"}]
         html = render(self.state)
         self.assertEqual(badges(html, "W6"), ["building", "provisional", "blocked"])
@@ -1042,9 +1043,9 @@ class CommandTests(unittest.TestCase):
         held_html = render(held_ready)
         self.assertNotIn(f'id="decision-{"W1-HOLD".encode().hex()}"', held_html)
         self.assertIn("held by bounced W1-HOLD", held_html)
-        self.assertNotIn("Waits on your answer to W1-HOLD", held_html)
+        self.assertNotIn("Waiting for your answer to W1-HOLD", held_html)
         work(held_ready, "W1")["owner"].pop("seen", None)
-        self.assertIn("Held pending owner re-ask for W1-HOLD.", render(held_ready))
+        self.assertIn("The agent needs to revise W1-HOLD.", render(held_ready))
 
         # Held bounce on ready non-land (pr-review) work never reports verdict="done" (idle -> runnable, unobserved -> waiting).
         pr_only = {
@@ -1122,7 +1123,7 @@ class CommandTests(unittest.TestCase):
             ],
         }
         stacked_html = render(stacked_prog)
-        self.assertIn("Held bounce · blocks access", stacked_html)
+        self.assertIn("Waiting for a revised question · blocks access", stacked_html)
         self.assertIn("Blocked base", stacked_html)
 
         # Validation enforces calendar-day YYYY-MM-DD on approvals[].expires and ISO timestamp on approvals[].revoked.
@@ -1185,7 +1186,7 @@ class CommandTests(unittest.TestCase):
         self.assertNotIn("W1-U1", [e["id"] for e in verdict["waiting"]])
         html = render(state)
         self.assertNotIn(f'id="decision-{"W1-U1".encode().hex()}"', html)
-        self.assertIn("Untriaged ask · blocks acceptance", html)
+        self.assertIn("Awaiting coordinator review · blocks acceptance", html)
 
         with tempfile.TemporaryDirectory() as tmp:
             prog = Program(Path(tmp))

@@ -35,6 +35,16 @@ test "command center preserves controls and escapes user text and timestamps" {
     }
 }
 
+test "work flags an unresolved failure without exposing its details" {
+    let open = projection(r#"{"work":[{"id":"A","state":"planned","failures":[{"incident":"private","kind":"provider","events":["x"],"recovery":"wait"}]}]}"#)
+    let row = items(get(open,"work"))[0].clone()
+    assert get(row,"failing") == "true"
+    assert !open.contains("private")
+    assert inbox_key("work", row) == inbox_key("work", r#"{"id":"A","state":"planned"}"#)
+    let closed = projection(r#"{"work":[{"id":"A","state":"planned","failures":[{"incident":"private","resolved":"now"}]}]}"#)
+    assert get(items(get(closed,"work"))[0],"failing").is_empty()
+}
+
 test "work shares activity without exposing the session or changing reply keys" {
     let snapshot = projection(r#"{"work":[{"id":"A","state":"building","owner":{"session":"private","seen":{"state":"running","at":"now"}}}]}"#)
     let row = items(get(snapshot,"work"))[0].clone()

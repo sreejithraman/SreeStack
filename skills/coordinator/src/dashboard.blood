@@ -53,6 +53,9 @@ pub fn projection(state: str) -> str {
         let item = dash_fields(row, ["id","title","repo","description","state","results","evidence","blocked"])
         let provisional = get(get(row,"provisional"),"on")
         if !provisional.is_empty() { put(mut item,"provisionalOn",provisional) }
+        for failure in items(get(row,"failures")) {
+            if get(failure,"resolved").is_empty() { put(mut item,"failing","true") }
+        }
         let layers: Vec<str> = []
         for layer in items(get(row,"layers")) {
             let link = dash_fields(layer,["id","status","stackedOn","head","url"])
@@ -213,7 +216,7 @@ priv fn dash_copy(prompt: str, id: str, label: str, idle: str, mark: str) -> str
     let disabled = if prompt.is_empty() { " disabled" } else { "" }
     let content = "<button type=\"button\" class=\"copy-prompt\" data-prompt=\"${esc(prompt)}\"$disabled aria-label=\"${esc(label)}\" aria-describedby=\"$id\">"
     content.push("<span class=\"idle\">${dash_icon(mark)}$idle</span><span class=\"done\">${dash_icon("copied")}Copied</span></button>")
-    content.push("<span class=\"copy-status\" id=\"$id\" role=\"status\"></span><textarea class=\"manual-prompt\" aria-label=\"Prompt: ${esc(label)}\" readonly hidden></textarea>")
+    content.push("<span class=\"copy-status\" id=\"$id\" role=\"status\"></span><textarea class=\"manual-prompt\" aria-label=\"Text to copy · ${esc(label)}\" readonly hidden></textarea>")
     content
 }
 
@@ -230,7 +233,7 @@ priv fn dash_pictures(row: str) -> str {
         shape = if images.len() == 1 { "single" } else if images.len() <= 3 { "side-by-side" } else { "sequence" }
     }
     let label = match shape {
-        "single" => "Picture", "side-by-side" => "Pictures side by side", "before-after" => "Before and after", _ => "Sequence"
+        "single" => "Image", "side-by-side" => "Images side by side", "before-after" => "Before and after", _ => "Image sequence"
     }
     let id = txt(row,"id")
     let group = "pictures-${dash_hex(id)}"
@@ -245,7 +248,7 @@ priv fn dash_pictures(row: str) -> str {
             title = if caption.is_empty() { "Step $n" } else { "Step $n: $caption" }
             legend = "<span class=\"step\">$n</span>$legend"
         }
-        let name = if title == "" { "picture $n for $id" } else { title.clone() }
+        let name = if title == "" { "image $n for $id" } else { title.clone() }
         out.push("<figure>${dash_picture(txt(images[i],"image"),group,name,title)}")
         if !legend.is_empty() { out.push("<figcaption>$legend</figcaption>") }
         out.push("</figure>")
@@ -262,7 +265,7 @@ priv fn dash_picks(row: str, state: str) -> str {
     let id = txt(row,"id")
     let key = dash_hex(id)
     let prompt = ""
-    let label = "Pick an option first"
+    let label = "Choose an option first"
     let out = "<fieldset class=\"picks\" data-decision=\"${esc(id)}\" data-revision=\"${revision(row)}\"><legend class=\"sr-only\">Options for ${esc(id)}</legend>"
     let n: u64 = 0
     for option in items(get(row,"options")) {
@@ -274,7 +277,7 @@ priv fn dash_picks(row: str, state: str) -> str {
         out.push("<div class=\"pick\"><label class=\"pick-choice\"><input type=\"radio\" name=\"pick-$key\" autocomplete=\"off\" value=\"$n\" data-prompt=\"${esc(answer)}\" data-label=\"${esc(title)}\"$checked><span class=\"pick-body\"><span class=\"pick-heading\"><strong>${esc(title)}</strong>")
         if recommended {
             prompt = answer.clone()
-            label = "Copy answer: $title"
+            label = "Copy answer · $title"
             out.push("<span class=\"recommended-label\">${dash_icon("recommended")}Recommended</span>")
         }
         out.push("</span><span class=\"pick-effect\">${dash_prose(txt(option,"effect"))}</span>")
@@ -293,7 +296,7 @@ priv fn dash_picks(row: str, state: str) -> str {
 
 priv fn dash_batch(rows: Vec<str>, state: str) -> str {
     let lines = "Decisions in ${normalized_quote(txt(state,"title"))}"
-    let out = "<div class=\"card batch\"><div class=\"batch-summary\"><p class=\"answer-label\">Take every recommended pick</p><ul>"
+    let out = "<div class=\"card batch\"><div class=\"batch-summary\"><p class=\"answer-label\">Recommended answers</p><ul>"
     for row in rows {
         let n: u64 = 0
         for option in items(get(row,"options")) {
@@ -305,8 +308,12 @@ priv fn dash_batch(rows: Vec<str>, state: str) -> str {
             break
         }
     }
-    out.push("</ul></div>${dash_copy(lines,"prompt-batch","Copy all ${rows.len()} recommended picks","Copy all recommended","copy")}</div>")
+    out.push("</ul></div>${dash_copy(lines,"prompt-batch","Copy all ${rows.len()} recommended answers","Copy all answers","copy")}</div>")
     out
+}
+
+priv fn dash_phase_label(phase: str) -> str {
+    if phase == "landing" { "merge" } else { phase.clone() }
 }
 
 priv fn dash_decision_label(row: str) -> str {
@@ -322,7 +329,7 @@ priv fn dash_decision_label(row: str) -> str {
         out.push("<span class=\"asked\">${dash_icon("asked")}<span>Asked ${dash_time(txt(row,"date"),"relative")}</span></span>")
     }
     let blocked: Vec<str> = []
-    for entry in items(get(row,"blocks")) { blocked.push("${txt(entry,"id")} ${txt(entry,"phase")}") }
+    for entry in items(get(row,"blocks")) { blocked.push("${txt(entry,"id")} ${dash_phase_label(txt(entry,"phase"))}") }
     if !blocked.is_empty() {
         let action = if status == "open" { "Blocks" } else { "Affected" }
         out.push("<span>$action ${esc(std.text.join(blocked,", "))}</span>")
@@ -356,7 +363,7 @@ priv fn dash_settled(row: str, state: str, context: str) -> str {
     let id = txt(row,"id")
     let key = dash_hex(id)
     let resolved = txt(row,"status") == "resolved"
-    let label = if resolved { "Coordinator's call" } else { "Your answer" }
+    let label = if resolved { "Coordinator’s answer" } else { "Your answer" }
     let answer = txt(row,"answer")
     let text = "<p class=\"answer-label\">$label</p><p class=\"decision-text\">${dash_prose(answer)}</p>"
     let rationale = txt(row,"rationale")
@@ -364,14 +371,14 @@ priv fn dash_settled(row: str, state: str, context: str) -> str {
     let out = ""
     if !rationale.is_empty() && !history { out.push("<p class=\"decision-lead\">${dash_prose(rationale)}</p>") }
     if dash_short(answer) { out.push("<div class=\"answer\">$text</div>") }
-    out.push("<details class=\"decision-details\"><summary id=\"details-decision-$key\">Technical details<span class=\"sr-only\"> for ${esc(id)}</span></summary><div class=\"decision-body\">$text")
-    if resolved { out.push("<p class=\"answer-label\">Basis</p><p class=\"decision-text\">${dash_prose(txt(row,"basis"))}</p>") }
+    out.push("<details class=\"decision-details\"><summary id=\"details-decision-$key\">Decision details<span class=\"sr-only\"> for ${esc(id)}</span></summary><div class=\"decision-body\">$text")
+    if resolved { out.push("<p class=\"answer-label\">Reason</p><p class=\"decision-text\">${dash_prose(txt(row,"basis"))}</p>") }
     if history { out.push("<p class=\"answer-label\">Decision history</p><p class=\"decision-text\">${dash_prose(rationale)}</p>") }
     if !context.is_empty() { out.push("<p class=\"answer-label\">Context</p>$context") }
     out.push("${dash_pictures(row)}${dash_links(row,"links")}</div></details>")
     if resolved {
         let prompt = dash_prompt(row,state,"Reopen this decision.")
-        let action = dash_copy(prompt,"prompt-$key-reopen","Copy prompt to reopen $id","Copy to reopen","reopen")
+        let action = dash_copy(prompt,"prompt-$key-reopen","Copy request to reopen $id","Copy to reopen","reopen")
         out.push("<div class=\"reopen\">$action</div>")
     }
     out
@@ -381,7 +388,7 @@ priv fn dash_card(row: str, state: str, target: str, selected: bool) -> str {
     if target.starts_with("tradeoff-") {
         let out = "<article id=\"$target\" class=\"card need\"><p class=\"need-meta\"><span class=\"need-id settled\">${dash_icon("tradeoff")}Tradeoff ${esc(txt(row,"id"))}</span>"
         if get(row,"source") != "" { out.push("<span>Source: ${esc(txt(row,"source"))}</span>") }
-        out.push("</p><h3>${dash_prose(txt(row,"title"))}</h3><p class=\"context\">${dash_prose(txt(row,"tradeoff"))}</p><div class=\"answer\"><p class=\"answer-label\">Revisit</p><p>${dash_prose(txt(row,"revisit"))}</p></div></article>")
+        out.push("</p><h3>${dash_prose(txt(row,"title"))}</h3><p class=\"context\">${dash_prose(txt(row,"tradeoff"))}</p><div class=\"answer\"><p class=\"answer-label\">When to reconsider</p><p>${dash_prose(txt(row,"revisit"))}</p></div></article>")
         return out
     }
     let open = txt(row,"status") == "open"
@@ -396,11 +403,11 @@ priv fn dash_card(row: str, state: str, target: str, selected: bool) -> str {
         out.push(context)
         out.push(dash_pictures(row))
         if !txt(row,"meanwhile").is_empty() {
-            out.push("<p class=\"meanwhile\"><span class=\"answer-label\">Meanwhile</span> ${dash_prose(txt(row,"meanwhile"))}</p>")
+            out.push("<p class=\"meanwhile\"><span class=\"answer-label\">While you decide</span> ${dash_prose(txt(row,"meanwhile"))}</p>")
         }
         if !items(get(row,"options")).is_empty() { out.push(dash_picks(row,state)) }
         else if txt(row,"recommendation") != "" {
-            out.push("<div class=\"suggested-answer\"><p class=\"answer-label\">Suggested answer</p><p>${dash_prose(txt(row,"recommendation"))}</p></div>")
+            out.push("<div class=\"suggested-answer\"><p class=\"answer-label\">Recommendation</p><p>${dash_prose(txt(row,"recommendation"))}</p></div>")
         }
         out.push(dash_links(row,"links"))
     } else { out.push(dash_settled(row,state,context)) }
@@ -425,8 +432,8 @@ priv fn dash_inbox(state: str) -> str {
         }
         if rows.is_empty() { continue }
         let title = match kind {
-            "judgment" => "Judgment calls", "quick" => "Quick picks", "resolved" => "Coordinator decided",
-            "revisits" => "Worth a second look", _ => "Answered decisions"
+            "judgment" => "Needs you", "quick" => "Quick picks", "resolved" => "Coordinator decided",
+            "revisits" => "Decisions to revisit", _ => "Your answers"
         }
         let open = kind == "quick" || kind == "judgment"
         let tone = if open { "open" } else if kind == "revisits" { "revisit" } else { "answered" }
@@ -448,7 +455,7 @@ priv fn dash_inbox(state: str) -> str {
         if open { cards.push(detail) }
         else { cards.push(dash_section("$kind-heading",title,rows.len(),"<div class=\"section-body\">$detail</div>","","",true)) }
     }
-    let out = if first { "<p class=\"empty\">Your Inbox is empty.</p>" } else { "" }
+    let out = if first { "<p class=\"empty\">No decisions waiting.</p>" } else { "" }
     if !groups.is_empty() {
         out.push("<div class=\"inbox\"><div class=\"inbox-list\" role=\"listbox\" aria-label=\"Decisions\">$groups</div><div class=\"inbox-detail\">$cards</div></div>")
     }
@@ -466,13 +473,13 @@ priv fn dash_terminal(phase: str) -> bool {
 
 priv fn dash_stage_title(phase: str) -> str {
     match phase {
-        "planned" => "Planned", "building" => "Building", "shown" => "To try", "in-review" => "In review",
-        "ready" => "Ready", "landed" => "Landed", "done" => "Done", "scrapped" => "Scrapped", _ => "Unknown"
+        "planned" => "Planned", "building" => "Building", "shown" => "Ready to try", "in-review" => "In review",
+        "ready" => "Ready", "landed" => "Merged", "done" => "Completed", "scrapped" => "Scrapped", _ => "Unknown"
     }
 }
 
 priv fn dash_stage_name(phase: str) -> str {
-    match phase { "shown" => "to try", "in-review" => "in review", _ => phase.clone() }
+    match phase { "shown" => "ready to try", "in-review" => "in review", "landed" => "merged", "done" => "completed", _ => phase.clone() }
 }
 
 priv fn dash_finish(row: str) -> str {
@@ -482,7 +489,7 @@ priv fn dash_finish(row: str) -> str {
 
 priv fn dash_ready(row: str) -> str {
     match dash_finish(row) {
-        "pr-review" => "Review-ready", "pr-draft" => "Draft open", _ => "Ready to land"
+        "pr-review" => "Ready for review", "pr-draft" => "Draft open", _ => "Ready to merge"
     }
 }
 
@@ -516,7 +523,7 @@ priv fn dash_pr(url: str) -> str {
 priv fn dash_layers(row: str, state: str) -> str {
     let layers = items(get(row,"layers"))
     if layers.is_empty() { return "" }
-    let title = if layers.len() == 1 { "Layer" } else { "${layers.len()} layers, bottom first" }
+    let title = if layers.len() == 1 { "Branch" } else { "Branch order · base first (${layers.len()})" }
     let out = "<div class=\"layers\"><p class=\"note-label\">$title</p><ol>"
     for layer in layers {
         let id = txt(layer,"id")
@@ -585,11 +592,11 @@ priv fn dash_blockers(row: str, state: str, owners: Map<str,str>, rows: Map<str,
         let block = find_id(get(d,"blocks"),key)
         if block == "" { continue }
         let label = match txt(d,"status") {
-            "open" => "Decision", "untriaged" => "Untriaged ask", _ => if dash_held(d) { "Held bounce" } else { "" }
+            "open" => "Decision", "untriaged" => "Awaiting coordinator review", _ => if dash_held(d) { "Waiting for a revised question" } else { "" }
         }
         if label == "" { continue }
         let phase = txt(block,"phase")
-        let reason = dash_reason("$label · blocks $phase",txt(d,"id"),txt(d,"question"))
+        let reason = dash_reason("$label · blocks ${dash_phase_label(phase)}",txt(d,"id"),txt(d,"question"))
         if dash_halts(phase) { reasons.stops.push(reason) } else { reasons.waits.push(reason) }
     }
     for dep in items(get(row,"blockedBy")) {
@@ -640,7 +647,7 @@ priv fn dash_blockers(row: str, state: str, owners: Map<str,str>, rows: Map<str,
 priv fn dash_block_list(body: str, waits: bool) -> str {
     if body == "" { return "" }
     let cls = if waits { "blocker waits" } else { "blocker" }
-    let label = if waits { "Waits on" } else { "Blocked by" }
+    let label = if waits { "Waiting for" } else { "Blocked by" }
     let mark = if waits { "waits" } else { "blocked" }
     "<div class=\"$cls\"><p class=\"blocker-label\">${dash_icon(mark)}$label</p><ul>$body</ul></div>"
 }
@@ -655,7 +662,7 @@ priv fn dash_now(row: str, state: str, assessment: str) -> str {
             if txt(entry,"id") == key && !kinds.contains(kind) { kinds.insert(kind,txt(entry,"text")) }
         }
     }
-    if kinds.contains("approval") { return "$owner waits on an approval in its thread." }
+    if kinds.contains("approval") { return "$owner is waiting for approval in its thread." }
     if kinds.contains("running") { return "$owner is working." }
     let halts: Vec<str> = []
     let later: Vec<str> = []
@@ -667,36 +674,36 @@ priv fn dash_now(row: str, state: str, assessment: str) -> str {
         if txt(d,"status") != "open" { continue }
         if dash_halts(txt(block,"phase")) { halts.push(txt(d,"id")) } else { later.push(txt(d,"id")) }
     }
-    if kinds.contains("provisional start") { return "Ready to start provisionally on ${std.text.join(halts,", ")}'s recommended option." }
-    if !halts.is_empty() { return "Held until you answer ${std.text.join(halts,", ")}." }
-    if kinds.contains("dependency") { return "Waits for ${std.text.join(dash_dependencies(state,row),", ")} to finish first." }
+    if kinds.contains("provisional start") { return "Work can start using the recommendation for ${std.text.join(halts,", ")} while you decide." }
+    if !halts.is_empty() { return "Waiting for your answer to ${std.text.join(halts,", ")}." }
+    if kinds.contains("dependency") { return "Waiting for ${std.text.join(dash_dependencies(state,row),", ")} to finish." }
     if kinds.contains("blocked") { return "Blocked: ${txt(row,"blocked")}" }
-    if kinds.contains("wait") { return "Waits on ${kinds.get("wait") ?? ""}." }
+    if kinds.contains("wait") { return "Waiting for ${kinds.get("wait") ?? ""}." }
     for kind in ["idle owner","orphan"] {
         if kinds.contains(kind) { return "${kinds.get(kind) ?? ""}." }
     }
-    if !later.is_empty() { return "Waits on your answer to ${std.text.join(later,", ")}." }
-    if !held.is_empty() { return "Held pending owner re-ask for ${std.text.join(held,", ")}." }
-    if kinds.contains("release") { return "Ready to land once the coordinator releases it." }
+    if !later.is_empty() { return "Waiting for your answer to ${std.text.join(later,", ")}." }
+    if !held.is_empty() { return "The agent needs to revise ${std.text.join(held,", ")}." }
+    if kinds.contains("release") { return "Ready to merge once the coordinator gives the go-ahead." }
     for landing in items(get(state,"landings")) {
         let phase = txt(landing,"state")
         if phase != "released" && phase != "submitted" && phase != "cancelling" { continue }
         for id in items(get(landing,"work")) {
-            if unquote(id) == key { return "Landing ${txt(landing,"id")} is $phase; ${txt(landing,"lander")} lands it." }
+            if unquote(id) == key { return "Merge ${txt(landing,"id")} · $phase · ${txt(landing,"lander")}" }
         }
     }
     if kinds.contains("start") { return "Ready to start." }
     let phase = txt(row,"state")
     if phase == "unknown" {
-        return if txt(row,"unknownReason") == "" { "Its state could not be read." } else { txt(row,"unknownReason") }
+        return if txt(row,"unknownReason") == "" { "Status unavailable." } else { txt(row,"unknownReason") }
     }
-    if phase == "planned" && get(row,"required") == "false" { return "Proposed, outside the committed scope." }
+    if phase == "planned" && get(row,"required") == "false" { return "Proposed work outside the current plan." }
     if phase == "ready" && dash_finish(row) != "land" {
-        return if dash_finish(row) == "pr-review" { "At its finish line: review-ready." } else { "At its finish line: draft open." }
+        return if dash_finish(row) == "pr-review" { "The pull request is ready for review." } else { "The draft pull request is open." }
     }
     match phase {
-        "planned" => "Not started.", "building" => "Building.", "shown" => "Shown; waits on your merge, changes, or scrap choice.",
-        "in-review" => "In review.", "ready" => "Ready.", "landed" => "Landed.", "done" => "Done.", _ => "Scrapped."
+        "planned" => "Not started.", "building" => "Building.", "shown" => "Ready to try. Choose whether to merge, request changes or discard the work.",
+        "in-review" => "In review.", "ready" => "Ready.", "landed" => "Merged.", "done" => "Completed.", _ => "Scrapped."
     }
 }
 
@@ -706,9 +713,9 @@ priv fn dash_live(row: str) -> str {
     let seen = if get(owner,"session") != "" { get(owner,"seen") } else { "" }
     let phase = if seen == "" { "unknown" } else { txt(seen,"state") }
     let label = match phase {
-        "running" => "Owner running", "idle" => "Owner idle", _ => "Owner thread unreadable"
+        "running" => "Agent running", "idle" => "Agent idle", _ => "Agent thread unavailable"
     }
-    if seen == "" { label = if get(owner,"session") != "" { "Owner not observed yet" } else { "Owner state unknown" } }
+    if seen == "" { label = if get(owner,"session") != "" { "Agent status not checked yet" } else { "Agent status unknown" } }
     let since = if phase == "unknown" { "since" } else { "seen" }
     let observed = if seen == "" { "" } else { " · $since ${dash_time(txt(seen,"at"),"relative")}" }
     "<p class=\"live ${esc(phase)}\"><span class=\"live-dot\" aria-hidden=\"true\"></span><span>$label$observed</span></p>"
@@ -727,15 +734,15 @@ priv fn dash_work_card(row: str, state: str, assessment: str, reasons: DashBlock
     let tags = ""
     if txt(row,"kind") == "support" { tags.push("<span class=\"tag\">Support</span>") }
     if txt(row,"kind") == "follow-up" { tags.push("<span class=\"tag\">Follow-up</span>") }
-    if get(row,"required") == "false" { tags.push("<span class=\"tag\">Proposed · outside committed scope</span>") }
+    if get(row,"required") == "false" { tags.push("<span class=\"tag\">Proposed · outside the plan</span>") }
     for ticket in items(get(row,"tickets")) { tags.push(dash_link(txt(ticket,"url"),esc(txt(ticket,"label")),"ticket")) }
     if tags != "" { out.push("<p class=\"tags\">$tags</p>") }
     out.push("<h4 id=\"work-$key\" class=\"work-title\">${dash_prose(txt(row,"title"))}</h4><div class=\"now\"><p class=\"now-text\">${dash_prose(dash_now(row,state,assessment))}</p>${dash_live(row)}</div>")
     if txt(row,"description") != "" { out.push("<p class=\"work-description\">${dash_prose(txt(row,"description"))}</p>") }
     let finish = txt(row,"finishLine")
     if finish != "" {
-        let label = match finish { "land" => "Land", "try" => "Try", "pr-review" => "Review-ready PR", _ => "Draft PR" }
-        if dash_finish(row) != finish { label.push(" → Try while provisional") }
+        let label = match finish { "land" => "Merge", "try" => "Preview", "pr-review" => "PR ready for review", _ => "Draft PR" }
+        if dash_finish(row) != finish { label.push(" → Preview while provisional") }
         out.push("<p class=\"finish\">${dash_icon("finish")}<span><span class=\"fact-label\">Finish line</span> $label</span></p>")
     }
     if txt(row,"unknownReason") != "" { out.push("<p class=\"state-note\">${dash_icon("unknown")}${dash_prose(txt(row,"unknownReason"))}</p>") }
@@ -743,11 +750,11 @@ priv fn dash_work_card(row: str, state: str, assessment: str, reasons: DashBlock
     out.push(dash_block_list(reasons.waits,true))
     out.push(dash_results(row))
     if provisional != "" {
-        out.push("<div class=\"provisional-note\"><p class=\"note-label\">${dash_icon("provisional")}Provisional</p><p><strong>Rests on</strong> ${dash_prose(txt(provisional,"basis"))}</p><p><strong>Clears when</strong> ${dash_prose(txt(provisional,"clears"))}</p><p class=\"note-rule\">It never lands while provisional.</p></div>")
+        out.push("<div class=\"provisional-note\"><p class=\"note-label\">${dash_icon("provisional")}Provisional</p><p><strong>Based on</strong> ${dash_prose(txt(provisional,"basis"))}</p><p><strong>No longer provisional when</strong> ${dash_prose(txt(provisional,"clears"))}</p><p class=\"note-rule\">This can’t merge while it’s provisional.</p></div>")
     }
     out.push(dash_layers(row,state))
     if txt(row,"origin") != "" || !items(get(row,"evidence")).is_empty() {
-        out.push("<details class=\"work-context\"><summary class=\"section-toggle\" id=\"toggle-evidence-$key\">Evidence and history</summary><div class=\"section-body\">")
+        out.push("<details class=\"work-context\"><summary class=\"section-toggle\" id=\"toggle-evidence-$key\">Links and history</summary><div class=\"section-body\">")
         if txt(row,"origin") != "" { out.push("<p><strong>Origin</strong> ${dash_prose(txt(row,"origin"))}</p>") }
         out.push(dash_links(row,"evidence"))
         out.push("</div></details>")
@@ -769,7 +776,7 @@ priv fn dash_plural(n: u64, word: str) -> str {
 
 priv fn dash_board(state: str, assessment: str) -> str {
     let work = items(get(state,"work"))
-    if work.is_empty() { return "<p class=\"empty\">No work recorded yet.</p>" }
+    if work.is_empty() { return "<p class=\"empty\">No work yet.</p>" }
     let owners = Map.new<str,str>()
     let rows = Map.new<str,str>()
     for row in work {
@@ -811,7 +818,7 @@ priv fn dash_board(state: str, assessment: str) -> str {
     if finished > 0 {
         stages.push(dash_section("stage-finished","Finished",finished,"<div class=\"section-body stage-cards\">$complete</div>","finished","",true))
     }
-    let tally = "${dash_plural(work.len()-support,"outcome")} · $landed landed"
+    let tally = "${dash_plural(work.len()-support,"outcome")} · $landed merged"
     if support > 0 { tally.push(" · ${dash_plural(support,"support task")}") }
     "<div class=\"overview\"><p class=\"work-count\">$tally</p><div class=\"progress\" role=\"img\" aria-label=\"${std.text.join(summary,", ")}\">$bar</div></div><div class=\"stage-board\">$stages</div>"
 }
@@ -819,17 +826,17 @@ priv fn dash_board(state: str, assessment: str) -> str {
 priv fn dash_health(state: str, assessment: str, oldest: str) -> str {
     let verdict = txt(assessment,"verdict")
     let title = match verdict {
-        "runnable" => "Runnable", "working" => "Working", "waiting" => "Waiting", _ => "Done"
+        "runnable" => "Ready to continue", "working" => "Working", "waiting" => "Waiting", _ => "Done"
     }
     let note = match verdict {
-        "runnable" => "The coordinator has work to act on now.",
-        "working" => "Owners are working; the coordinator waits on them.",
-        "waiting" => "Everything left waits on you or on an outside event.",
-        _ => "Every outcome is at its finish line."
+        "runnable" => "The coordinator can take the next step.",
+        "working" => "Agents are working. The coordinator is waiting for their updates.",
+        "waiting" => "Work can continue after a decision or an outside event.",
+        _ => "No work remains on this plan."
     }
-    let out = "<section class=\"health card ${esc(verdict)}\" aria-labelledby=\"health-heading\"><div class=\"health-top\"><h2 id=\"health-heading\" class=\"verdict\">${dash_icon(verdict)}<span class=\"sr-only\">Program </span>$title</h2><p class=\"verdict-note\">$note</p></div><dl class=\"tallies\">"
+    let out = "<section class=\"health card ${esc(verdict)}\" aria-labelledby=\"health-heading\"><div class=\"health-top\"><h2 id=\"health-heading\" class=\"verdict\">${dash_icon(verdict)}<span class=\"sr-only\">Project status · </span>$title</h2><p class=\"verdict-note\">$note</p></div><dl class=\"tallies\">"
     for key in ["running","idle","start","land"] {
-        let label = match key { "running" => "Running", "idle" => "Idle, owing work", "start" => "Ready to start", _ => "Ready to land" }
+        let label = match key { "running" => "Running", "idle" => "Idle with work", "start" => "Ready to start", _ => "Ready to merge" }
         let kind = match key { "idle" => "idle owner", "start" => "start", _ => "release" }
         let count: u64 = 0
         if key == "running" { count = items(get(assessment,"working")).len() }
@@ -845,7 +852,7 @@ priv fn dash_health(state: str, assessment: str, oldest: str) -> str {
     if oldest == "" { out.push("Inbox</span> Empty") }
     else {
         let id = txt(oldest,"id")
-        out.push("Oldest Inbox item</span> <a href=\"#decision-${dash_hex(id)}\">${esc(id)}</a>, asked ${dash_time(txt(oldest,"date"),"relative")}")
+        out.push("Oldest open question</span> <a href=\"#decision-${dash_hex(id)}\">${esc(id)}</a>, asked ${dash_time(txt(oldest,"date"),"relative")}")
     }
     out.push("</span></p><p class=\"health-line\">${dash_icon("next")}<span><span class=\"fact-label\">Next</span> ${dash_prose(txt(state,"next"))}</span></p></div></section>")
     out
@@ -865,7 +872,7 @@ pub fn render(state: str, root: str, folder: str, head: str, at: str) -> str nee
     }
     let title = esc(txt(state,"title"))
     let out = "<header class=\"masthead\"><p class=\"eyebrow\"><span>Coordinator</span>"
-    if get(state,"demo") == "true" { out.push("<span class=\"demo\" title=\"Fictional work, not live project status.\">Illustrative example</span>") }
+    if get(state,"demo") == "true" { out.push("<span class=\"demo\" title=\"This page uses sample data.\">Sample project</span>") }
     out.push("</p><h1>$title</h1><p class=\"goal\">${dash_prose(txt(state,"goal"))}</p><div class=\"facts\">")
     if txt(state,"finishLine") != "" {
         out.push("<p class=\"fact\">${dash_icon("finish")}<span><span class=\"fact-label\">Finish line</span> ${dash_prose(txt(state,"finishLine"))}</span></p>")
@@ -876,7 +883,7 @@ pub fn render(state: str, root: str, folder: str, head: str, at: str) -> str nee
     out.push("</div></header>")
     out.push(dash_health(state,assessment,oldest))
     let tone = if count == 0 { "" } else { " attention" }
-    out.push("<nav class=\"navigation\" aria-label=\"Program views\"><div class=\"tabs\" role=\"tablist\" aria-label=\"Command center\"><button id=\"needs-tab\" role=\"tab\" aria-selected=\"true\" aria-controls=\"needs-panel\" tabindex=\"0\">Inbox <span class=\"count-pill$tone\">$count</span></button>")
+    out.push("<nav class=\"navigation\" aria-label=\"Project views\"><div class=\"tabs\" role=\"tablist\" aria-label=\"Coordinator views\"><button id=\"needs-tab\" role=\"tab\" aria-selected=\"true\" aria-controls=\"needs-panel\" tabindex=\"0\">Inbox <span class=\"count-pill$tone\">$count</span></button>")
     out.push("<button id=\"work-tab\" role=\"tab\" aria-selected=\"false\" aria-controls=\"work-panel\" tabindex=\"-1\">Work <span class=\"count-pill\">${items(get(state,"work")).len()}</span></button></div></nav>")
     out.push("<section id=\"needs-panel\" role=\"tabpanel\" aria-labelledby=\"needs-tab\" tabindex=\"0\"><h2 class=\"sr-only\">Inbox</h2>${dash_inbox(state)}</section>")
     out.push("<section id=\"work-panel\" role=\"tabpanel\" aria-labelledby=\"work-tab\" tabindex=\"0\" hidden><h2 class=\"sr-only\">Work</h2>${dash_board(state,assessment)}</section>")

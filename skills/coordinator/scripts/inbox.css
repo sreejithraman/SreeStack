@@ -80,7 +80,7 @@ time{font-variant-numeric:var(--numbers)}
 .review{--tone:var(--review);--fill-tone:var(--review-fill)}
 .active,.shared{--tone:var(--active)}
 .finished{--tone:var(--finished)}
-.waiting{--tone:var(--waiting)}
+.waiting,.planned{--tone:var(--waiting)}
 .blocked{--tone:var(--blocked)}
 
 /* Primitives */
@@ -213,7 +213,7 @@ dialog .row button{min-width:var(--tap)}
 .hero{min-height:var(--tap);margin-bottom:var(--space-4)}
 .group{font-size:var(--title);letter-spacing:-.025em;margin:var(--space-8) 0 var(--space-3)}
 .group h2{font-size:inherit}
-.group+.summary{margin:-6px 0 var(--space-3)}
+.group+.summary,.hero+.summary{margin:-6px 0 var(--space-3)}
 .accept-all{justify-self:start;max-width:100%;margin-top:var(--space-1);color:var(--active);font-size:15px;text-align:left}
 .message{display:flex;gap:var(--space-4);align-items:center;color:inherit;text-decoration:none}
 .message>div{flex:1;min-width:0}
@@ -472,6 +472,9 @@ section h3{flex:1;min-width:0}
   .choice :is(small,em){grid-column:1}
   .choice:has(.gallery) .recommended{width:100%}
   .actions .primary{flex:1 0 100%}
+}
+@media(max-width:384px){
+  #scope>button{padding-inline:2px;gap:4px}
 }
 @media(max-width:360px){
   h1 a>span{display:none}

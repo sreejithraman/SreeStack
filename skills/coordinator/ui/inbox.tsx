@@ -2,6 +2,9 @@ import { Fragment, useLayoutEffect, useState, type ReactNode } from 'react'
 import { messageURL, navigate, queueName, suffix } from './routes'
 import {
   workRole,
+  answerFor,
+  confirmsInT3,
+  workLabel,
   complete,
   Evidence,
   Heading,
@@ -72,9 +75,23 @@ function Projects({ projects }: { projects: Project[] }) {
   )
 }
 
-const inboxFilters = new Map<string, string>()
+const filterLabels = {
+  All: 'All',
+  'To decide': 'Needs you',
+  'To read': 'Finished',
+  Working: 'In progress',
+  Handled: 'Applied',
+}
+type InboxFilter = keyof typeof filterLabels
+const inboxFilters = new Map<string, InboxFilter>()
 
-export function Home({ lists, project, selected, offer }: Scope & { lists: Lists; offer: ReactNode }) {
+export function Home({
+  lists,
+  project,
+  selected,
+  offer,
+  current,
+}: Scope & { lists: Lists; offer: ReactNode; current: boolean }) {
   const scope = location.hash || '#inbox'
   const [filter, setFilter] = useState(inboxFilters.get(scope) ?? 'All')
   const missed = lists.Progress.flatMap((p) => (p.undelivered || []).map((r) => ({ p, r })))
@@ -82,15 +99,32 @@ export function Home({ lists, project, selected, offer }: Scope & { lists: Lists
   for (const entry of lists.Inbox) groups[queueName(entry)].push(entry)
   const { open, later, confirm, sent } = groups
   const messages = (list: Entry[]) => <Messages list={list} project={project} selected={selected} />
-  const heading = open.length
-    ? 'Needs you'
-    : confirm.length
-      ? 'Confirm in T3'
-      : sent.length
-        ? 'Waiting for T3'
-        : later.length
-          ? 'No new decisions'
-          : 'No decisions waiting'
+  const queued = sent.filter(({ d }) => !answerFor(d)?.sent)
+  const answeredTitle = queued.length
+    ? 'Answered'
+    : sent.length === 1
+      ? 'Answer received'
+      : 'Answers received'
+  const receipt = queued.some(({ d }) => confirmsInT3(d))
+    ? 'No action yet. Confirm marked answers in T3 after delivery.'
+    : queued.length
+      ? 'No need to resend. Delivery to T3 is pending.'
+      : 'The coordinator will ask if anything else comes up.'
+  const confirmTitle = confirm.length === 1 ? 'Confirm your answer' : 'Confirm your answers'
+  function heading() {
+    if (open.length) return 'Needs you'
+    if (confirm.length) return confirmTitle
+    if (missed.length) return 'Check undelivered replies'
+    if (
+      lists.Progress.some((p) =>
+        [...p.decisions, ...p.work].some((item) => item.replies?.some((r) => !r.sent))
+      )
+    )
+      return 'Waiting for delivery'
+    if (later.length) return 'No new decisions'
+    if (!current) return 'Inbox'
+    return sent.length ? 'You’re caught up' : 'No decisions waiting'
+  }
   const projects: Project[] = []
   const other: Project[] = []
   for (const p of lists.Progress) {
@@ -106,7 +140,7 @@ export function Home({ lists, project, selected, offer }: Scope & { lists: Lists
   const visible = history.filter(({ d }) => Boolean(d.applied) === (filter === 'Handled'))
   const filters = (
     <div className="filters triage" role="group" aria-label="Inbox filters">
-      {['All', 'To decide', 'To read', 'Working', 'Handled'].map((label) => (
+      {(Object.keys(filterLabels) as InboxFilter[]).map((label) => (
         <button
           key={label}
           data-queue={label}
@@ -116,7 +150,7 @@ export function Home({ lists, project, selected, offer }: Scope & { lists: Lists
             setFilter(label)
           }}
         >
-          {label}
+          {filterLabels[label]}
         </button>
       ))}
     </div>
@@ -125,11 +159,11 @@ export function Home({ lists, project, selected, offer }: Scope & { lists: Lists
     return (
       <>
         {filters}
-        <h2>To read</h2>
+        <h2>Optional review</h2>
         {lists.Review.length ? (
           <Batches batches={lists.Review} project={project} />
         ) : (
-          <p className="context">No unread changes.</p>
+          <p className="context">No completed changes to review.</p>
         )}
       </>
     )
@@ -137,7 +171,7 @@ export function Home({ lists, project, selected, offer }: Scope & { lists: Lists
     return (
       <>
         {filters}
-        <h2>{filter}</h2>
+        <h2>{filter === 'Handled' ? 'Applied decisions' : 'In progress'}</h2>
         {filter === 'Working' && (
           <>
             {messages(sent)}
@@ -152,7 +186,9 @@ export function Home({ lists, project, selected, offer }: Scope & { lists: Lists
           <HistoryRow key={JSON.stringify([p.name, d.date, d.question, i])} p={p} d={d} />
         ))}
         {!visible.length && (filter === 'Handled' || !(sent.length + active.length)) && (
-          <p className="context">No items here yet.</p>
+          <p className="context">
+            {filter === 'Handled' ? 'No decisions applied yet.' : 'Nothing in progress.'}
+          </p>
         )}
       </>
     )
@@ -173,10 +209,10 @@ export function Home({ lists, project, selected, offer }: Scope & { lists: Lists
         </details>
       )}
       <div className="row hero">
-        <h2>{heading}</h2>
+        <h2>{heading()}</h2>
         {open.length > 0 && (
           <button className="primary" onClick={() => navigate(messageURL(open[0].id, project))}>
-            Review {open.length}
+            Answer {open.length}
             <Icon name="arrow" />
           </button>
         )}
@@ -189,8 +225,12 @@ export function Home({ lists, project, selected, offer }: Scope & { lists: Lists
       )}
       {confirm.length > 0 && (
         <>
-          {open.length > 0 && <h2 className="group">Confirm in T3</h2>}
-          <p className="summary">Your answers reached T3. These actions are still on hold.</p>
+          {open.length > 0 && <h2 className="group">{confirmTitle}</h2>}
+          <p className="summary">
+            {confirm.length === 1
+              ? 'Your answer won’t take effect until you confirm it in T3.'
+              : 'These answers won’t take effect until you confirm them in T3.'}
+          </p>
           {messages(confirm)}
         </>
       )}
@@ -204,7 +244,8 @@ export function Home({ lists, project, selected, offer }: Scope & { lists: Lists
         <>
           {sent.length > 0 && (
             <>
-              {(open.length > 0 || confirm.length > 0) && <h2 className="group">Waiting for T3</h2>}
+              <h2 className="group">{answeredTitle}</h2>
+              <p className="summary">{receipt}</p>
               {messages(sent)}
             </>
           )}
@@ -263,7 +304,7 @@ function HistoryRow({ p, d }: { p: Project; d: RecordItem }) {
           w && (
             <div className="decision-result" key={id}>
               <strong>
-                {w.title} · {w.state}
+                {w.title} · {workLabel(p, w)}
               </strong>
               {complete(w) && (
                 <>
@@ -276,7 +317,7 @@ function HistoryRow({ p, d }: { p: Project; d: RecordItem }) {
         )
       })}
       <small>
-        {authorOf(d)} · {d.applied ? 'Applied' : 'Awaiting application'} · Asked{' '}
+        {authorOf(d)} · {d.applied ? 'Applied' : 'Not yet applied'} · Asked{' '}
         {decisionTime(d.date).toLocaleDateString(undefined, {
           month: 'short',
           day: 'numeric',
@@ -288,12 +329,12 @@ function HistoryRow({ p, d }: { p: Project; d: RecordItem }) {
           <textarea
             readOnly
             value={d.reopen}
-            aria-label="Copy this request into T3"
+            aria-label="Copy this request and paste it in T3"
             ref={(field) => field?.select()}
           />
         ) : (
           <button onClick={reopen}>
-            {copy === 'copied' ? 'Copied · paste in T3' : 'Copy to reopen in T3'}
+            {copy === 'copied' ? 'Copied · paste in T3 to reopen' : 'Copy to reopen in T3'}
           </button>
         ))}
     </div>
@@ -317,7 +358,7 @@ export function Browse({
   useLayoutEffect(() => {
     filters.set(scope, { search, author })
   }, [scope, search, author])
-  const placeholder = historyOnly ? 'Find a decision or answer' : 'Find a project, decision or update'
+  const placeholder = historyOnly ? 'Find a decision or answer' : 'Search projects and decisions'
   const query = search.trim().toLowerCase()
   const has = (...terms: unknown[]) => terms.join(' ').toLowerCase().includes(query)
   const asks = historyOnly
@@ -363,7 +404,9 @@ export function Browse({
           <HistoryRow key={JSON.stringify([p.name, index, d.reopen])} p={p} d={d} />
         ))}
         {!asks.length && !projects.length && !batches.length && !records.length && (
-          <p className="summary">{search ? 'No matches' : 'No decisions yet'}</p>
+          <p className="summary">
+            {search ? 'No matches' : historyOnly ? 'No past decisions' : 'Nothing to search yet'}
+          </p>
         )}
       </div>
     </>

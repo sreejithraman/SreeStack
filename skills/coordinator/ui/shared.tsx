@@ -83,7 +83,7 @@ export function ImageViewer({ children }: { children: ReactNode }) {
   useLayoutEffect(() => {
     if (photo) dialog.current?.showModal()
   }, [photo])
-  const caption = photo?.caption || 'Evidence'
+  const caption = photo?.caption || 'Image'
   return (
     <OpenImage.Provider value={setPhoto}>
       <dialog
@@ -101,7 +101,10 @@ export function ImageViewer({ children }: { children: ReactNode }) {
               <p>{caption}</p>
               <Control label="Close image" symbol="close" onClick={() => dialog.current?.close()} />
             </div>
-            <button aria-label="Toggle original size" onClick={() => setActual((value) => !value)}>
+            <button
+              aria-label={actual ? 'Fit image to screen' : 'Show original size'}
+              onClick={() => setActual((value) => !value)}
+            >
               <img src={mediaUrl(photo)} alt={caption} />
             </button>
           </>
@@ -129,7 +132,7 @@ function MediaFigure({ media, bare = false }: { media: Media; bare?: boolean }) 
         />
       ) : (
         <button aria-label={'Expand ' + (media.caption || 'image')} onClick={() => open(media)}>
-          <img loading="lazy" src={mediaUrl(media)} alt={media.caption || 'Evidence'} />
+          <img loading="lazy" src={mediaUrl(media)} alt={media.caption || 'Image'} />
         </button>
       )}
       {media.caption && !bare && <figcaption>{media.caption}</figcaption>}
@@ -153,7 +156,7 @@ export function ChangeLink({ layer }: { layer: Layer }) {
       target="_blank"
       rel="noreferrer"
     >
-      {github ? 'View diff' : 'Open PR'} · {layer.id} · {layer.status}
+      {github ? 'View changes' : 'Open PR'} · {layer.id} · {layer.status}
       <Icon name="link" />
     </a>
   )
@@ -162,7 +165,7 @@ export function ChangeLink({ layer }: { layer: Layer }) {
 function Patch({ diff }: { diff: string }) {
   return (
     <details className="patch">
-      <summary>Attached diff</summary>
+      <summary>Code changes</summary>
       <pre tabIndex={0}>
         {diff.split('\n').map((line, index) => {
           const style = line.startsWith('+') ? 'add' : line.startsWith('-') ? 'remove' : ''
@@ -229,7 +232,7 @@ export function ReviewEvidence({ work }: { work: Work }) {
       <More item={{ links: links.filter((link) => !previews.includes(link)) }} inline />
       {!!work.layers?.length && (
         <details className="review-code">
-          <summary>Pull requests and diffs</summary>
+          <summary>Pull requests and changes</summary>
           {work.layers.map((layer) => (
             <ChangeLink key={layer.id} layer={layer} />
           ))}
@@ -272,10 +275,24 @@ export function optionMedia(d: Decision, option: Option) {
   return file ? d.media?.find((media) => media.file === file) : undefined
 }
 
+export const deliveryLabel = (sent: boolean) => (sent ? 'Delivered to T3' : 'Saved · waiting for delivery')
 export const answerFor = (d: Decision) => d.replies?.findLast((reply) => reply.action === 'answer')
+export function confirmationFor(d: Decision, choice?: string) {
+  if (d.blocks?.some((b) => b.phase === 'landing')) return 'required'
+  if (!d.escalation) return 'none'
+  if (d.escalation.class !== 'product' || !d.options?.length) return 'required'
+  const answer = answerFor(d)
+  if (answer || choice !== undefined) {
+    const picks = d.options.filter((o) => o.label === (answer ? answer.text : choice))
+    return picks.length === 1 && picks[0].reversible ? 'none' : 'required'
+  }
+  if (d.options.every((o) => o.reversible)) return 'none'
+  return d.options.some((o) => o.reversible) ? 'some' : 'required'
+}
+export const confirmsInT3 = (d: Decision) => confirmationFor(d) !== 'none'
 export const needsUser = (d: Decision) => {
   const answer = answerFor(d)
-  return !answer || !!(d.escalation && answer.sent)
+  return !answer || !!(answer.sent && confirmsInT3(d))
 }
 export const decisionTime = (value: string) =>
   new Date(/^\d{4}-\d{2}-\d{2}$/.test(value) ? value + 'T00:00:00' : value)
@@ -351,11 +368,15 @@ export function MessageRow({ p, d, url, onClick, current, scoped }: MessageProps
         {pending ? (
           <>
             <p className="preview">{pending.text}</p>
-            {!pending.sent && <p className="pending">Waiting for T3 delivery</p>}
-            {!d.escalation && <p className="pending">Confirm reserved actions in T3</p>}
+            {!pending.sent && (
+              <p className="pending">
+                {deliveryLabel(false)}
+                {confirmsInT3(d) && ' · T3 confirmation required'}
+              </p>
+            )}
           </>
         ) : suggestion ? (
-          <p className="preview">Suggested: {suggestion}</p>
+          <p className="preview">Recommended · {suggestion}</p>
         ) : (
           lead && <p className="preview">{lead}</p>
         )}
@@ -370,7 +391,11 @@ export function MessageRow({ p, d, url, onClick, current, scoped }: MessageProps
               </time>
             )
           )}
-          {!!d.blocks?.length && <span className="blocks">Blocks {d.blocks.length}</span>}
+          {!!d.blocks?.length && (
+            <span className="blocks">
+              Affects {d.blocks.length} {d.blocks.length === 1 ? 'task' : 'tasks'}
+            </span>
+          )}
         </div>
       </div>
       {photo ? (
@@ -389,16 +414,22 @@ const roles: Record<string, { icon: string; label: string }> = {
   active: { icon: 'active', label: 'In progress' },
   finished: { icon: 'check', label: 'Completed' },
   waiting: { icon: 'dot', label: 'Waiting' },
+  planned: { icon: 'dot', label: 'Planned' },
   blocked: { icon: 'blocked', label: 'Blocked' },
 }
 
 export const complete = (w: Work) => w.state === 'done' || w.state === 'landed'
 
+const stuck = (w: Work) => (w.state === 'planned' ? !!w.failing : !complete(w) && !!w.blocked)
+const obstacle = (w: Work) =>
+  w.failing && w.state === 'planned' ? ['Start failed', w.blocked].filter(Boolean).join(' · ') : w.blocked
+
 export function workRole(w: Work) {
   if (complete(w)) return 'finished'
   if (w.held) return 'decision'
-  if (w.blocked) return 'blocked'
+  if (stuck(w)) return 'blocked'
   if (w.blockedBy?.length) return 'waiting'
+  if (w.state === 'planned') return 'planned'
   if (w.state === 'shown') return 'shared'
   if (w.active ?? ['building', 'in-review', 'ready'].includes(w.state)) return 'active'
   return 'waiting'
@@ -409,11 +440,16 @@ const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1).
 const holdLabel = (decisions: Decision[]) => (decisions.some(needsUser) ? roles.decision.label : 'On hold')
 
 export function workLabel(p: Project, w: Work) {
+  if (w.state === 'scrapped') return 'Scrapped'
+  if (w.state === 'landed') return 'Merged'
   const role = workRole(w)
   if (role === 'decision') return holdLabel(p.decisions.filter((d) => d.blocks?.some((b) => b.id === w.id)))
-  if (role === 'waiting' && (w.blockedBy?.length || !['planned', 'unknown'].includes(w.state)))
-    return roles.waiting.label
-  return ['blocked', 'shared'].includes(role) ? roles[role].label : sentence(w.state)
+  if (
+    (role === 'active' && w.state !== 'building') ||
+    (role === 'waiting' && w.state === 'unknown' && !w.blockedBy?.length)
+  )
+    return sentence(w.state)
+  return roles[role].label
 }
 
 export function State({ role, text }: { role: string; text?: string }) {
@@ -425,12 +461,18 @@ export function State({ role, text }: { role: string; text?: string }) {
   )
 }
 
+export function Blocker({ w }: { w: Work }) {
+  const text = obstacle(w)
+  if (!text) return null
+  return <p className={stuck(w) ? 'reason blocked' : 'reason'}>{text}</p>
+}
+
 export function Hold({ p, w }: { p: Project; w: Work }) {
   const titles = w.blockedBy?.map((id) => p.work.find((x) => x.id === id)?.title || id)
   return (
     <>
-      {w.blocked && <p className="reason blocked">{w.blocked}</p>}
-      {!!titles?.length && <p className="reason">Waiting on {titles.join(', ')}</p>}
+      <Blocker w={w} />
+      {!!titles?.length && <p className="reason">Waiting for {titles.join(', ')}</p>}
     </>
   )
 }
@@ -444,6 +486,7 @@ export function totals(p: Project) {
     blocked: 0,
     held: 0,
     waiting: 0,
+    planned: 0,
     decisions: p.decisions.length,
     reviews: 0,
   }
@@ -467,10 +510,12 @@ export function Breakdown({ p, counts = totals(p) }: { p: Project; counts?: Retu
     [counts.blocked, 'blocked'],
     [counts.held, 'on hold'],
     [counts.waiting, 'waiting'],
+    [counts.planned, 'planned'],
   ]
     .filter(([n]) => n)
     .map((pair) => pair.join(' '))
     .join(' · ')
+  const idle = counts.waiting + counts.planned
   const segments = [
     ['finished', counts.done],
     ['shared', counts.shared],
@@ -482,7 +527,7 @@ export function Breakdown({ p, counts = totals(p) }: { p: Project; counts?: Retu
     <span className="breakdown">
       <span className="meter" aria-hidden="true">
         {segments.map(([role, n]) => n > 0 && <span key={role} className={role} style={{ flexGrow: n }} />)}
-        {counts.waiting > 0 && <span style={{ flexGrow: counts.waiting }} />}
+        {idle > 0 && <span style={{ flexGrow: idle }} />}
       </span>
       <strong>
         {counts.done} of {counts.total} completed
@@ -504,8 +549,17 @@ export function ProjectRow({ p, open }: { p: Project; open: () => void }) {
           ? 'shared'
           : counts.done && counts.done === counts.total
             ? 'finished'
-            : 'waiting'
-  const reason = p.work.find((w) => w.blocked)?.blocked
+            : counts.planned && !counts.waiting
+              ? 'planned'
+              : 'waiting'
+  const label =
+    role === 'decision'
+      ? holdLabel(p.decisions)
+      : role === 'planned' && counts.done
+        ? counts.planned + ' planned'
+        : undefined
+  const problem = p.work.find(stuck)
+  const reason = problem && obstacle(problem)
   return (
     <button className="drill" onClick={open}>
       <span>
@@ -514,7 +568,7 @@ export function ProjectRow({ p, open }: { p: Project; open: () => void }) {
             <ProjectIcon project={p} />
             <span>{p.title}</span>
           </b>
-          <State role={role} text={role === 'decision' ? holdLabel(p.decisions) : undefined} />
+          <State role={role} text={label} />
         </span>
         {!!counts.total && <Breakdown p={p} counts={counts} />}
         <span className={reason ? 'summary blocked' : 'summary'}>{reason || p.next || p.goal}</span>

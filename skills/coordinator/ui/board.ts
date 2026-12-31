@@ -61,8 +61,8 @@ async function save(payload: object, label: string) {
     if (!response.ok) {
       notify(
         (response.status === 409
-          ? 'Item changed. Nothing saved. Refresh and review again.'
-          : 'Could not save. Try again.') +
+          ? 'Nothing saved. Copy any draft, then refresh and try again.'
+          : 'Couldn’t save. Try again.') +
           ' · ' +
           label,
         true
@@ -71,7 +71,7 @@ async function save(payload: object, label: string) {
     }
     return true
   } catch {
-    notify('Save unconfirmed. Refresh to check · ' + label, true)
+    notify('We couldn’t tell if this saved. Refresh to check before trying again. · ' + label, true)
     return false
   } finally {
     update({ busy: false })
@@ -103,7 +103,7 @@ export const submit: Submit = async (p, action, items, text = '') => {
     const next = queues(project ? [project] : state.pages).Inbox.find((x) => queueName(x) === 'open')
     navigate(next ? messageURL(next.id, project) : inboxRoute() + suffix(project), true)
   }
-  acknowledge(stayed ? (action === 'seen' ? 'Marked reviewed · ' : 'Saved · ') + label : '')
+  acknowledge(stayed ? (action === 'seen' ? 'Marked as reviewed · ' : 'Saved · ') + label : '')
 }
 
 export function canAccept(entry: Entry) {
@@ -120,7 +120,7 @@ export async function accept(preview: Entry[], project?: Project) {
   const entries = new Map(queues(state.pages).Inbox.map((entry) => [laterKey(entry), entry]))
   const batch = preview.map((entry) => entries.get(laterKey(entry)))
   if (!batch.length || !batch.every((entry) => entry !== undefined) || !batch.every(canAccept)) {
-    notify('Selection changed. Nothing saved. Review again.')
+    notify('Your selection changed. Nothing saved. Check your choices again.')
     return
   }
   const route = location.hash

@@ -1,5 +1,5 @@
 import type { Entry, Lists, Project, Work } from './types'
-import { answerFor, complete } from './shared'
+import { answerFor, complete, confirmsInT3 } from './shared'
 
 export function navigate(url: string, replace = false) {
   if (replace) history.replaceState(null, '', url)
@@ -18,7 +18,7 @@ export function queues(programs: Project[]): Lists {
   const lists: Lists = { Inbox: [], Review: [], Progress: [] }
   for (const p of programs) {
     for (const d of p.decisions)
-      if (inboxRoute() !== '#confirm' || d.escalation)
+      if (inboxRoute() !== '#confirm' || confirmsInT3(d))
         lists.Inbox.push({ p, id: p.name + '/' + (d.id || d.key), d })
     const groups = new Map<string, Work[]>()
     for (const w of p.work.filter((w) => complete(w) && !w.seen)) {
@@ -78,6 +78,6 @@ export function laterChanged(key: string | null) {
 export const laterKey = ({ p, d }: Entry) => laterPrefix + p.name + '/' + d.key
 export function queueName(entry: Entry) {
   const answer = answerFor(entry.d)
-  if (answer) return answer.sent && entry.d.escalation ? 'confirm' : 'sent'
+  if (answer) return answer.sent && confirmsInT3(entry.d) ? 'confirm' : 'sent'
   return isLater(entry) ? 'later' : 'open'
 }

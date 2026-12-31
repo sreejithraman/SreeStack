@@ -340,10 +340,10 @@ details[open] > .section-toggle::after { rotate: 45deg; }
 </head>
 <body>
 <main><!--CONTENT--></main>
-<dialog class="viewer" aria-label="Picture">
-<div class="viewer-bar"><span class="viewer-count"></span><button type="button" class="viewer-close" aria-label="Close picture"><i class="icon" data-lucide="x" aria-hidden="true"></i></button></div>
+<dialog class="viewer" aria-label="Image viewer">
+<div class="viewer-bar"><span class="viewer-count"></span><button type="button" class="viewer-close" aria-label="Close image"><i class="icon" data-lucide="x" aria-hidden="true"></i></button></div>
 <figure><img alt=""><figcaption></figcaption></figure>
-<div class="viewer-nav"><button type="button" class="viewer-previous" aria-label="Previous picture"><i class="icon" data-lucide="chevron-left" aria-hidden="true"></i></button><button type="button" class="viewer-next" aria-label="Next picture"><i class="icon" data-lucide="chevron-right" aria-hidden="true"></i></button></div>
+<div class="viewer-nav"><button type="button" class="viewer-previous" aria-label="Previous image"><i class="icon" data-lucide="chevron-left" aria-hidden="true"></i></button><button type="button" class="viewer-next" aria-label="Next image"><i class="icon" data-lucide="chevron-right" aria-hidden="true"></i></button></div>
 </dialog>
 <script id="lucide-icons" async src="https://cdn.jsdelivr.net/npm/lucide@1.67.0/dist/umd/lucide.min.js" integrity="sha384-xrRF3kGz5GMZeUudxpTxrrjy0NRy/+U3dHY72SdMEgy9OsrO9x8mCw6DCD8m+jjS" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 <script>
@@ -446,7 +446,7 @@ function connectCopyButtons() {
         reset = setTimeout(() => { button.classList.remove('copied'); status.textContent = ''; }, 1800);
       } catch {
         status.classList.remove('sr-only');
-        status.textContent = 'Copy unavailable. Select the text below.';
+        status.textContent = 'Couldn’t copy. Copy the selected text below.';
         manual.value = button.dataset.prompt;
         manual.hidden = false;
         manual.focus();
@@ -463,10 +463,10 @@ function choosePick(choice) {
   const button = action.querySelector('.copy-prompt');
   button.dataset.prompt = choice.dataset.prompt;
   button.disabled = false;
-  button.setAttribute('aria-label', `Copy answer: ${choice.dataset.label}`);
+  button.setAttribute('aria-label', `Copy answer · ${choice.dataset.label}`);
   const manual = button.parentElement.querySelector('.manual-prompt');
   if (!manual.hidden) manual.value = choice.dataset.prompt;
-  manual.setAttribute('aria-label', `Prompt: ${button.getAttribute('aria-label')}`);
+  manual.setAttribute('aria-label', `Text to copy · ${button.getAttribute('aria-label')}`);
 }
 
 function connectPicks() {
