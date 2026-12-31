@@ -342,7 +342,7 @@ export function Covers({ group }: { group: Group }) {
   const { p, older } = group
   if (!older.length) return null
   return (
-    <details className="saved covers" data-group={reviewVersion(group)}>
+    <details className="saved covers" data-version={reviewVersion(group)}>
       <summary>
         Also covers {older.length} earlier {older.length === 1 ? 'result' : 'results'}
       </summary>

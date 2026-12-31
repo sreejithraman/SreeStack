@@ -13,7 +13,7 @@ import {
 } from './routes'
 import { clearDraft, hasOverride } from './details'
 import { recordActivity } from './work'
-import { reviewGroups, reviewVersion, swappedGroups } from './consolidate'
+import { reviewGroups, reviewVersion } from './consolidate'
 import type { Entry, Project, Submit } from './types'
 
 const desktop = matchMedia('(min-width:1080px)')
@@ -160,21 +160,19 @@ export async function load(force = false) {
     if (!res.ok) throw Error()
     const next: Project[] = await res.json()
     if (current.signal.aborted) return
-    const version = document.querySelector<HTMLElement>('.review-sheet')?.dataset.version
     if (!force && signature(next) !== signature(state.pages)) {
-      const groups = reviewGroups(next)
-      const incoming = new Set(groups.map(reviewVersion))
-      const combined = [...document.querySelectorAll<HTMLElement>('[data-group]')]
-        .filter((card) => card.checkVisibility())
-        .map((card) => card.dataset.group!)
-      const swapped = swappedGroups(combined, groups).length > 0
+      const incoming = new Set(reviewGroups(next).map(reviewVersion))
+      /* The open review and any combined card stay as shown until the user refreshes. */
+      const replaced = [...document.querySelectorAll<HTMLElement>('[data-version]')].some(
+        (card) => card.checkVisibility() && !incoming.has(card.dataset.version!)
+      )
       const editing =
         document.querySelector(
           'textarea:focus,input:focus,details[open]:not(.fold,.saved:has(.fold)),dialog[open]:not(.graph-full)'
         ) || [...document.querySelectorAll('video')].some((v) => !v.paused)
-      if ((version && !incoming.has(version)) || swapped || editing) {
+      if (replaced || editing) {
         const retained = reviewGroups(state.pages).map(reviewVersion)
-        update({ changed: new Set(retained.filter((key) => !incoming.has(key))), deferred: !!editing })
+        update({ changed: new Set(retained.filter((key) => !incoming.has(key))), deferred: true })
         return
       }
     }

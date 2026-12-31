@@ -68,10 +68,3 @@ export const groupWork = (groups: Group[]) => groups.flatMap(({ w, older }) => [
 /* Changes when any result on the card does, so an action never covers a version the user hasn't seen. */
 export const reviewVersion = ({ p, w, older }: Group) =>
   JSON.stringify([p.name, w.id, w.key, ...older.map((x) => x.key)])
-
-/* Combined cards that would keep their title but swap what is underneath. */
-export function swappedGroups(shown: string[], next: Group[]) {
-  const lead = (version: string) => JSON.stringify(JSON.parse(version).slice(0, 3))
-  const incoming = new Map(next.map(reviewVersion).map((version) => [lead(version), version]))
-  return shown.filter((version) => (incoming.get(lead(version)) ?? version) !== version)
-}
