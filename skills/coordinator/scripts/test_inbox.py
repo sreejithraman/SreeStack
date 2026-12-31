@@ -498,6 +498,8 @@ esac
         notice = (self.home / "notice").read_text()
         self.assertNotIn("Change the layout", notice)
         self.assertIn("cannot grant", notice)
+        self.assertIn("when Record an answer in decisions.md requires it", notice)
+        self.assertNotIn("Confirm reserved actions", notice)
         identity, sent = self.db.execute("SELECT id,sent FROM messages").fetchone()
         self.assertEqual(sent, 1)
         verify = ("inbox-sync", "verify", "project", identity)

@@ -89,6 +89,7 @@ function facts(w: Work) {
   return JSON.stringify([
     w.state,
     w.blocked,
+    w.failing,
     agentKey(a),
     a?.state,
     a?.approvals,

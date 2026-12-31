@@ -62,6 +62,7 @@ export interface Work extends RecordItem {
   state: string
   blocked?: string
   blockedBy?: string[]
+  failing?: boolean
   provisionalOn?: string[]
   active?: boolean
   held?: boolean

@@ -274,11 +274,13 @@ export function optionMedia(d: Decision, option: Option) {
 
 export const answerFor = (d: Decision) => d.replies?.findLast((reply) => reply.action === 'answer')
 export function confirmsInT3(d: Decision) {
+  if (d.blocks?.some((b) => b.phase === 'landing')) return true
   if (!d.escalation) return false
-  if (d.escalation.class !== 'product' || d.blocks?.some((b) => b.phase === 'landing')) return true
+  if (d.escalation.class !== 'product') return true
   const answer = answerFor(d)
-  const picks = answer ? d.options?.filter((o) => o.label === answer.text) : d.options
-  return !picks?.length || !picks.every((o) => o.reversible)
+  if (!answer) return !d.options?.length || !d.options.every((o) => o.reversible)
+  const picks = d.options?.filter((o) => o.label === answer.text) ?? []
+  return picks.length !== 1 || !picks[0].reversible
 }
 export const needsUser = (d: Decision) => {
   const answer = answerFor(d)
@@ -401,10 +403,12 @@ const roles: Record<string, { icon: string; label: string }> = {
 
 export const complete = (w: Work) => w.state === 'done' || w.state === 'landed'
 
+const stuck = (w: Work) => (w.state === 'planned' ? !!w.failing : !complete(w) && !!w.blocked)
+
 export function workRole(w: Work) {
   if (complete(w)) return 'finished'
   if (w.held) return 'decision'
-  if (w.blocked && w.state !== 'planned') return 'blocked'
+  if (stuck(w)) return 'blocked'
   if (w.blockedBy?.length) return 'waiting'
   if (w.state === 'planned') return 'planned'
   if (w.state === 'shown') return 'shared'
@@ -434,7 +438,7 @@ export function State({ role, text }: { role: string; text?: string }) {
 
 export function Blocker({ w }: { w: Work }) {
   if (!w.blocked) return null
-  return <p className={w.state === 'planned' ? 'reason' : 'reason blocked'}>{w.blocked}</p>
+  return <p className={stuck(w) ? 'reason blocked' : 'reason'}>{w.blocked}</p>
 }
 
 export function Hold({ p, w }: { p: Project; w: Work }) {
@@ -522,7 +526,7 @@ export function ProjectRow({ p, open }: { p: Project; open: () => void }) {
             : counts.planned && !counts.waiting
               ? 'planned'
               : 'waiting'
-  const reason = p.work.find((w) => workRole(w) === 'blocked')?.blocked
+  const reason = p.work.find((w) => stuck(w) && w.blocked)?.blocked
   return (
     <button className="drill" onClick={open}>
       <span>

@@ -2111,15 +2111,19 @@ class PrivateInboxTests(CommandCenterCase):
             card('Merge',{blocks:[{id:'w',phase:'landing'}]}),
             card('Final',{replies:[{action:'answer',sent:true,text:'Drop'}]}),
             card('Typed',{replies:[{action:'answer',sent:true,text:'Something else'}]}),
+            card('Twins',{options:[{label:'Keep',reversible:true},{label:'Keep',reversible:true}]}),
+            card('Unclassed',{escalation:undefined,blocks:[{id:'w',phase:'landing'}]}),
             card('Access',{escalation:{class:'access'}})]}]})
         """)
         rows = "[...document.querySelectorAll('.message h3')].map(h=>h.innerText)"
-        self.assertEqual(page.run("document.querySelector('#views .badge').firstChild.textContent"), '4')
-        self.assertIn('Needs T3 confirmation · 4', page.text())
-        self.assertEqual(page.run(rows), ['Merge?', 'Final?', 'Typed?', 'Access?', 'Start?', 'Look?'])
+        self.assertEqual(page.run("document.querySelector('#views .badge').firstChild.textContent"), '6')
+        self.assertIn('Needs T3 confirmation · 6', page.text())
+        self.assertEqual(page.run(rows), ['Merge?', 'Unclassed?', 'Final?', 'Typed?', 'Twins?', 'Access?', 'Start?', 'Look?'])
         self.assertIn('Nothing to do now', page.text())
         page.click('#focus-confirm')
-        self.assertEqual(page.run(rows), ['Merge?', 'Final?', 'Typed?', 'Access?'])
+        self.assertEqual(page.run(rows), ['Merge?', 'Unclassed?', 'Final?', 'Typed?', 'Twins?', 'Access?'])
+        page.run("[...document.querySelectorAll('.message')].find(m=>m.innerText.includes('Unclassed')).click()")
+        self.assertIn('Confirm this action in T3', page.text())
 
     def test_planned_work_stays_calm_and_real_blockers_stay_loud(self):
         page = self.open_page((371, 760), """
@@ -2136,6 +2140,21 @@ class PrivateInboxTests(CommandCenterCase):
                          ['Needs attention · 2', 'Planned · 2'])
         self.assertEqual(page.run("[...document.querySelectorAll('.reason.blocked')].map(e=>e.innerText)"), ['No device'])
         self.assertEqual(page.text().count('Planned for Beta 2.'), 2)
+
+    def test_failed_starts_and_held_blockers_stay_visible(self):
+        page = self.open_page((1320, 860), """
+          window.fetch=async()=>({ok:true,json:async()=>[
+            {name:'one',title:'Atlas',next:'Ship it.',decisions:[],work:[
+              {id:'a',title:'Base',state:'building'},
+              {id:'b',title:'After',state:'planned',blockedBy:['a'],blocked:'Planned for Beta 2.'}]},
+            {name:'two',title:'Books',next:'Ship it.',decisions:[],work:[
+              {id:'c',title:'Launch',state:'planned',blocked:'Could not start.',failing:true}]},
+            {name:'three',title:'Cards',next:'Ship it.',decisions:[],work:[
+              {id:'d',title:'Device',state:'building',blocked:'No device',held:true}]}]})
+        """)
+        self.assertEqual(page.run("[...document.querySelectorAll('.drill')].map(r=>[r.querySelector('.state').innerText,r.querySelector('.summary').innerText])"),
+                         [['In progress', 'Ship it.'], ['Blocked', 'Could not start.'], ['On hold', 'No device']])
+        self.assertEqual(page.run("document.querySelector('[data-metric=blocked] b').innerText"), '2')
 
     def test_same_choice_in_two_projects_can_be_deferred_and_drafted_independently(self):
         page = self.open_page(PHONE, """

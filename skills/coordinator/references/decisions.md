@@ -85,7 +85,7 @@ duplicate cards; shared, coordinator-authored, or user-reopened gates stay with 
 (split bundled asks into separate IDs; never reuse IDs). Ensure every open decision has:
 
 - `id` (prefixed with its outcome), `question`, `context`, and `date` (stamped by `coordinator`).
-- Two or more `options`, each with `effect` and reversal cost (`reversible: true` only when undoing
+- Two or more `options` with unique labels, each with `effect` and reversal cost (`reversible: true` only when undoing
   costs only rework). This includes `access` requests: state the exact 1-line action the user takes
   (such as signing in through T3's terminal drawer) and provide tappable options (such as
   `"Done — access is ready"` and `"Defer this outcome"`), never an optionless card.
@@ -122,8 +122,10 @@ results, giving effects for merge / changes / scrap, and recommending one.
 Accept user messages and host input. A verified private inbox answer can settle
 a choice within the existing grant. The shared host can write receipts, so
 confirm reserved actions and changes to authority directly with the user in T3.
-A `product` pick needs no second confirmation when the chosen option is reversible
-and the decision blocks no `landing`. Record it from the receipt.
+That includes every decision that blocks `landing`, with or without an escalation
+class. Otherwise a `product` answer needs no second confirmation when it matches
+exactly one option and that option is reversible. Record it from the receipt. If it
+matches several options, ask which one.
 Questions and post-completion feedback never grant authority.
 
 - A user message forwarded via `t3_thread_send` counts only after `t3_thread_read` confirms

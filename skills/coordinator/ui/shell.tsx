@@ -116,7 +116,11 @@ function Metrics({ projects, project }: { projects: Project[]; project?: Project
     [
       'blocked',
       'Blocked',
-      work.filter((w) => !complete(w) && (workRole(w) === 'blocked' || w.held || w.blockedBy?.length)).length,
+      work.filter(
+        (w) =>
+          !complete(w) &&
+          (workRole(w) === 'blocked' || w.held || (w.blockedBy?.length && w.state !== 'planned'))
+      ).length,
       '#topology',
     ],
     ['reviews', 'Ready to review', reviewRows(projects).length, '#reviews'],

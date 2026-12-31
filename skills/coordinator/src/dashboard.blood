@@ -53,6 +53,9 @@ pub fn projection(state: str) -> str {
         let item = dash_fields(row, ["id","title","repo","description","state","results","evidence","blocked"])
         let provisional = get(get(row,"provisional"),"on")
         if !provisional.is_empty() { put(mut item,"provisionalOn",provisional) }
+        for failure in items(get(row,"failures")) {
+            if get(failure,"resolved").is_empty() { put(mut item,"failing","true") }
+        }
         let layers: Vec<str> = []
         for layer in items(get(row,"layers")) {
             let link = dash_fields(layer,["id","status","stackedOn","head","url"])
