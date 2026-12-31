@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { BatchReview, clearDraft, DecisionView, Progress } from './details'
+import { reviewGroups } from './consolidate'
 import { complete, MessageRow, ProjectRow, State, totals } from './shared'
 import type { Decision, Project, Submit } from './types'
 
@@ -77,7 +78,7 @@ export function Gallery() {
   const [detail, setDetail] = useState<Decision | true>()
   const [notice, setNotice] = useState('')
   const t = totals(p)
-  const items = p.work.filter((w) => complete(w) && !w.seen)
+  const items = reviewGroups([p]).filter(({ w }) => complete(w))
   function show(tab: string, next?: Decision | true) {
     setDetail(next)
     setView(tab)

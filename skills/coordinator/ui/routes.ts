@@ -1,6 +1,6 @@
-import type { Entry, Lists, Project, Work } from './types'
+import type { Batch, Entry, Lists, Project } from './types'
 import { answerFor, complete, confirmsInT3 } from './shared'
-import { reviewRows } from './consolidate'
+import { groupWork, reviewRows } from './consolidate'
 
 export function navigate(url: string, replace = false) {
   if (replace) history.replaceState(null, '', url)
@@ -21,20 +21,20 @@ export function queues(programs: Project[]): Lists {
     for (const d of p.decisions)
       if (inboxRoute() !== '#confirm' || confirmsInT3(d))
         lists.Inbox.push({ p, id: p.name + '/' + (d.id || d.key), d })
-    const groups = new Map<string, Work[]>()
-    for (const { w } of reviewRows([p]).filter(({ w }) => complete(w))) {
-      const name = w.repo || p.title
-      if (!groups.has(name)) groups.set(name, [])
-      groups.get(name)!.push(w)
-    }
-    for (const [name, items] of groups) {
-      const title = name + ' · ' + items.length + (items.length === 1 ? ' change' : ' changes')
-      lists.Review.push({ p, id: p.name + '/' + name, title, items })
-    }
     lists.Progress.push(p)
   }
-  const order = reviewRows(programs).map(({ w }) => w)
-  lists.Review.sort((a, b) => order.indexOf(a.items[0]) - order.indexOf(b.items[0]))
+  const batches = new Map<string, Batch>()
+  for (const group of reviewRows(programs).filter(({ w }) => complete(w))) {
+    const { p, w } = group
+    const title = w.repo || p.title
+    const id = p.name + '/' + title
+    if (!batches.has(id)) batches.set(id, { p, id, title, items: [] })
+    batches.get(id)!.items.push(group)
+  }
+  for (const batch of batches.values()) {
+    const total = groupWork(batch.items).length
+    lists.Review.push({ ...batch, title: batch.title + ' · ' + total + (total === 1 ? ' change' : ' changes') })
+  }
   const deadline = ({ d }: Entry) => (d.dueAt ? Date.parse(d.dueAt) : Infinity)
   lists.Inbox.sort(
     (a, b) => deadline(a) - deadline(b) || (b.d.blocks?.length ?? 0) - (a.d.blocks?.length ?? 0)

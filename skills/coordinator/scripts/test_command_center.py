@@ -1450,8 +1450,8 @@ class PrivateInboxTests(CommandCenterCase):
         self.assertFalse(page.run("!!document.querySelector('.earlier,.covers')"))
         page.run("Object.assign(board[0].work[6],{state:'done',checkedAt:new Date().toISOString()});Coordinator.load()")
         self.assertIn('Build 4', page.text())
-        page.run("board[0].work[6].seen=true;board[0].work[3].seen=false;Coordinator.load(true)")
-        self.assertNotIn('Build 1', page.text(), 'A reviewed newer build settles the older one')
+        page.run("board[0].work[6].seen=true;Object.assign(board[0].work[3],{seen:false,key:'b1-new'});Coordinator.load(true)")
+        self.assertIn('Build 1', page.text(), 'New evidence shows even when the user reviewed its cover')
 
     def test_covered_result_stands_alone_when_its_cover_is_dropped_or_older(self):
         page = self.pile_page(PHONE)
@@ -1479,6 +1479,29 @@ class PrivateInboxTests(CommandCenterCase):
         self.assertIn('Build 1', page.run("document.querySelector('.review-queue').innerText"))
         self.assertEqual(page.run('sent'), [])
 
+    def test_combined_cards_never_swap_a_version_silently(self):
+        page = self.pile_page(PHONE)
+        page.run("Object.assign(board[0].work[7],{coveredBy:'P'});Coordinator.load()")
+        for route, opener, mark in (('#reviews', None, '.outcome .review-mark'), ('#reviews', '.earlier>summary', '.earlier .review-mark'),
+                                    ('#review/' + 'app%2FPhotos', None, '.seen')):
+            page.run(f"location.hash='{route}';dispatchEvent(new Event('popstate'))")
+            page.run("document.querySelectorAll('.earlier .fold').forEach(d=>d.open=true)")
+            if opener:
+                page.click(opener)
+            row = 7 if opener else 3
+            self.assertTrue(page.run(f"!!document.querySelector('{mark}')"))
+            page.run(f"board[0].work[{row}].key+='-new';Coordinator.load()")
+            page.run("Coordinator.load()")
+            self.assertTrue(page.run("!!document.querySelector('.refresh-review')"), route)
+            self.assertFalse(page.run(f"!!document.querySelector('{mark}')"), route)
+            page.click('.refresh-review')
+            self.assertTrue(page.run(f"!!document.querySelector('{mark}')"), route)
+            if opener:
+                page.click(opener)
+        self.assertEqual(page.run("document.querySelector('.seen').innerText"), 'Mark all 3')
+        page.click('.seen')
+        self.assertEqual(len(page.run("sent.at(-1).keys")), 3)
+
     def test_recent_work_never_hides_under_an_old_cover(self):
         page = self.pile_page(PHONE)
         page.run("board[0].work.push({id:'N',key:'n',title:'Late fix',state:'landed',checkedAt:new Date().toISOString(),coveredBy:'O'});Coordinator.load()")
@@ -1487,13 +1510,28 @@ class PrivateInboxTests(CommandCenterCase):
                          ['Newer try', 'Older try', 'Old fix', 'Build 3'])
         self.assertEqual(page.run("[...document.querySelectorAll('.earlier h3')].map(h=>h.textContent)"), ['Older fix'])
 
+    def test_closing_a_folded_album_returns_to_that_result(self):
+        page = self.pile_page(PHONE)
+        page.run("""const pair=first=>[{file:first,caption:'One'},{file:'shot4.png',caption:'Two'}]
+          board[0].work[1].media=pair('shot1.png');board[0].work[7].media=pair('shot2.png');Coordinator.load()""")
+        page.click('#views a[href="#reviews"]')
+        page.run("document.querySelectorAll('.earlier,.earlier .fold').forEach(d=>d.open=true)")
+        page.click('.earlier figure button')
+        page.click('dialog [aria-label="Next image"]')
+        page.click('dialog [aria-label="Close image"]')
+        self.settle(page, "document.activeElement.closest('.earlier') && document.activeElement.closest('figure').dataset.file==='shot4.png'")
+
     def test_recordings_open_in_the_viewer_with_details(self):
         page = self.pile_page(PHONE)
         page.run("""board[0].work[1].media=[{file:'shot3.png',caption:'Still'},{file:'walk.mp4',caption:'Walkthrough'}];
           board[0].work[0].media=[];board[0].work[5].media=[];Coordinator.load()""")
         page.send("Emulation.setTouchEmulationEnabled", enabled=True, maxTouchPoints=5)
         page.click('#views a[href="#reviews"]')
+        page.run("""const inline=document.querySelector('figure video'),canvas=document.createElement('canvas')
+          canvas.getContext('2d').fillRect(0,0,9,9);inline.muted=true;inline.srcObject=canvas.captureStream();window.inline=inline;inline.play()""")
+        self.assertFalse(page.run("inline.paused"))
         page.click('.recording-open')
+        self.assertTrue(page.run("inline.paused"))
         self.assertEqual(page.run("document.querySelector('.viewer-count').textContent"), '2 of 2')
         page.click('dialog [aria-label="Previous image"]')
         self.settle(page, "document.querySelector('.viewer-track').scrollLeft===0")
@@ -2760,7 +2798,7 @@ class PrivateInboxTests(CommandCenterCase):
         self.assertEqual(page.run("submissions[0].action"), "question")
         page.click('.back')
         page.click('.batch')
-        self.assertTrue(page.run("document.body.innerText.includes('Mark all reviewed')"))
+        self.assertTrue(page.run("document.body.innerText.includes('Mark all 2 reviewed')"))
         self.assertTrue(page.run("document.body.scrollWidth<=innerWidth"))
         self.assertFalse(page.run("document.querySelector('details.feedback').open"))
         page.run("document.querySelector('details.feedback summary').click()")

@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { reviewGroups, reviewRows, reviewVersion, type Group } from './consolidate'
+import { groupWork, reviewGroups, reviewVersion, type Group } from './consolidate'
 import { Covers, Respond, ReviewFold } from './details'
 import { ProjectIcon, ThreadLink, threadLink } from './identity'
 import {
@@ -40,7 +40,7 @@ export function stepReview(delta: number): boolean {
 }
 
 function ReviewDetails({ inline, ...group }: Group & { inline: boolean }) {
-  const { p, w, older } = group
+  const { p, w } = group
   const links = [...(w.layers || []), ...(w.results || []), ...(w.evidence || []), ...(w.links || [])]
   const hasEvidence = w.diff || w.media?.length || w.explanation || links.some((link) => webLink(link.url))
   return (
@@ -56,7 +56,7 @@ function ReviewDetails({ inline, ...group }: Group & { inline: boolean }) {
       <Hold p={p} w={w} />
       <ReviewEvidence key={reviewVersion(group)} p={p} work={w} />
       {!hasEvidence && <p className="meta">No previews, links or files yet.</p>}
-      <Covers p={p} older={older} />
+      <Covers group={group} />
     </>
   )
 }
@@ -81,7 +81,7 @@ function ReviewActions({ submit, changed: staleVersions, refresh, busy, ...group
       />
       {complete(w) && !changed && (
         <>
-          <button className="primary review-mark" disabled={busy} onClick={() => submit(p, 'seen', [w, ...older])}>
+          <button className="primary review-mark" disabled={busy} onClick={() => submit(p, 'seen', groupWork([group]))}>
             {older.length ? `Mark all ${older.length + 1} as reviewed` : 'Mark as reviewed'}
           </button>
           <small>
@@ -137,7 +137,7 @@ function Earlier({ groups, ...actions }: { groups: Group[] } & ActionProps) {
       <summary>Finished over a week ago · {groups.length}</summary>
       {[...new Set(groups.map(({ p }) => p))].map((p) => {
         const cards = groups.filter((group) => group.p === p)
-        const all = cards.flatMap(({ w, older }) => [w, ...older])
+        const all = groupWork(cards)
         const stale = cards.some((group) => changed.has(reviewVersion(group)))
         return (
           <section key={p.name}>
@@ -155,7 +155,7 @@ function Earlier({ groups, ...actions }: { groups: Group[] } & ActionProps) {
             <div className="list">
               {cards.map((group) => (
                 <ReviewFold key={group.w.id || group.w.key} p={p} w={group.w}>
-                  <Covers p={p} older={group.older} />
+                  <Covers group={group} />
                   <div className="review-actions">
                     <ReviewActions {...group} {...actions} />
                   </div>
@@ -172,7 +172,8 @@ function Earlier({ groups, ...actions }: { groups: Group[] } & ActionProps) {
 const positions = new Map<string | undefined, { selected?: string; focused: boolean }>()
 
 export function Reviews({ projects, wide, scope, ...actions }: ReviewProps) {
-  const rows = reviewRows(projects)
+  const groups = reviewGroups(projects)
+  const rows = groups.filter((group) => !group.earlier)
   const [focused, setFocused] = useState(positions.get(scope)?.focused ?? false)
   const [selected, setSelected] = useState(positions.get(scope)?.selected)
   const index = Math.max(
@@ -204,7 +205,7 @@ export function Reviews({ projects, wide, scope, ...actions }: ReviewProps) {
   }
 
   const slides = rows.flatMap((r) => workSlides(r.p, r.w, () => setSelected(identity(r))))
-  const earlier = <Earlier groups={reviewGroups(projects).filter((group) => group.earlier)} {...actions} />
+  const earlier = <Earlier groups={groups.filter((group) => group.earlier)} {...actions} />
   const switchMode = !wide && rows.length > 1 && (
     <button
       className="review-focus"

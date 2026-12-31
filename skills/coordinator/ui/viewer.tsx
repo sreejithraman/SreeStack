@@ -270,7 +270,8 @@ function Viewer({ slides, start, close }: Shown & { close: () => void }) {
     if (current.current === start) return
     requestAnimationFrame(() => {
       const file = CSS.escape(ended.media.file)
-      const figure = `figure[data-slide="${current.current}"][data-file="${file}"]`
+      const item = ended.item ? `[data-item="${CSS.escape(ended.item)}"]` : ''
+      const figure = `figure[data-slide="${current.current}"][data-file="${file}"]${item}`
       const button = document.querySelector<HTMLElement>(figure + ' button')
       button?.focus({ preventScroll: true })
       button?.scrollIntoView({ block: 'center' })
@@ -379,7 +380,10 @@ function Viewer({ slides, start, close }: Shown & { close: () => void }) {
 
 export function ImageViewer({ children }: { children: ReactNode }) {
   const [shown, setShown] = useState<Shown>()
-  const open = (slides: Slide[], start: number) => setShown({ slides, start })
+  const open = (slides: Slide[], start: number) => {
+    document.querySelectorAll('video').forEach((video) => video.pause())
+    setShown({ slides, start })
+  }
   return (
     <OpenImage.Provider value={open}>
       {children}

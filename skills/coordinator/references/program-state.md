@@ -85,7 +85,7 @@ structured fields unless the reader needs one to find something.
 
 ## Keep Reviews short
 
-Reviews lists the newest work first. When an outcome finishes or reaches a stop, compare it with the
+Reviews lists work ready for review, then finished work, each newest first. When an outcome finishes or reaches a stop, compare it with the
 results still in Reviews and clear what it makes redundant:
 
 - **`done` or `landed`, and replaced or included:** fold it with `work --id <older> --covered-by <newer>`. Use this

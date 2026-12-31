@@ -1,3 +1,5 @@
+import type { Group } from './consolidate'
+
 export interface Layer {
   id: string
   status: string
@@ -115,7 +117,7 @@ export interface Entry {
 }
 export interface Batch {
   p: Project
-  items: Work[]
+  items: Group[]
   title: string
   id: string
 }

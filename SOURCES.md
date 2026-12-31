@@ -489,7 +489,7 @@ and queues their answers atomically.
 Later is local to the device and decision version. Search includes read-only
 history of user and coordinator decisions. Project summaries show how many items
 are complete and count previews, holds, blockers and active work separately.
-Reviews lists newest work first, folds results the coordinator records as covered by
+Reviews lists ready work, then finished work, each newest first. It folds results the coordinator records as covered by
 a newer one, and collapses work finished over a week ago. Its full-screen viewer
 swipes through review images and recordings beside their details.
 The app and sample gallery share Allo, status colors and components. Existing

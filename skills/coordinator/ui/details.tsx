@@ -1,5 +1,5 @@
 import { ThreadLink, threadLink } from './identity'
-import { reviewGroups } from './consolidate'
+import { groupWork, reviewVersion, type Group } from './consolidate'
 import { AlbumProvider, useAlbum, type Slide } from './viewer'
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { Batch, Decision, Item, Media, Option, Project, Submit, Work } from './types'
@@ -338,10 +338,11 @@ export function ReviewFold({ p, w, children }: { p: Project; w: Work; children?:
 }
 
 /* Older results that a newer one replaces or includes. */
-export function Covers({ p, older }: { p: Project; older: Work[] }) {
+export function Covers({ group }: { group: Group }) {
+  const { p, older } = group
   if (!older.length) return null
   return (
-    <details className="saved covers">
+    <details className="saved covers" data-group={reviewVersion(group)}>
       <summary>
         Also covers {older.length} earlier {older.length === 1 ? 'result' : 'results'}
       </summary>
@@ -354,56 +355,69 @@ export function Covers({ p, older }: { p: Project; older: Work[] }) {
   )
 }
 
-function WorkDetails({ p, w, submit, older }: Context & { w: Work; older?: Work[] }) {
+type Stale = { changed?: ReadonlySet<string>; refresh?: () => void }
+
+function WorkDetails({ p, w, submit, group, changed, refresh }: Context & Stale & { w: Work; group?: Group }) {
+  const stale = !!group && !!changed?.has(reviewVersion(group))
+  const total = group ? groupWork([group]).length : 1
+  const action = total > 1 ? `Mark all ${total} as reviewed` : 'Mark as reviewed'
   return (
     <section>
-      {older && (
+      {group && (
         <div className="row">
           <h3>{w.title}</h3>
-          <Control
-            className="seen"
-            title="Mark as reviewed without approving or merging"
-            label={'Mark as reviewed without approving or merging · ' + w.title}
-            symbol="check"
-            onClick={() => submit(p, 'seen', [w, ...older])}
-          />
+          {stale ? (
+            <button className="secondary refresh-review" onClick={refresh}>
+              Refresh
+            </button>
+          ) : (
+            <Control
+              className={total > 1 ? 'seen many' : 'seen'}
+              title={action + ' without approving or merging'}
+              label={action + ' without approving or merging · ' + w.title}
+              symbol="check"
+              onClick={() => submit(p, 'seen', groupWork([group]))}
+            >
+              {total > 1 && `Mark all ${total}`}
+            </Control>
+          )}
         </div>
       )}
       {w.description && <p className="context">{w.description}</p>}
       <Hold p={p} w={w} />
       <ReviewEvidence p={p} work={w} />
-      {older && <Covers p={p} older={older} />}
+      {group && <Covers group={group} />}
       <ThreadLink source={w.activity?.thread} />
       <div className="tools">{complete(w) && <Respond p={p} item={w} submit={submit} />}</div>
     </section>
   )
 }
 
-export function BatchReview({ p, batch, submit }: Context & { batch: Batch }) {
-  const repo = batch.items[0]?.repo
-  const groups = new Map(reviewGroups([p]).map(({ w, older }) => [w, older]))
-  const all = batch.items.flatMap((w) => [w, ...(groups.get(w) ?? [])])
+export function BatchReview({ p, batch, submit, ...stale }: Context & Stale & { batch: Batch }) {
+  const repo = batch.items[0]?.w.repo
+  const all = groupWork(batch.items)
   return (
     <>
       {repo && repo !== p.title && <Heading title={p.title} project={p} />}
       <h2>{repo || p.title}</h2>
       <div className="row">
         <p className="context">
-          {batch.items.length} completed {batch.items.length === 1 ? 'change' : 'changes'}
+          {all.length} completed {all.length === 1 ? 'change' : 'changes'}
         </p>
         {batch.items.length > 1 && (
           <button
             className="secondary"
             data-batch=""
+            disabled={batch.items.some((group) => stale.changed?.has(reviewVersion(group)))}
             title="Mark all reviewed without approving or merging"
             onClick={() => submit(p, 'seen', all)}
           >
-            {all.length > batch.items.length ? `Mark all ${all.length} reviewed` : 'Mark all reviewed'}
+            Mark all {all.length} reviewed
           </button>
         )}
       </div>
-      {batch.items.map((w) => (
-        <WorkDetails key={w.key} p={p} w={w} submit={submit} older={groups.get(w) ?? []} />
+      {batch.items.map((group) => (
+        <WorkDetails key={group.w.key} p={p} w={group.w} submit={submit} group={group} {...stale} />
       ))}
     </>
   )

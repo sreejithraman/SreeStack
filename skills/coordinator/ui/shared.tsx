@@ -83,7 +83,7 @@ function MediaFigure({ media, bare = false }: { media: Media; bare?: boolean }) 
   const album = useAlbum()
   const index = album.findIndex((slide) => slide.media === media)
   return (
-    <figure data-file={media.file} data-slide={index}>
+    <figure data-file={media.file} data-slide={index} data-item={album[index]?.item}>
       {recording(media.file) ? (
         <>
           <video
