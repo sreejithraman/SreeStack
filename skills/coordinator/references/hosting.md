@@ -37,6 +37,9 @@ leaves earlier media in the record history and Inbox cache.
   Capture actual before/after states and interactions for UI changes. On completion,
   Recently finished groups done and landed outcomes by program and repository. Marking reviewed
   only dismisses those versions. It never gates work or changes a grant.
+  The image viewer swipes through every image and recording in the main Reviews list. Folded and
+  older results open their own set. It shows each one's
+  caption beside the outcome's title, description and links, so write captions that say what to look at.
 - On a T3 notification compare the submission with
   `<program>/inbox-receipts/<submission ID>.json`, current chief and current item.
   Honor each ID once. Check the version with `bin/coordinator inbox-sync verify

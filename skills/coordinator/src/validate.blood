@@ -191,11 +191,12 @@ priv fn v_work(row: str, mut layers: Map<str, str>, mut owners: Map<str, str>) f
     let id = txt(row, "id")
     let path = "work[$id]"
     v_fields(row, path, "id title repo kind state checkedAt",
-        "description scope finishLineReason acceptance blocked origin unknownReason",
+        "description scope finishLineReason acceptance blocked origin unknownReason coveredBy stateAt",
         "sources tickets finishLine owner provisional layers results evidence blockedBy required failures")?
     v_choice(row, "state", "planned building shown in-review ready landed done scrapped unknown", path)?
     v_choice(row, "kind", "outcome follow-up support", path)?
     v_time(row, "checkedAt", path)?
+    if get(row, "stateAt") != "" { v_time(row, "stateAt", path)? }
     v_failures(row, path)?
     let _ = v_strings(row, "sources", path)?
     let owner = get(row, "owner")
@@ -206,6 +207,9 @@ priv fn v_work(row: str, mut layers: Map<str, str>, mut owners: Map<str, str>) f
     }
     for key in ["tickets", "evidence", "results"] { v_links(row, key, path)? }
     v_bool(row, "required", path)?
+    if get(row, "coveredBy") != "" && phase != "done" && phase != "landed" {
+        fail Refused { message: "$path.coveredBy applies only to done or landed work" }
+    }
     if v_terminal(row) && (!items(get(row, "blockedBy")).is_empty() || get(row, "blocked") != "") {
         fail Refused { message: "$path: terminal work cannot retain active blockers" }
     }
@@ -455,9 +459,17 @@ priv fn v_lookup(table: Map<str,str>, key: str) -> str {
 priv fn v_edges(work: Map<str,str>, layers: Map<str,str>, owners: Map<str,str>, halted: Set<str>) fails { Refused } {
     let stack = Map.new<str,Vec<str>>()
     let graph = Map.new<str,Vec<str>>()
+    let covers = Map.new<str,Vec<str>>()
     for id in work.keys_view() {
         let row = v_lookup(work, id)
         let path = "work[$id]"
+        let newer = txt(row, "coveredBy")
+        let covered: Vec<str> = []
+        if !newer.is_empty() {
+            if newer == id || !work.contains(newer) { fail Refused { message: "$path.coveredBy must name other work" } }
+            covered.push(newer)
+        }
+        covers.insert(id.clone(), covered)
         let parents = v_strings(row, "blockedBy", path)?
         for other in parents {
             if !work.contains(other) { fail Refused { message: "$path.blockedBy references missing work $other" } }
@@ -519,6 +531,7 @@ priv fn v_edges(work: Map<str,str>, layers: Map<str,str>, owners: Map<str,str>, 
     }
     v_acyclic(graph, "work dependency")?
     v_acyclic(stack, "stack")?
+    v_acyclic(covers, "coveredBy")?
 }
 
 priv fn v_metadata(state: str, work: Map<str,str>) -> Set<str> fails { Refused } {

@@ -264,7 +264,7 @@ fn refresh_status(mut result: str, state: str, original: str, args: Vec<str>, mu
     let prior = seen(folder)?
     if brief { put(mut result, "changed", status_delta(get(prior, "snapshot"), snapshot(state, result))) }
     if state != original && sorted_dump(state) != sorted_dump(original) {
-        save(folder, state, "status: ${status_summary(notes)}", Map.new<str, Vec<u8>>())?
+        save(folder, state, "status: ${status_summary(notes)}", Map.new<str, Vec<u8>>(), at)?
     }
     let running = items(get(result, "working")).len()
     let heartbeat = txt(get(state, "grant"), "heartbeat").trim()

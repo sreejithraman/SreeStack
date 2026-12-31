@@ -36,11 +36,11 @@ test "git-backed records reject uncommitted changes and restore state on failed 
         let digest = sha256_bytes(bytes)
         let name = "files/${digest[0..16]}.png"
         files.insert(name.clone(), bytes.clone())
-        assert (try save(folder, changed, "", files)).is_err()
+        assert (try save(folder, changed, "", files, "2026-01-01T00:00:00Z")).is_err()
         assert !std.sys.Fs.exists("$folder/$name")?
         assert git(folder, ["status", "--porcelain"])?.is_empty()
         assert load(folder)? == layout(state)?
-        save(folder, changed, "update", files)?
+        save(folder, changed, "update", files, "2026-01-01T00:00:00Z")?
         assert record_git(folder, ["cat-file", "blob", "HEAD:./$name"])? == bytes
         assert committed(folder)? == layout(changed)?
         remember(folder, "{\"digest\":\"current\"}")?
@@ -88,4 +88,14 @@ test "staged deletion cannot cause existing repository to be reused" {
         assert (try create(folder, sample_program(), "start")).is_err()
         assert !std.sys.Fs.exists("$folder/reports")?
     }
+}
+
+test "state times move only when the state changes" {
+    let prior = r#"{"work":[{"id":"A","state":"building","stateAt":"old"},{"id":"B","state":"building","stateAt":"old"},{"id":"C","state":"done"}]}"#
+    let state = r#"{"work":[{"id":"A","state":"shown","stateAt":"old"},{"id":"B","state":"building"},{"id":"C","state":"done"},{"id":"D","state":"planned"}]}"#
+    stamp_states(mut state, prior, "now")
+    let rows = get(state, "work")
+    assert txt(find_id(rows, "A"), "stateAt") == "now" && txt(find_id(rows, "D"), "stateAt") == "now"
+    assert txt(find_id(rows, "B"), "stateAt") == "old"
+    assert get(find_id(rows, "C"), "stateAt").is_empty()
 }

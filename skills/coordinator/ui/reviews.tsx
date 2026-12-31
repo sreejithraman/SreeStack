@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Respond } from './details'
+import { groupWork, reviewGroups, reviewVersion, type Group } from './consolidate'
+import { Covers, Respond, ReviewFold } from './details'
 import { ProjectIcon, ThreadLink, threadLink } from './identity'
 import {
   complete,
@@ -12,11 +13,12 @@ import {
   webLink,
   workLabel,
   workRole,
+  workSlides,
 } from './shared'
-import type { Project, Submit, Work } from './types'
+import type { Project, Submit } from './types'
+import { AlbumProvider } from './viewer'
 import { Gates } from './work'
 
-type Row = { p: Project; w: Work }
 type ReviewProps = {
   scope?: string
   projects: Project[]
@@ -27,15 +29,7 @@ type ReviewProps = {
   refresh: () => void
 }
 
-const identity = ({ p, w }: Row) => JSON.stringify([p.name, w.id || w.key])
-export const reviewVersion = ({ p, w }: Row) => JSON.stringify([p.name, w.id, w.key])
-
-export function reviewRows(projects: Project[]): Row[] {
-  const rows = projects.flatMap((p) => p.work.map((w) => ({ p, w })))
-  return rows
-    .filter(({ w }) => ['shown', 'in-review', 'ready'].includes(w.state))
-    .concat(rows.filter(({ w }) => complete(w) && !w.seen))
-}
+const identity = ({ p, w }: Group) => JSON.stringify([p.name, w.id || w.key])
 
 export function stepReview(delta: number): boolean {
   const label = delta < 0 ? 'Previous change' : 'Next change'
@@ -45,7 +39,8 @@ export function stepReview(delta: number): boolean {
   return true
 }
 
-function ReviewDetails({ p, w, inline }: Row & { inline: boolean }) {
+function ReviewDetails({ inline, ...group }: Group & { inline: boolean }) {
+  const { p, w } = group
   const links = [...(w.layers || []), ...(w.results || []), ...(w.evidence || []), ...(w.links || [])]
   const hasEvidence = w.diff || w.media?.length || w.explanation || links.some((link) => webLink(link.url))
   return (
@@ -59,21 +54,18 @@ function ReviewDetails({ p, w, inline }: Row & { inline: boolean }) {
       </h3>
       {w.description && <p className="context">{w.description}</p>}
       <Hold p={p} w={w} />
-      <ReviewEvidence key={reviewVersion({ p, w })} work={w} />
+      <ReviewEvidence p={p} work={w} />
       {!hasEvidence && <p className="meta">No previews, links or files yet.</p>}
+      <Covers group={group} />
     </>
   )
 }
 
-function ReviewActions({
-  p,
-  w,
-  submit,
-  changed: staleVersions,
-  refresh,
-  busy,
-}: Row & Omit<ReviewProps, 'projects' | 'wide' | 'scope'>) {
-  const changed = staleVersions.has(reviewVersion({ p, w }))
+type ActionProps = Omit<ReviewProps, 'projects' | 'wide' | 'scope'>
+
+function ReviewActions({ submit, changed: staleVersions, refresh, busy, ...group }: Group & ActionProps) {
+  const { p, w, older } = group
+  const changed = staleVersions.has(reviewVersion(group))
   return (
     <>
       {changed && (
@@ -89,10 +81,13 @@ function ReviewActions({
       />
       {complete(w) && !changed && (
         <>
-          <button className="primary review-mark" disabled={busy} onClick={() => submit(p, 'seen', [w])}>
-            Mark as reviewed
+          <button className="primary review-mark" disabled={busy} onClick={() => submit(p, 'seen', groupWork([group]))}>
+            {older.length ? `Mark all ${older.length + 1} as reviewed` : 'Mark as reviewed'}
           </button>
-          <small>This hides only this version. It won’t approve or merge anything.</small>
+          <small>
+            {older.length ? 'This hides only these versions.' : 'This hides only this version.'} It won’t approve or
+            merge anything.
+          </small>
         </>
       )}
     </>
@@ -104,7 +99,7 @@ function ReviewQueue({
   index,
   select,
 }: {
-  rows: Row[]
+  rows: Group[]
   index: number
   select: (index: number) => void
 }) {
@@ -117,8 +112,9 @@ function ReviewQueue({
 
   return (
     <div ref={queue} className="review-queue" role="group" aria-label="Review queue">
-      {rows.map(({ p, w }, i) => {
-        const id = identity({ p, w })
+      {rows.map((row, i) => {
+        const { p, w } = row
+        const id = identity(row)
         return (
           <button key={id} aria-current={i === index ? 'true' : undefined} onClick={() => select(i)}>
             <small>
@@ -133,10 +129,56 @@ function ReviewQueue({
   )
 }
 
+function Earlier({ groups, ...actions }: { groups: Group[] } & ActionProps) {
+  const { changed, busy, submit, refresh } = actions
+  if (!groups.length) return null
+  return (
+    <details className="saved earlier">
+      <summary>Finished over a week ago · {groups.length}</summary>
+      {[...new Set(groups.map(({ p }) => p))].map((p) => {
+        const cards = groups.filter((group) => group.p === p)
+        const all = groupWork(cards)
+        const stale = cards.some((group) => changed.has(reviewVersion(group)))
+        return (
+          <section key={p.name}>
+            <div className="row">
+              <Heading title={p.title} project={p} />
+              <button
+                className="secondary"
+                disabled={busy}
+                aria-label={(stale ? 'Refresh' : `Mark all ${all.length} as reviewed`) + ' · ' + p.title}
+                onClick={() => (stale ? refresh() : submit(p, 'seen', all))}
+              >
+                {stale ? 'Refresh' : `Mark all ${all.length} as reviewed`}
+              </button>
+            </div>
+            <div className="list">
+              {cards.map((group) => (
+                <ReviewFold
+                  key={group.w.id || group.w.key}
+                  p={p}
+                  w={group.w}
+                  version={reviewVersion(group)}
+                >
+                  <Covers group={group} />
+                  <div className="review-actions">
+                    <ReviewActions {...group} {...actions} />
+                  </div>
+                </ReviewFold>
+              ))}
+            </div>
+          </section>
+        )
+      })}
+    </details>
+  )
+}
+
 const positions = new Map<string | undefined, { selected?: string; focused: boolean }>()
 
 export function Reviews({ projects, wide, scope, ...actions }: ReviewProps) {
-  const rows = reviewRows(projects)
+  const groups = reviewGroups(projects)
+  const rows = groups.filter((group) => !group.earlier)
   const [focused, setFocused] = useState(positions.get(scope)?.focused ?? false)
   const [selected, setSelected] = useState(positions.get(scope)?.selected)
   const index = Math.max(
@@ -167,6 +209,8 @@ export function Reviews({ projects, wide, scope, ...actions }: ReviewProps) {
     setSelected(identity(rows[i]))
   }
 
+  const slides = rows.flatMap((r) => workSlides(r.p, r.w, () => setSelected(identity(r))))
+  const earlier = <Earlier groups={groups.filter((group) => group.earlier)} {...actions} />
   const switchMode = !wide && rows.length > 1 && (
     <button
       className="review-focus"
@@ -185,10 +229,11 @@ export function Reviews({ projects, wide, scope, ...actions }: ReviewProps) {
       <>
         <h2>Reviews</h2>
         <p className="context">No changes to review.</p>
+        {earlier}
       </>
     )
   if (!wide && (!focused || rows.length === 1)) {
-    const group = (label: string, items: Row[]) =>
+    const group = (label: string, items: Group[]) =>
       items.length ? (
         <>
           <p className="eyebrow">
@@ -207,7 +252,7 @@ export function Reviews({ projects, wide, scope, ...actions }: ReviewProps) {
         </>
       ) : null
     return (
-      <>
+      <AlbumProvider value={slides}>
         <div className="row page-title">
           <h2>Reviews</h2>
           {switchMode}
@@ -220,7 +265,8 @@ export function Reviews({ projects, wide, scope, ...actions }: ReviewProps) {
           'Recently finished',
           rows.filter(({ w }) => complete(w))
         )}
-      </>
+        {earlier}
+      </AlbumProvider>
     )
   }
 
@@ -231,7 +277,7 @@ export function Reviews({ projects, wide, scope, ...actions }: ReviewProps) {
     </div>
   )
   return (
-    <>
+    <AlbumProvider value={slides}>
       <div className="review-bar">
         <h2>Reviews</h2>
         {switchMode}
@@ -288,6 +334,7 @@ export function Reviews({ projects, wide, scope, ...actions }: ReviewProps) {
             document.getElementById('inspector')!
           )
         : controls}
-    </>
+      {earlier}
+    </AlbumProvider>
   )
 }

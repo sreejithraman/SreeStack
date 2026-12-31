@@ -251,6 +251,7 @@ fn inbox_board(db: InboxDB) -> str {
         put(mut page, "undelivered", array(undelivered))
         let active = items(get(data, "active"))
         let held = items(get(data, "held"))
+        let facts = get(data, "reviewFacts")
         for group in ["decisions","work"] {
             let entries: Vec<str> = []
             for raw in items(get(data, group)) {
@@ -260,6 +261,12 @@ fn inbox_board(db: InboxDB) -> str {
                 set(mut item, "key", key)
                 put(mut item, "seen", std.json.encode(seen.contains(key)))
                 put(mut item, "replies", array(replies.remove(key) ?? []))
+                if group == "work" {
+                    let fact = get(facts, txt(raw, "id"))
+                    for k in ["stateAt","checkedAt","coveredBy"] {
+                        if get(fact, k) != "" { put(mut item, k, get(fact, k)) }
+                    }
+                }
                 if group == "work" && !get(data, "active").is_empty() {
                     let id = get(raw, "id")
                     put(mut item, "active", std.json.encode(active.contains(id)))
@@ -330,12 +337,14 @@ fn inbox_reply(db: InboxDB, request: str, mut sql: str) fails { Refused } {
     }
     for page in pages {
         if txt(page, "name") != name { continue }
+        let matched: Vec<str> = []
         for group in ["decisions", "work"] {
             for item in items(get(page, group)) {
                 let key = get(item, "key")
                 if !requested.contains(key) { continue }
                 let phase = txt(item, "state")
                 if group == "work" && action == "seen" && (phase == "done" || phase == "landed") {
+                    matched.push(key.clone())
                     sql.push("INSERT OR IGNORE INTO seen VALUES(${inbox_literal(name)},${inbox_literal(unquote(key))});\n")
                     continue
                 }
@@ -353,7 +362,12 @@ fn inbox_reply(db: InboxDB, request: str, mut sql: str) fails { Refused } {
                 return
             }
         }
-        if action == "seen" { return }
+        if action == "seen" {
+            for k in requested {
+                if !matched.contains(k) { fail Refused { message: "A result changed. Refresh before marking it reviewed" } }
+            }
+            return
+        }
     }
     fail Refused { message: "Unknown or stale reply" }
 }

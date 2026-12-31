@@ -1401,6 +1401,256 @@ class PrivateInboxTests(CommandCenterCase):
         self.assertEqual(page.run("document.querySelectorAll('.outcome').length"), 2)
 
 
+    def pile_page(self, size):
+        media = Path(site.name) / "media"
+        media.mkdir(exist_ok=True)
+        for index in range(1, 5):
+            (media / f"shot{index}.png").write_bytes(tiny_png(60 * index))
+        return self.open_page(size, r"""
+          const ago=days=>new Date(Date.now()-days*86400000).toISOString()
+          window.sent=[]
+          window.board=[{name:'app',title:'Photos',decisions:[],work:[
+            {id:'T1',key:'t1',title:'Older try',state:'shown',stateAt:ago(3),description:'First idea',media:[{file:'shot1.png',caption:'Grid'}]},
+            {id:'T2',key:'t2',title:'Newer try',state:'shown',stateAt:ago(1),description:'Second idea',
+              media:[{file:'shot3.png',caption:'After'},{file:'shot2.png',caption:'Before'}],
+              results:[{label:'Preview',url:'https://example.org/try'}]},
+            {id:'C',key:'c',title:'Closed change',state:'in-review',layers:[{id:'L',status:'closed'}]},
+            {id:'B1',key:'b1',title:'Build 1',state:'done',checkedAt:ago(3),coveredBy:'B2'},
+            {id:'B2',key:'b2',title:'Build 2',state:'done',checkedAt:ago(2),coveredBy:'B3'},
+            {id:'B3',key:'b3',title:'Build 3',state:'done',checkedAt:ago(1),coveredBy:'B4',media:[{file:'shot4.png'}]},
+            {id:'B4',key:'b4',title:'Build 4',state:'building'},
+            {id:'O',key:'o',title:'Old fix',state:'landed',checkedAt:ago(20)},
+            {id:'P',key:'p',title:'Older fix',state:'landed',checkedAt:ago(30)}]}]
+          window.fetch=async(path,request)=>{
+            if(path==='/reply'){
+              const payload=JSON.parse(request.body);sent.push(payload)
+              for(const w of board[0].work) if(payload.keys.includes(w.key)) w.seen=true
+            }
+            return {ok:true,json:async()=>structuredClone(board)}
+          }
+        """)
+
+    def settle(self, page, condition):
+        self.assertTrue(page.run(f"""new Promise(resolve=>{{const end=Date.now()+4000
+          const check=()=>({condition})?resolve(true):Date.now()>end?resolve(false):setTimeout(check,20);check()}})"""), condition)
+
+    def test_reviews_put_newest_first_and_fold_replaced_and_old_work(self):
+        page = self.pile_page(PHONE)
+        page.click('#views a[href="#reviews"]')
+        self.assertEqual(page.run("[...document.querySelectorAll('.outcome>h3')].map(h=>h.textContent)"),
+                         ['Newer try', 'Older try', 'Build 3'], 'Build 4 is unfinished, so Build 3 still leads')
+        self.assertEqual(page.run("[...document.querySelectorAll('.covers h3')].map(h=>h.textContent)"), ['Build 2', 'Build 1'])
+        self.assertEqual(page.run("[...document.querySelectorAll('.earlier h3')].map(h=>h.textContent)"), ['Old fix', 'Older fix'])
+        self.assertIn('3', page.run("document.querySelector('#views a[href=\"#reviews\"]').textContent"))
+        page.click('.review-mark')
+        self.assertEqual(sorted(page.run("sent.at(-1).keys")), ['b1', 'b2', 'b3'])
+        self.assertEqual(page.run("[...document.querySelectorAll('.earlier .review-mark')].length"), 2, 'Each old result has its own action')
+        page.click('.earlier .secondary')
+        self.assertEqual(sorted(page.run("sent.at(-1).keys")), ['o', 'p'])
+        self.assertFalse(page.run("!!document.querySelector('.earlier,.covers')"))
+        page.run("Object.assign(board[0].work[6],{state:'done',checkedAt:new Date().toISOString()});Coordinator.load()")
+        self.assertIn('Build 4', page.text())
+        page.run("board[0].work[6].seen=true;Object.assign(board[0].work[3],{seen:false,key:'b1-new'});Coordinator.load(true)")
+        self.assertIn('Build 1', page.text(), 'New evidence shows even when the user reviewed its cover')
+
+    def test_covered_result_stands_alone_when_its_cover_is_dropped_or_older(self):
+        page = self.pile_page(PHONE)
+        page.click('#views a[href="#reviews"]')
+        page.run("board[0].work[5].state='scrapped';Coordinator.load(true)")
+        titles = "[...document.querySelectorAll('.outcome>h3')].map(h=>h.textContent)"
+        self.assertEqual(page.run(titles), ['Newer try', 'Older try', 'Build 2'])
+        page.run("board[0].work[4].seen=true;board[0].work[3].checkedAt=new Date().toISOString();Coordinator.load(true)")
+        self.assertEqual(page.run(titles), ['Newer try', 'Older try', 'Build 1'])
+
+    def test_a_group_changed_since_it_was_shown_cannot_be_marked(self):
+        page = self.pile_page((1320, 860))
+        page.click('#views a[href="#reviews"]')
+        page.click('.review-queue button:nth-child(3)')
+        self.assertIn('Mark all 3 as reviewed', page.run("inspector.innerText"))
+        page.run("board[0].work[3].key='b1-new';Coordinator.load()")
+        self.assertTrue(page.run("!!document.querySelector('.refresh-review') && !document.querySelector('#inspector .review-mark')"))
+        page.click('.refresh-review')
+        page.click('.review-sheet figure button')
+        page.run("delete board[0].work[3].coveredBy;Coordinator.load()")
+        page.click('dialog [aria-label="Close image"]')
+        page.run("Coordinator.load()")
+        self.assertTrue(page.run("!!document.querySelector('.refresh-review')"), 'Unfolding also changes the group')
+        page.click('.refresh-review')
+        self.assertIn('Build 1', page.run("document.querySelector('.review-queue').innerText"))
+        self.assertEqual(page.run('sent'), [])
+
+    def test_combined_cards_never_swap_a_version_silently(self):
+        page = self.pile_page(PHONE)
+        page.run("Object.assign(board[0].work[7],{coveredBy:'P'});Coordinator.load()")
+        for route, opener, mark in (('#reviews', None, '.outcome .review-mark'), ('#reviews', '.earlier>summary', '.earlier .review-mark'),
+                                    ('#review/' + 'app%2FPhotos', None, '.seen')):
+            page.run(f"location.hash='{route}';dispatchEvent(new Event('popstate'))")
+            page.run("document.querySelectorAll('.earlier .fold').forEach(d=>d.open=true)")
+            if opener:
+                page.click(opener)
+            row = 7 if opener else 3
+            self.assertTrue(page.run(f"!!document.querySelector('{mark}')"))
+            page.run(f"board[0].work[{row}].key+='-new';Coordinator.load()")
+            page.run("Coordinator.load()")
+            self.assertTrue(page.run("!!document.querySelector('.refresh-review')"), route)
+            self.assertFalse(page.run(f"!!document.querySelector('{mark}')"), route)
+            page.click('.refresh-review')
+            self.assertTrue(page.run(f"!!document.querySelector('{mark}')"), route)
+            if opener:
+                page.click(opener)
+        self.assertEqual(page.run("document.querySelector('.seen').innerText"), 'Mark all 3')
+        page.click('.seen')
+        self.assertEqual(len(page.run("sent.at(-1).keys")), 3)
+
+    def test_older_bulk_review_holds_while_its_cards_are_closed(self):
+        page = self.pile_page(PHONE)
+        page.run("Object.assign(board[0].work[7],{coveredBy:'P'});Coordinator.load()")
+        page.click('#views a[href="#reviews"]')
+        page.click('.earlier>summary')
+        bulk = "document.querySelector('.earlier section>.row button').innerText"
+        for opened_first in (False, True):
+            page.run(f"document.querySelector('.earlier .fold').open={str(opened_first).lower()}")
+            page.run("board[0].work[7].key+='-new';Coordinator.load()")
+            page.run("document.querySelector('.earlier .fold').open=false")
+            page.run("Coordinator.load()")
+            self.assertEqual(page.run(bulk), 'Refresh')
+            page.click('.earlier section>.row button')
+            self.settle(page, bulk + "==='Mark all 2 as reviewed'")
+            self.assertEqual(page.run('sent'), [])
+        page.click('.earlier section>.row button')
+        self.assertEqual(sorted(page.run("sent.at(-1).keys")), ['o-new-new', 'p'])
+
+    def test_recent_work_never_hides_under_an_old_cover(self):
+        page = self.pile_page(PHONE)
+        page.run("board[0].work.push({id:'N',key:'n',title:'Late fix',state:'landed',checkedAt:new Date().toISOString(),coveredBy:'O'});Coordinator.load()")
+        page.click('#views a[href="#reviews"]')
+        self.assertEqual(page.run("[...document.querySelectorAll('.outcome>h3')].map(h=>h.textContent)"),
+                         ['Newer try', 'Older try', 'Old fix', 'Build 3'])
+        self.assertEqual(page.run("[...document.querySelectorAll('.earlier h3')].map(h=>h.textContent)"), ['Older fix'])
+
+    def test_closing_a_folded_album_returns_to_that_result(self):
+        page = self.pile_page(PHONE)
+        page.run("""const pair=first=>[{file:first,caption:'One'},{file:'shot4.png',caption:'Two'}]
+          board[0].work[1].media=pair('shot1.png');board[0].work[7].media=pair('shot2.png');Coordinator.load()""")
+        page.click('#views a[href="#reviews"]')
+        page.run("document.querySelectorAll('.earlier,.earlier .fold').forEach(d=>d.open=true)")
+        page.click('.earlier figure button')
+        page.click('dialog [aria-label="Next image"]')
+        page.click('dialog [aria-label="Close image"]')
+        self.settle(page, "document.activeElement.closest('.earlier') && document.activeElement.closest('figure').dataset.file==='shot4.png'")
+
+    def test_recordings_open_in_the_viewer_with_details(self):
+        page = self.pile_page(PHONE)
+        page.run("""board[0].work[1].media=[{file:'shot3.png',caption:'Still'},{file:'walk.mp4',caption:'Walkthrough'}];
+          board[0].work[0].media=[];board[0].work[5].media=[];Coordinator.load()""")
+        page.send("Emulation.setTouchEmulationEnabled", enabled=True, maxTouchPoints=5)
+        page.click('#views a[href="#reviews"]')
+        page.run("""const inline=document.querySelector('figure video'),canvas=document.createElement('canvas')
+          canvas.getContext('2d').fillRect(0,0,9,9);inline.muted=true;inline.srcObject=canvas.captureStream();window.inline=inline;inline.play()""")
+        self.assertFalse(page.run("inline.paused"))
+        page.click('.recording-open')
+        self.assertTrue(page.run("inline.paused"))
+        self.assertEqual(page.run("document.querySelector('.viewer-count').textContent"), '2 of 2')
+        page.click('dialog [aria-label="Previous image"]')
+        self.settle(page, "document.querySelector('.viewer-track').scrollLeft===0")
+        self.touch(page, ("touchStart", [(195, 350)]), ("touchEnd", []))
+        self.settle(page, "document.querySelector('.viewer').classList.contains('quiet')")
+        page.run("document.querySelector('.viewer-track').scrollTo({left:innerWidth,behavior:'instant'})")
+        self.settle(page, "document.querySelector('.viewer-count').textContent==='2 of 2'")
+        self.assertIn('Walkthrough', page.run("document.querySelector('.viewer-details').innerText"))
+
+    def test_options_sharing_a_picture_keep_their_own_details(self):
+        page = self.open_page(PHONE, """
+          window.fetch=async()=>({ok:true,json:async()=>[{name:'app',title:'App',work:[],decisions:[{id:'D',key:'d',question:'Which?',replies:[],
+            media:[{file:'same.png',caption:'Now'},{file:'same.png',caption:'Keep'},{file:'same.png',caption:'Swap'}],
+            options:['Keep','Swap'].map(label=>({label,effect:label+' it',reversible:true,image:'files/same.png'}))}]}]})
+        """)
+        page.click('.message')
+        for index, label in enumerate(('Keep', 'Swap')):
+            page.run(f"document.querySelectorAll('.choice figure button')[{index}].click()")
+            text = page.run("document.querySelector('.viewer-details').textContent")
+            self.assertIn(label + label, text)
+            self.assertIn(label + ' it', text)
+            page.click('dialog [aria-label="Close image"]')
+            self.settle(page, "!document.querySelector('.viewer')")
+        self.assertEqual(page.run("document.querySelectorAll('figure').length"), 3)
+
+    def touch(self, page, *steps):
+        for kind, points in steps:
+            page.send("Input.dispatchTouchEvent", type=kind,
+                      touchPoints=[{"x": x, "y": y, "id": index} for index, (x, y) in enumerate(points)])
+
+    def test_photo_viewer_swipes_across_reviews_with_details(self):
+        page = self.pile_page(PHONE)
+        page.send("Emulation.setTouchEmulationEnabled", enabled=True, maxTouchPoints=5)
+        page.click('#views a[href="#reviews"]')
+        page.click('.outcome figure button')
+        count = "document.querySelector('.viewer-count').textContent"
+        details = "document.querySelector('.viewer-details').textContent"
+        self.assertEqual(page.run(count), '1 of 4')
+        self.assertIn('Newer tryBefore', page.run(details))
+        page.click('.viewer-details button')
+        self.assertIn('Second idea', page.run("document.querySelector('.viewer-more').innerText"))
+        self.assertEqual(page.run("document.querySelector('.viewer-more a').href"), 'https://example.org/try')
+        page.click('.viewer-details button')
+        for expected in ('2 of 4', '3 of 4'):
+            self.touch(page, ("touchStart", [(330, 350)]), *[("touchMove", [(x, 350)]) for x in range(310, 40, -30)], ("touchEnd", []))
+            self.settle(page, f"{count}==='{expected}'")
+            self.settle(page, "document.querySelector('.viewer-track').scrollLeft%innerWidth===0")
+        self.assertIn('Older tryGrid', page.run(details))
+        page.run("dispatchEvent(new Event('resize'))")
+        page.set_viewport((844, 390))
+        self.settle(page, "Math.abs(document.querySelector('.viewer-track').scrollLeft-2*document.querySelector('.viewer-track').clientWidth)<2")
+        self.assertEqual(page.run(count), '3 of 4', 'Rotation keeps the picture')
+        page.click('dialog [aria-label="Close image"]')
+        self.settle(page, "document.activeElement.closest('.outcome')?.querySelector('h3').textContent==='Older try'")
+        self.assertEqual(page.run('sent'), [])
+
+    def test_photo_viewer_zooms_pans_and_dismisses_by_touch(self):
+        page = self.pile_page(PHONE)
+        page.send("Emulation.setTouchEmulationEnabled", enabled=True, maxTouchPoints=5)
+        page.click('#views a[href="#reviews"]')
+        page.click('.outcome figure button')
+        page.run("""const style=document.createElement('style');style.textContent='.viewer-photo img{width:100%}'
+          document.head.append(style)""")
+        zoomed = "!!document.querySelector('.viewer-photo.zoomed')"
+        tap = (("touchStart", [(195, 350)]), ("touchEnd", []))
+        self.touch(page, *tap, *tap)
+        self.settle(page, zoomed)
+        left = "document.querySelector('.viewer-photo.zoomed img').getBoundingClientRect().left"
+        start = page.run(left)
+        self.touch(page, ("touchStart", [(195, 350)]), ("touchMove", [(170, 350)]), ("touchMove", [(145, 350)]), ("touchEnd", []))
+        self.assertLess(page.run(left), start)
+        self.assertEqual(page.run("document.querySelector('.viewer-count').textContent"), '1 of 4')
+        self.touch(page, *tap, *tap)
+        self.settle(page, '!' + zoomed)
+        self.touch(page, ("touchStart", [(180, 350), (210, 350)]), ("touchMove", [(120, 350), (270, 350)]), ("touchEnd", []))
+        self.settle(page, zoomed)
+        page.click('dialog [aria-label="Fit image to screen"]')
+        self.touch(page, *tap)
+        self.settle(page, "document.querySelector('.viewer').classList.contains('quiet')")
+        self.touch(page, *tap)
+        self.settle(page, "!document.querySelector('.viewer').classList.contains('quiet')")
+        self.touch(page, ("touchStart", [(195, 350)]), ("touchMove", [(195, 300)]), ("touchMove", [(195, 220)]), ("touchEnd", []))
+        self.settle(page, "!!document.querySelector('.viewer-details.open')")
+        for state in ("!document.querySelector('.viewer-details.open')", "!document.querySelector('.viewer')"):
+            self.touch(page, ("touchStart", [(195, 200)]), ("touchMove", [(195, 260)]), ("touchMove", [(195, 330)]), ("touchEnd", []))
+            self.settle(page, state)
+
+    def test_photo_viewer_arrow_keys_select_the_review_on_desktop(self):
+        page = self.pile_page((1320, 860))
+        page.click('#views a[href="#reviews"]')
+        page.click('.review-sheet figure button')
+        self.assertIn('Second idea', page.run("document.querySelector('.viewer-more').innerText"))
+        for key in ('ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowLeft'):
+            page.run(f"document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{{key:'{key}',bubbles:true}}))")
+        self.assertEqual(page.run("document.querySelector('.viewer-count').textContent"), '3 of 4')
+        self.settle(page, "document.querySelector('.viewer-track').scrollLeft===2*document.querySelector('.viewer-track').clientWidth")
+        self.assertEqual(page.run("document.querySelector('.viewer-count').textContent"), '3 of 4')
+        page.click('dialog [aria-label="Close image"]')
+        self.settle(page, "document.querySelector('.review-sheet h3').textContent==='Older try'")
+        self.assertEqual(page.run('pageErrors'), [])
+
     def test_stream_refreshes_work_with_one_cost_per_agent(self):
         page = self.open_page(DESKTOP, """
           window.EventSource=class {constructor(url){window.stream=this;this.url=url} close(){}}
@@ -1742,7 +1992,7 @@ class PrivateInboxTests(CommandCenterCase):
                          ['/media/both.png', '/media/grid.png'])
         page.click('#recommendations figure button')
         self.assertEqual(page.run("document.querySelectorAll('dialog[open]').length"), 2)
-        page.click('dialog[aria-label="Image viewer"] button')
+        page.click('dialog [aria-label="Close image"]')
         self.assertEqual(page.run("document.querySelector('#recommendations .primary').innerText"), 'Accept 3')
 
     def test_cancel_batch_stops_playback_and_allows_refresh(self):
@@ -2483,7 +2733,9 @@ class PrivateInboxTests(CommandCenterCase):
                          ['/media/grid.png', '/media/map.png'])
         page.click('.choice button')
         self.assertTrue(page.run("!!document.querySelector('dialog[open]')"))
-        page.click('dialog button')
+        self.assertEqual(page.run("document.querySelector('.viewer-details').innerText.split('\\n')[0]"), 'Photos')
+        self.assertIn('Show all', page.run("document.querySelector('.viewer-more').textContent"))
+        page.click('dialog [aria-label="Close image"]')
         page.click('.choice:last-child label')
         self.assertEqual(page.run('submissions.length'), 0)
         page.click('.actions .primary')
@@ -2564,7 +2816,7 @@ class PrivateInboxTests(CommandCenterCase):
         self.assertEqual(page.run("submissions[0].action"), "question")
         page.click('.back')
         page.click('.batch')
-        self.assertTrue(page.run("document.body.innerText.includes('Mark all reviewed')"))
+        self.assertTrue(page.run("document.body.innerText.includes('Mark all 2 reviewed')"))
         self.assertTrue(page.run("document.body.scrollWidth<=innerWidth"))
         self.assertFalse(page.run("document.querySelector('details.feedback').open"))
         page.run("document.querySelector('details.feedback summary').click()")
@@ -2599,9 +2851,9 @@ class PrivateInboxTests(CommandCenterCase):
         self.assertEqual(page.run("document.querySelector('textarea').value"), "Explain")
         page.run("document.querySelector('figure button').click()")
         self.assertTrue(page.run("!!document.querySelector('dialog[open]')"))
-        page.click('dialog > button')
-        self.assertTrue(page.run("document.querySelector('dialog').classList.contains('actual')"))
-        page.run("document.querySelector('dialog button').click()")
+        page.click('dialog [aria-label="Zoom in"]')
+        self.assertTrue(page.run("!!document.querySelector('.viewer-photo.zoomed')"))
+        page.click('dialog [aria-label="Close image"]')
         self.assertFalse(page.run("!!document.querySelector('dialog[open]')"))
         page.set_viewport((320, 720))
         self.assertTrue(page.run("document.body.scrollWidth<=innerWidth"))

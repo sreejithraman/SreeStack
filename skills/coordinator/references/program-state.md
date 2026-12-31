@@ -35,6 +35,7 @@ to update `next` in the same commit; run `<command> --help` for full flags):
 | List program folders and prune readiness | `programs [--root <dir>] [--json]` |
 | Set/update grant, landing scope, heartbeat ID, or page URL | `grant [--source "<msg>"] [--start "..."] [--resolve "..."] [--user "..."] [--heartbeat "..."] [--landing "..."] [--hosting <url>]` |
 | Add, update, scrap, or rebase a work row | `work --id W1 [--add --title "<t>" --repo "<r>" --finish-line land] [--blocked-by W0] [--provisional-basis "..." --provisional-clears "..." --provisional-on W0] [--scrap \| --rebase-onto main [--stack-on L1]] [--decision D1 --option 1 --answer-source "<msg>"]` |
+| Fold a finished result under the newer one that replaces or includes it | `work --id W1 --covered-by W2` (or `--clear-covered-by`) |
 | Owner started or adopted | `start --work W1 --owner "Retry owner" --session <thread link> [--mode top-level\|delegated\|adopted] [--replace]` |
 | Owner report arrived | `report --work W1` |
 | User answered a decision | `answer --decision W6-D1 --option 1 --source "<msg>" [--remember "<rule>" --covers "<class>" --picks "<pick>" [--expires YYYY-MM-DD]]` (or `--text`, `--pasted` on stdin) |
@@ -81,6 +82,26 @@ structured fields unless the reader needs one to find something.
   and reversal limits visible there. The list previews the first fact. The full page
   shows evidence, context, reasoning, links and what continues. Avoid repeating the
   same point across these fields.
+
+## Keep Reviews short
+
+Reviews lists work ready for review, then finished work, each newest first. When an outcome finishes or reaches a stop, compare it with the
+results still in Reviews and clear what it makes redundant:
+
+- **`done` or `landed`, and replaced or included:** fold it with `work --id <older> --covered-by <newer>`. Use this
+  for an earlier build of the same app, or a small fix the user will see while reviewing the newer
+  result. The page shows one card. Once the newer result is finished, the user marks them reviewed
+  together. An unfinished cover takes effect once it can be reviewed.
+- **Still open and wanted,** including a shown Try or a PR waiting on the user: leave it, even if a
+  newer result builds on it. Only finished work folds.
+- **Unfinished and no longer wanted:** settle its PR, owner and open decisions, then use `--scrap`.
+  Scrapping still needs the authority it always did.
+- **Separate changes:** leave them apart, even in one repo or PR stack. If the user would judge them
+  differently, folding one hides it.
+
+Fold only from evidence in the record, never from similar titles alone. Folding keeps the record,
+the evidence and the finish date. The page itself hides changes whose PRs all closed unmerged and
+moves work finished over a week ago into a collapsed list.
 
 ## Missed or blocked follow-ups
 

@@ -75,7 +75,7 @@ Run `./build.sh` from this skill's folder after installation or source changes
 
 - **Runnable:** act on every runnable line (and any `references/...` pointer printed beside it),
   then run `status` again.
-- **Working:** end the turn; owner reports and the heartbeat wake you.
+- **Working:** end the turn; reports and the heartbeat wake you.
 - **Waiting:** end with the one `say:` line `status` prints, then stay quiet until facts change.
 - **Done:** run stage 6.
 
@@ -191,14 +191,14 @@ or repair with its owner.
 ## 5. Inbox and page
 
 Before asking a program question in chat, follow [chat decisions](references/decisions.md#chat-decisions).
-Batch completed work for optional visual feedback. Follow hosting for media, sync and verified replies.
+Batch completed work for optional feedback and [fold what it replaces](references/program-state.md#keep-reviews-short).
+Follow hosting for media and replies.
 Record answers via `coordinator answer` under decisions. Share the inbox link and write `next`, `description`, and Inbox copy for mobile
 scanning under [page copy](references/program-state.md#page-copy).
 
 Send chat updates only for what the user can now use, try, decide, or unblock. When woken by a
 routine report, publish, or quiet heartbeat that adds nothing new for the user, end with one short
-acknowledgement line (for example, `Recorded; owners still working.` or
-`Heartbeat quiet — owners still working.`), never a long recap.
+acknowledgement line (for example, `Heartbeat quiet — owners still working.`), never a long recap.
 
 Done when the inbox source matches `HEAD` and shows every result and open Inbox decision.
 

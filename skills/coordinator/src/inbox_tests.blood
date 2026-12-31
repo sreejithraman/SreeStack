@@ -102,3 +102,26 @@ test "inbox seen state is versioned and stale feedback is never redelivered" {
         assert inbox_operation(dir, "exchange", sync, 8)? == "[]"
     }
 }
+
+test "review facts reach the board without changing keys and stale groups save nothing" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("inbox")?
+        let dir = tmp.path()
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let old = r#"{"name":"demo","data":{"title":"Demo","chief":"t3-thread://v2/host/chief","work":[{"id":"A","state":"done","title":"one"},{"id":"B","state":"done","title":"two"}],"decisions":[]},"delivered":[]}"#
+        let new = old.replace(r#""decisions":[]"#, r#""decisions":[],"reviewFacts":{"A":{"coveredBy":"B","stateAt":"then"}}"#)
+        let _ = inbox_operation(dir, "exchange", old, 1)?
+        let before = items(get(items(inbox_operation(dir, "board", "", 2)?)[0], "work"))
+        let _ = inbox_operation(dir, "exchange", new, 3)?
+        let after = items(get(items(inbox_operation(dir, "board", "", 4)?)[0], "work"))
+        assert txt(after[0], "coveredBy") == "B" && txt(after[0], "stateAt") == "then"
+        assert get(before[0], "key") == get(after[0], "key")
+        let mark = r#"{"name":"demo","keys":[A,B],"action":"seen"}"#.replace("A,B", "${get(after[0], "key")},${get(after[1], "key")}")
+        let _ = inbox_operation(dir, "exchange", new.replace("one", "changed"), 5)?
+        assert (try inbox_operation(dir, "reply", mark, 6)).is_err()
+        for row in items(get(items(inbox_operation(dir, "board", "", 7)?)[0], "work")) { assert get(row, "seen") == "false" }
+        let _ = inbox_operation(dir, "exchange", new, 8)?
+        let _ = inbox_operation(dir, "reply", mark, 9)?
+        for row in items(get(items(inbox_operation(dir, "board", "", 10)?)[0], "work")) { assert get(row, "seen") == "true" }
+    }
+}

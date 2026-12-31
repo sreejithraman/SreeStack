@@ -1,6 +1,8 @@
 import { ThreadLink, threadLink } from './identity'
+import { groupWork, reviewVersion, type Group } from './consolidate'
+import { AlbumProvider, useAlbum, type Slide } from './viewer'
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import type { Batch, Decision, Item, Project, Submit, Work } from './types'
+import type { Batch, Decision, Item, Media, Option, Project, Submit, Work } from './types'
 import {
   answerFor,
   Breakdown,
@@ -53,10 +55,11 @@ function confirmationNote(d: Decision, choice?: string) {
 
 function Choices({ d, index, select }: { d: Decision; index: number; select: (index: number) => void }) {
   const saved = answerFor(d)
+  const album = useAlbum()
   return (
     <div className="choices" role="radiogroup" aria-label={d.question}>
       {d.options?.map((option, i) => {
-        const photo = optionMedia(d, option)
+        const photo = album.find((slide) => slide.option === option)?.media
         return (
           <div className="choice" key={i}>
             <label>
@@ -72,7 +75,7 @@ function Choices({ d, index, select }: { d: Decision; index: number; select: (in
                 {option.recommended && <span className="recommended">Recommended</span>}
               </b>
             </label>
-            {photo && <Evidence item={{ media: [{ ...photo, caption: photo.caption || option.label }] }} />}
+            {photo && <Evidence item={{ media: [photo] }} />}
             <small>{option.effect}</small>
             {!option.reversible && <em>{undoWarning}</em>}
           </div>
@@ -263,6 +266,22 @@ export function DecisionView({ p, d, submit, later }: Context & { d: Decision; l
   const attached = new Set(d.options?.map((option) => optionMedia(d, option)))
   const notes = [...new Set(background)].filter((text) => text !== summary)
   const answered = !!answerFor(d)
+  const evidence = d.media?.filter((m) => !attached.has(m)) ?? []
+  const slide = (media: Media, option?: Option): Slide => ({
+    media,
+    option,
+    title: option?.label ?? d.question,
+    facts: option ? d.question : p.title,
+    text: option ? option.effect : summary || '',
+    links: d.links,
+  })
+  const slides = [
+    ...evidence.map((media) => slide(media)),
+    ...(d.options ?? []).flatMap((option) => {
+      const media = optionMedia(d, option)
+      return media ? [slide({ ...media, caption: media.caption || option.label }, option)] : []
+    }),
+  ]
   const confirmation = confirmationFor(d)
   const gates = d.blocks?.map((b) =>
     [p.work.find((w) => w.id === b.id)?.title || b.id, b.phase === 'landing' ? 'merge' : b.phase]
@@ -270,7 +289,7 @@ export function DecisionView({ p, d, submit, later }: Context & { d: Decision; l
       .join(' · ')
   )
   return (
-    <>
+    <AlbumProvider value={slides}>
       <Heading title={p.title} project={p} />
       <h2>{d.question}</h2>
       <div className="facts">
@@ -282,7 +301,7 @@ export function DecisionView({ p, d, submit, later }: Context & { d: Decision; l
         )}
       </div>
       {summary && <p className="context">{summary}</p>}
-      <Evidence item={{ ...d, media: d.media?.filter((m) => !attached.has(m)) }} />
+      <Evidence item={{ ...d, media: evidence }} />
       <More item={d} notes={notes} inline />
       <Callout title="Recommendation" text={d.recommendation} />
       <Respond p={p} item={d} submit={submit} later={later} />
@@ -296,57 +315,112 @@ export function DecisionView({ p, d, submit, later }: Context & { d: Decision; l
           </small>
         )}
       </div>
-    </>
+    </AlbumProvider>
   )
 }
 
-function WorkDetails({ p, w, submit, review = false }: Context & { w: Work; review?: boolean }) {
+type FoldProps = { p: Project; w: Work; version?: string; children?: ReactNode }
+
+export function ReviewFold({ p, w, version, children }: FoldProps) {
+  return (
+    <details className="fold" data-version={version}>
+      <summary>
+        <div>
+          <h3>{w.title}</h3>
+        </div>
+        <Icon name="right" />
+      </summary>
+      <section>
+        {w.description && <p className="context">{w.description}</p>}
+        <ReviewEvidence p={p} work={w} />
+        {children}
+      </section>
+    </details>
+  )
+}
+
+/* Older results that a newer one replaces or includes. */
+export function Covers({ group }: { group: Group }) {
+  const { p, older } = group
+  if (!older.length) return null
+  return (
+    <details className="saved covers" data-version={reviewVersion(group)}>
+      <summary>
+        Also covers {older.length} earlier {older.length === 1 ? 'result' : 'results'}
+      </summary>
+      <div className="list">
+        {older.map((w) => (
+          <ReviewFold key={w.key} p={p} w={w} />
+        ))}
+      </div>
+    </details>
+  )
+}
+
+type Stale = { changed?: ReadonlySet<string>; refresh?: () => void }
+
+function WorkDetails({ p, w, submit, group, changed, refresh }: Context & Stale & { w: Work; group?: Group }) {
+  const stale = !!group && !!changed?.has(reviewVersion(group))
+  const total = group ? groupWork([group]).length : 1
+  const action = total > 1 ? `Mark all ${total} as reviewed` : 'Mark as reviewed'
   return (
     <section>
-      {review && (
+      {group && (
         <div className="row">
           <h3>{w.title}</h3>
-          <Control
-            className="seen"
-            title="Mark as reviewed without approving or merging"
-            label={'Mark as reviewed without approving or merging · ' + w.title}
-            symbol="check"
-            onClick={() => submit(p, 'seen', [w])}
-          />
+          {stale ? (
+            <button className="secondary refresh-review" onClick={refresh}>
+              Refresh
+            </button>
+          ) : (
+            <Control
+              className={total > 1 ? 'seen many' : 'seen'}
+              title={action + ' without approving or merging'}
+              label={action + ' without approving or merging · ' + w.title}
+              symbol="check"
+              onClick={() => submit(p, 'seen', groupWork([group]))}
+            >
+              {total > 1 && `Mark all ${total}`}
+            </Control>
+          )}
         </div>
       )}
       {w.description && <p className="context">{w.description}</p>}
       <Hold p={p} w={w} />
-      <ReviewEvidence work={w} />
+      <ReviewEvidence p={p} work={w} />
+      {group && <Covers group={group} />}
       <ThreadLink source={w.activity?.thread} />
       <div className="tools">{complete(w) && <Respond p={p} item={w} submit={submit} />}</div>
     </section>
   )
 }
 
-export function BatchReview({ p, batch, submit }: Context & { batch: Batch }) {
-  const repo = batch.items[0]?.repo
+export function BatchReview({ batch, submit, ...stale }: { batch: Batch; submit: Submit } & Stale) {
+  const { p } = batch
+  const repo = batch.items[0]?.w.repo
+  const all = groupWork(batch.items)
   return (
     <>
       {repo && repo !== p.title && <Heading title={p.title} project={p} />}
       <h2>{repo || p.title}</h2>
       <div className="row">
         <p className="context">
-          {batch.items.length} completed {batch.items.length === 1 ? 'change' : 'changes'}
+          {all.length} completed {all.length === 1 ? 'change' : 'changes'}
         </p>
         {batch.items.length > 1 && (
           <button
             className="secondary"
             data-batch=""
+            disabled={batch.items.some((group) => stale.changed?.has(reviewVersion(group)))}
             title="Mark all reviewed without approving or merging"
-            onClick={() => submit(p, 'seen', batch.items)}
+            onClick={() => submit(p, 'seen', all)}
           >
-            Mark all reviewed
+            Mark all {all.length} reviewed
           </button>
         )}
       </div>
-      {batch.items.map((w) => (
-        <WorkDetails key={w.key} p={p} w={w} submit={submit} review />
+      {batch.items.map((group) => (
+        <WorkDetails key={group.w.key} p={p} w={group.w} submit={submit} group={group} {...stale} />
       ))}
     </>
   )

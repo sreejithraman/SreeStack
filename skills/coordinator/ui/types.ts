@@ -1,3 +1,5 @@
+import type { Group } from './consolidate'
+
 export interface Layer {
   id: string
   status: string
@@ -37,7 +39,7 @@ export interface Activity {
   costUsd?: number
   stale?: boolean
 }
-interface Link {
+export interface Link {
   label?: string
   url: string
 }
@@ -67,6 +69,9 @@ export interface Work extends RecordItem {
   active?: boolean
   held?: boolean
   seen?: boolean
+  checkedAt?: string
+  coveredBy?: string
+  stateAt?: string
   activity?: Activity
 }
 export interface Decision extends RecordItem {
@@ -112,7 +117,7 @@ export interface Entry {
 }
 export interface Batch {
   p: Project
-  items: Work[]
+  items: Group[]
   title: string
   id: string
 }

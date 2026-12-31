@@ -207,6 +207,8 @@ priv fn work_change(mut state: str, args: Vec<str>, at: str) -> str fails { Refu
     if status == "landed" { fail Refused { message: "record landed work through land or status after forge merge confirmation" } }
     let row = find_id(get(state, "work"), id)
     let action = "$id update"
+    let cover = has(args, "--covered-by") || has(args, "--clear-covered-by")
+    let updating = has(args, "--add")
     if has(args, "--add") {
         if !row.is_empty() { fail Refused { message: "work $id already exists" } }
         row = "{}"
@@ -218,8 +220,6 @@ priv fn work_change(mut state: str, args: Vec<str>, at: str) -> str fails { Refu
         action = "$id add: ${txt(row, "title")}"
     } else {
         if row.is_empty() { fail Refused { message: "no work $id, pass --add to create it" } }
-        if txt(row, "state") == "landed" { fail Refused { message: "$id is already landed" } }
-        let updating = false
         for flag in ["--title", "--repo", "--kind", "--status", "--unknown-reason", "--description",
                      "--scope", "--finish-line", "--finish-line-reason", "--origin", "--source",
                      "--blocked", "--clear-blocked", "--blocked-by", "--clear-blocked-by", "--optional",
@@ -227,7 +227,8 @@ priv fn work_change(mut state: str, args: Vec<str>, at: str) -> str fails { Refu
                      "--clear-provisional", "--scrap", "--rebase-onto", "--decision"] {
             if has(args, flag) { updating = true }
         }
-        if !updating { fail Refused { message: "work needs at least one field to update" } }
+        if updating && txt(row, "state") == "landed" { fail Refused { message: "$id is already landed" } }
+        if !updating && !cover { fail Refused { message: "work needs at least one field to update" } }
     }
     for key in ["title", "repo", "kind", "description", "scope", "origin"] {
         work_field(mut row, args, key, "--$key")
@@ -265,8 +266,19 @@ priv fn work_change(mut state: str, args: Vec<str>, at: str) -> str fails { Refu
         action = "$id scrapped"
     }
     if rebase { action = work_rebase(mut row, state, args)? }
+    if has(args, "--covered-by") && has(args, "--clear-covered-by") {
+        fail Refused { message: "choose either --covered-by or --clear-covered-by" }
+    }
+    let finished = txt(row, "state") == "done" || txt(row, "state") == "landed"
+    if has(args, "--covered-by") {
+        let newer = work_arg(args, "--covered-by")?
+        if !finished { fail Refused { message: "only done or landed work can be covered; $id is ${txt(row, "state")}" } }
+        if txt(find_id(get(state, "work"), newer), "state") == "scrapped" { fail Refused { message: "$newer is scrapped" } }
+        set(mut row, "coveredBy", newer)
+        if !updating { action = "$id covered by $newer" }
+    } else if has(args, "--clear-covered-by") || !finished { put(mut row, "coveredBy", "") }
     if has(args, "--decision") { work_answer(mut state, args, id, at)? }
-    set(mut row, "checkedAt", at)
+    if updating { set(mut row, "checkedAt", at) }
     upsert(mut state, "work", row)
     action
 }

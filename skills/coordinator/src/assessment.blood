@@ -408,6 +408,7 @@ pub fn snapshot(state: str, result: str) -> str {
         let seen = get(owner, "seen")
         put(mut owner, "seen", "")
         put(mut row, "checkedAt", "")
+        put(mut row, "stateAt", "")
         put(mut row, "owner", owner)
         let observed = array([nullable_json(get(seen, "state")), nullable_json(get(seen, "approvals"))])
         facts.insert(id, [row, observed])

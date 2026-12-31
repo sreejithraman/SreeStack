@@ -304,7 +304,12 @@ export function App() {
     if (batch)
       return (
         <article className="review">
-          <BatchReview p={batch.p} batch={batch} submit={submit} />
+          <BatchReview
+            batch={batch}
+            submit={submit}
+            changed={changed}
+            refresh={() => load(true)}
+          />
         </article>
       )
     if (active === '#work') return <WorkView projects={projects} project={project} wide={wide} />

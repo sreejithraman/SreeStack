@@ -73,7 +73,7 @@ test "Binding and delivery preserve the pinned and Operations thread boundary" {
             std.sys.Env.Test.set("T3CODE_THREAD_ID", "ops")
             let files: Map<str, Vec<u8>> = Map.new()
             let opened = state.replace("\"decisions\":[]", r#""decisions":[{"id":"D1","question":"Hold?","date":"2026-12-08T01:30:00Z","source":"Owner","status":"open","blocks":[]}]"#)
-            save(folder, opened, "open", files)?
+            save(folder, opened, "open", files, "2026-01-01T00:00:00Z")?
             assert updates_scan(folder, opened, false)? == "claim"
             let claim = update_transaction(folder, "", "claim", [], false, "")?
             assert updates_reminder(folder, opened)? == "in-flight"

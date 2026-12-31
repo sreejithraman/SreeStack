@@ -94,3 +94,18 @@ test "scrap and an open decision settle together or neither changes" {
     assert get(row, "blocked").is_empty()
     assert txt(find_id(get(state, "decisions"), "D"), "answer") == "Scrap"
 }
+
+test "finished work folds under a newer result without reopening or changing its date" {
+    let state = r#"{"work":[{"id":"W1","state":"landed","checkedAt":"old"},{"id":"W2","state":"done"},{"id":"W3","state":"building"},{"id":"W4","state":"scrapped"}]}"#
+    run_work(mut state, ["work", "--id", "W1", "--covered-by", "W2"])?
+    let row = find_id(get(state, "work"), "W1")
+    assert txt(row, "coveredBy") == "W2" && txt(row, "checkedAt") == "old"
+    assert (try run_work(mut state, ["work", "--id", "W1", "--covered-by", "W2", "--title", "Changed"])).is_err()
+    assert (try run_work(mut state, ["work", "--id", "W3", "--covered-by", "W2"])).is_err()
+    assert (try run_work(mut state, ["work", "--id", "W2", "--covered-by", "W4"])).is_err()
+    run_work(mut state, ["work", "--id", "W2", "--covered-by", "W1"])?
+    run_work(mut state, ["work", "--id", "W2", "--status", "building"])?
+    assert get(find_id(get(state, "work"), "W2"), "coveredBy").is_empty()
+    run_work(mut state, ["work", "--id", "W1", "--clear-covered-by"])?
+    assert get(find_id(get(state, "work"), "W1"), "coveredBy").is_empty()
+}

@@ -209,7 +209,7 @@ class EventTests(RecordCase):
         changed, after, result = self.event("start", "--work", "W4", "--owner", "Progress owner",
                                             "--session", SESSION.format("w4"))
         later = datetime.now(timezone.utc)
-        self.assertEqual(changed, {"work[W4].state", "work[W4].owner", "work[W4].checkedAt"})
+        self.assertEqual(changed, {"work[W4].state", "work[W4].stateAt", "work[W4].owner", "work[W4].checkedAt"})
         row = work(after, "W4")
         self.assertEqual(row["state"], "building")
         self.assertEqual(row["owner"], {"name": "Progress owner", "session": SESSION.format("w4"), "start": "top-level",
@@ -466,7 +466,7 @@ class ReportTests(RecordCase):
         })
         earlier = datetime.now(timezone.utc).replace(microsecond=0)
         changed, after, result = self.event("report", "--work", "W1")
-        self.assertEqual(changed, {"work[W1].state", "work[W1].layers[W1-L2].status", "work[W1].layers[W1-L2].head",
+        self.assertEqual(changed, {"work[W1].state", "work[W1].stateAt", "work[W1].layers[W1-L2].status", "work[W1].layers[W1-L2].head",
                                    "work[W1].evidence", "work[W1].acceptance",
                                    "work[W1].checkedAt", "decisions[W1-D9]"})
         row = work(after, "W1")

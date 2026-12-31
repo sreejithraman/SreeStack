@@ -83,3 +83,12 @@ test "topology exposes provisional IDs without the assumption text" {
     assert !snapshot.contains("private")
     assert get(items(get(snapshot,"work"))[0],"provisionalOn") == r#"["A"]"#
 }
+
+test "folding finished work leaves rows unchanged for servers that predate it" {
+    let plain = r#"{"work":[{"id":"A","state":"landed"},{"id":"B","state":"building"}]}"#
+    let folded = r#"{"work":[{"id":"A","state":"landed","checkedAt":"then","stateAt":"then","coveredBy":"B"},{"id":"B","state":"building","checkedAt":"now"}]}"#
+    let snapshot = projection(folded)
+    assert get(snapshot,"work") == get(projection(plain),"work")
+    assert get(get(snapshot,"reviewFacts"),"A") == r#"{"stateAt":"then","coveredBy":"B","checkedAt":"then"}"#
+    assert get(get(snapshot,"reviewFacts"),"B").is_empty()
+}

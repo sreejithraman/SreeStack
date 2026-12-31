@@ -2,7 +2,7 @@ import { createRoot } from 'react-dom/client'
 import { flushSync } from 'react-dom'
 import { App } from './app'
 import { Gallery } from './gallery'
-import { ImageViewer } from './shared'
+import { ImageViewer } from './viewer'
 import { connect } from './board'
 
 export { load } from './board'

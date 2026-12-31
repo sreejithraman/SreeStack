@@ -44,6 +44,8 @@ pub fn projection(state: str) -> str {
         }
     }
     let work: Vec<str> = []
+    // Outside the rows, because servers hash every row field they don't know into its version key.
+    let facts = "{}"
     let agents = Map.new<str,str>()
     let held: Vec<str> = []
     let active: Vec<str> = []
@@ -56,6 +58,9 @@ pub fn projection(state: str) -> str {
         for failure in items(get(row,"failures")) {
             if get(failure,"resolved").is_empty() { put(mut item,"failing","true") }
         }
+        let fact = dash_fields(row, ["stateAt","coveredBy"])
+        if final_phase(phase) { put(mut fact,"checkedAt",get(row,"checkedAt")) }
+        if fact != "{}" { put(mut facts,key,fact) }
         let layers: Vec<str> = []
         for layer in items(get(row,"layers")) {
             let link = dash_fields(layer,["id","status","stackedOn","head","url"])
@@ -90,6 +95,7 @@ pub fn projection(state: str) -> str {
         }
     }
     put(mut data,"work",array(work))
+    if facts != "{}" { put(mut data,"reviewFacts",facts) }
     put(mut data,"history",array(history))
     put(mut data,"decisions",array(open))
     put(mut data,"held",std.json.encode(held))

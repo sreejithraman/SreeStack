@@ -102,3 +102,28 @@ test "validate refuses ambiguous duplicate fields" {
     let state = sample_record().replace(r#""work":[]"#, r#""work":[],"work":false"#)
     assert (try validate(state)).is_err()
 }
+
+test "folded work names another row and never forms a loop" {
+    let state = sample_record()
+    let old = planned_record("A")
+    let new = planned_record("B")
+    for row in [old.clone(), new.clone()] { upsert(mut state, "work", row) }
+    set(mut old, "coveredBy", "B")
+    upsert(mut state, "work", old)
+    assert (try validate(state)).is_err()
+    let pair: Vec<str> = [old, new]
+    for row in mut pair {
+        set(mut row, "kind", "support")
+        set(mut row, "state", "done")
+        put(mut row, "finishLine", "")
+        upsert(mut state, "work", row)
+    }
+    validate(state)?
+    let done = find_id(get(state, "work"), "B")
+    set(mut done, "coveredBy", "missing")
+    upsert(mut state, "work", done)
+    assert (try validate(state)).is_err()
+    set(mut done, "coveredBy", "A")
+    upsert(mut state, "work", done)
+    assert (try validate(state)).is_err()
+}

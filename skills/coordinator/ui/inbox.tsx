@@ -1,3 +1,4 @@
+import { groupWork } from './consolidate'
 import { Fragment, useLayoutEffect, useState, type ReactNode } from 'react'
 import { messageURL, navigate, queueName, suffix } from './routes'
 import {
@@ -44,7 +45,7 @@ export function Messages({ list, project, selected }: Scope & { list: Entry[] })
 function Batches({ batches, project }: { batches: Batch[]; project?: Project }) {
   if (!batches.length) return null
   const rows = batches.map(({ id, p, items, title }) => {
-    const photo = items.flatMap((w) => w.media || []).find((m) => !recording(m.file))
+    const photo = items.flatMap(({ w }) => w.media || []).find((m) => !recording(m.file))
     return (
       <button
         key={id}
@@ -53,8 +54,8 @@ function Batches({ batches, project }: { batches: Batch[]; project?: Project }) 
       >
         <span>
           <Heading title={p.title} project={p} />
-          <b>{items.length === 1 ? items[0].title : title}</b>
-          {items.length > 1 && <span className="summary">{items.map((w) => w.title).join(' · ')}</span>}
+          <b>{items.length === 1 ? items[0].w.title : title}</b>
+          {items.length > 1 && <span className="summary">{items.map(({ w }) => w.title).join(' · ')}</span>}
         </span>
         {photo && <img src={'/media/' + photo.file} alt={photo.caption || ''} />}
         <Icon name="right" />
@@ -371,7 +372,7 @@ export function Browse({
       )
   const batches = historyOnly
     ? []
-    : lists.Review.filter(({ p, title, items }) => has(p.title, title, ...items.map((w) => w.title)))
+    : lists.Review.filter(({ p, title, items }) => has(p.title, title, ...groupWork(items).map((w) => w.title)))
   const records = lists.Progress.flatMap((p) => (p.history || []).map((d, index) => ({ p, d, index })))
     .filter(
       ({ p, d }) =>

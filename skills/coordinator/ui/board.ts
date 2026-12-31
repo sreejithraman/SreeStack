@@ -13,7 +13,7 @@ import {
 } from './routes'
 import { clearDraft, hasOverride } from './details'
 import { recordActivity } from './work'
-import { reviewRows, reviewVersion } from './reviews'
+import { reviewGroups, reviewVersion } from './consolidate'
 import type { Entry, Project, Submit } from './types'
 
 const desktop = matchMedia('(min-width:1080px)')
@@ -88,7 +88,8 @@ function acknowledge(message: string) {
 export const submit: Submit = async (p, action, items, text = '') => {
   const route = location.hash
   const [item] = items
-  const label = 'question' in item ? item.question : item.title
+  const label =
+    items.length > 1 ? items.length + ' changes' : 'question' in item ? item.question : item.title
   if (!(await save({ name: p.name, action, keys: items.map((i) => i.key), text }, label))) return
   const stayed = location.hash === route
   if (action === 'seen') {
@@ -159,16 +160,19 @@ export async function load(force = false) {
     if (!res.ok) throw Error()
     const next: Project[] = await res.json()
     if (current.signal.aborted) return
-    const version = document.querySelector<HTMLElement>('.review-sheet')?.dataset.version
     if (!force && signature(next) !== signature(state.pages)) {
-      const incoming = new Set(reviewRows(next).map(reviewVersion))
+      const incoming = new Set(reviewGroups(next).map(reviewVersion))
+      /* The open review and any combined card stay as shown until the user refreshes. */
+      const replaced = [...document.querySelectorAll<HTMLElement>('[data-version]')].some(
+        (card) => card.checkVisibility() && !incoming.has(card.dataset.version!)
+      )
       const editing =
         document.querySelector(
           'textarea:focus,input:focus,details[open]:not(.fold,.saved:has(.fold)),dialog[open]:not(.graph-full)'
         ) || [...document.querySelectorAll('video')].some((v) => !v.paused)
-      if ((version && !incoming.has(version)) || editing) {
-        const retained = reviewRows(state.pages).map(reviewVersion)
-        update({ changed: new Set(retained.filter((key) => !incoming.has(key))), deferred: !!editing })
+      if (replaced || editing) {
+        const retained = reviewGroups(state.pages).map(reviewVersion)
+        update({ changed: new Set(retained.filter((key) => !incoming.has(key))), deferred: true })
         return
       }
     }
