@@ -2223,7 +2223,8 @@ class PrivateInboxTests(CommandCenterCase):
           window.fetch=async()=>({ok:true,json:async()=>[
             {name:'one',title:'Atlas',next:'Ship it.',decisions:[],work:[
               {id:'a',title:'Base',state:'building'},
-              {id:'b',title:'After',state:'planned',blockedBy:['a'],blocked:'Planned for Beta 2.'}]},
+              {id:'b',title:'After',state:'planned',blockedBy:['a'],blocked:'Planned for Beta 2.'},
+              {id:'f',title:'Next',state:'building',blockedBy:['a']}]},
             {name:'two',title:'Books',next:'Ship it.',decisions:[],work:[
               {id:'c',title:'Launch',state:'planned',blocked:'Could not start.',failing:true}]},
             {name:'three',title:'Cards',next:'Ship it.',decisions:[],work:[
@@ -2237,6 +2238,8 @@ class PrivateInboxTests(CommandCenterCase):
         self.assertEqual(page.run("document.querySelector('[data-metric=blocked] span').innerText"), 'On hold or blocked')
         self.assertEqual(page.run("document.querySelector('[data-metric=blocked] b').innerText"), '3')
         page.click('#views a[href="#work"]')
+        self.assertIn('On hold or blocked · 3', page.text())
+        self.assertIn('Waiting · 2', page.text())
         self.assertEqual(page.run("[...document.querySelectorAll('.reason.blocked')].map(e=>e.innerText).sort()"),
                          ['No device', 'Start failed', 'Start failed · Could not start.'])
 
