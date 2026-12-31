@@ -39,11 +39,12 @@ export function hasOverride(p: Project, d: Decision) {
 }
 
 const undoWarning = 'You may not be able to undo this.'
+const confirmWarning = 'Your answer takes effect only after you confirm it in the T3 conversation.'
 
 function confirmationNote(d: Decision, choice?: string) {
   const rule = confirmationFor(d)
   if (rule === 'none') return null
-  if (rule === 'required') return 'Your answer takes effect only after you confirm it in the T3 conversation.'
+  if (rule === 'required') return confirmWarning
   if (!choice) return 'Some choices need confirmation in T3.'
   return confirmationFor(d, choice) === 'none'
     ? '“' + choice + '” can take effect without confirmation in T3.'
@@ -107,6 +108,8 @@ function Response({ p, item, submit, later }: ResponseProps) {
   const pick = d?.options?.[index]
   const note = d && confirmationNote(d, pick?.label)
   const field = useRef<HTMLTextAreaElement>(null)
+  const [typed, setTyped] = useState(draft?.text?.trim() ?? '')
+  const typedNeedsT3 = d && typed && note !== confirmWarning && confirmationFor(d, typed) !== 'none'
   const [expanded, setExpanded] = useState(() => Boolean(draft?.text))
   const [editing, setEditing] = useState(false)
   const placeholder = decision ? 'Write a question or answer' : 'What would you change?'
@@ -132,11 +135,16 @@ function Response({ p, item, submit, later }: ResponseProps) {
       void submit(p, 'answer', [d], pick.label)
   }
 
+  function write(text: string) {
+    drafts.set(id, { ...drafts.get(id), text })
+    setTyped(text.trim())
+  }
+
   function edit(text: string) {
     const input = field.current
     if (!input || (input.value && !confirm('Replace your current draft with this reply?'))) return
     input.value = text
-    drafts.set(id, { ...drafts.get(id), text })
+    write(text)
     setExpanded(true)
     setEditing(true)
   }
@@ -165,8 +173,13 @@ function Response({ p, item, submit, later }: ResponseProps) {
           placeholder={placeholder}
           aria-label={placeholder}
           defaultValue={draft?.text}
-          onInputCapture={(e) => drafts.set(id, { ...drafts.get(id), text: e.currentTarget.value })}
+          onInputCapture={(e) => write(e.currentTarget.value)}
         />
+        {typedNeedsT3 && (
+          <p className="pending" role="status">
+            {confirmWarning}
+          </p>
+        )}
         <div className="row">
           {decision && (
             <button className="plain" onClick={() => post('question')}>

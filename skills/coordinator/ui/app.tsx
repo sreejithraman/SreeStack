@@ -337,7 +337,7 @@ export function App() {
         )}
         <Home
           key={location.hash}
-          current={!offline && !deferred && !(error && notice)}
+          current={!offline && !deferred && !changed.size && !(error && notice)}
           lists={lists}
           project={project}
           selected={selected.current}

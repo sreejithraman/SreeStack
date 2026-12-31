@@ -2305,6 +2305,38 @@ class PrivateInboxTests(CommandCenterCase):
         self.assertEqual(page.run("[...document.querySelectorAll('.reason.blocked')].map(e=>e.innerText).sort()"),
                          ['No device', 'Start failed', 'Start failed · Could not start.'])
 
+    def test_typed_answer_warns_when_it_will_need_confirmation(self):
+        page = self.open_page(PHONE, """
+          window.fetch=async()=>({ok:true,json:async()=>[{name:'One',title:'Notes',work:[],synced:1000,decisions:[
+            {id:'q',key:'q',question:'Layout?',escalation:{class:'product'},replies:[],
+              options:[{label:'Grid',recommended:true,reversible:true},{label:'List',reversible:true}]}]}]})
+          window.type=text=>{const t=document.querySelector('.composer textarea');t.value=text;
+            t.dispatchEvent(new Event('input',{bubbles:true}));
+            return new Promise(done=>setTimeout(()=>done(document.body.innerText.includes('only after you confirm it')),100))}
+        """)
+        page.click('.message')
+        page.click('.ask')
+        self.assertEqual([page.run(f"type({text!r})") for text in ('', 'Something else', ' List ', '')],
+                         [False, True, False, False])
+
+    def test_withheld_review_update_does_not_claim_the_inbox_is_clear(self):
+        page = self.open_page((1320, 860), """
+          window.EventSource=class {constructor(){window.stream=this} close(){}}
+          window.board={name:'One',title:'Notes',synced:1000,work:[{id:'w',key:'v1',title:'Cover',state:'done',replies:[]}],
+            decisions:[{id:'a',key:'a',question:'Layout?',replies:[{action:'answer',sent:true,text:'Grid'}]}]}
+          window.fetch=async()=>({ok:true,json:async()=>[structuredClone(board)]})
+        """)
+        wait = "new Promise(done=>setTimeout(done,300))"
+        self.assertIn('You’re caught up', page.text())
+        page.click('#views a[href="#reviews"]')
+        page.run("board.work[0].key='v2';board.decisions.push({id:'b',key:'b',question:'Publish?',replies:[]});stream.onmessage()")
+        page.run(wait)
+        page.click('#views a[href="#inbox"]')
+        self.assertNotIn('You’re caught up', page.text())
+        page.run("stream.onmessage()")
+        page.run(wait)
+        self.assertIn('Publish?', page.text())
+
     def test_same_choice_in_two_projects_can_be_deferred_and_drafted_independently(self):
         page = self.open_page(PHONE, """
           window.board=['One','Two'].map(name=>({name,title:name,work:[],synced:1000,
