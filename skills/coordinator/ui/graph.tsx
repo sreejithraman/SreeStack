@@ -12,7 +12,7 @@ import {
 import { Fragment, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ModelIcon, ProjectIcon, ThreadLink } from './identity'
-import { ChangeLink, State, workRole } from './shared'
+import { ChangeLink, Icon, State, workLabel, workRole } from './shared'
 import type { Layer, Project, Work } from './types'
 import { agentKey, Gates } from './work'
 
@@ -116,6 +116,32 @@ function ownership(
 }
 
 function dependencies(cards: Card[], edges: Edge[], top: number, vertical: boolean) {
+  const connected = new Set(edges.flatMap(({ from, to }) => [from, to]))
+  const linked = connected.size
+    ? connectedLayout(
+        cards.filter((card) => connected.has(card)),
+        edges,
+        top,
+        vertical
+      )
+    : { width: 0, height: 0 }
+  // Unconnected work has no rank, so pack it below instead of stretching the last one.
+  const loose = cards.filter((card) => !connected.has(card))
+  const columns = Math.min(loose.length, vertical ? 2 : 3)
+  const gap = 28
+  const start = top + (linked.height || 20)
+  loose.forEach((card, i) => {
+    card.x = 20 + (i % columns) * (cardWidth + gap)
+    card.y = start + Math.floor(i / columns) * (cardHeight + gap)
+  })
+  const rows = columns ? Math.ceil(loose.length / columns) : 0
+  return {
+    width: Math.max(linked.width, columns * (cardWidth + gap) - gap + 40),
+    height: rows ? start - top + rows * (cardHeight + gap) - gap + 20 : linked.height,
+  }
+}
+
+function connectedLayout(cards: Card[], edges: Edge[], top: number, vertical: boolean) {
   const dag = graph<Card, Edge>()
   const nodes = new Map(cards.map((card) => [card, dag.node(card)]))
   for (const edge of edges) dag.link(nodes.get(edge.from)!, nodes.get(edge.to)!, edge)
@@ -235,7 +261,7 @@ function Relations({ card, jump, wide }: { card: Card; jump: Jump; wide: boolean
   const agent = w.activity?.agent
   return (
     <>
-      {w.blocked && <p className="reply">{w.blocked}</p>}
+      {w.blocked && <p className="reason blocked">{w.blocked}</p>}
       <ThreadLink source={w.activity?.thread} />
       <Gates p={p} w={w} />
       {card.links
@@ -310,7 +336,7 @@ function CompactTopology({ groups }: Pick<Graph, 'groups'>) {
                     <ModelIcon model={w.activity?.model} />
                     {[w.id, w.activity?.agent].filter(Boolean).join(' · ')}
                   </small>
-                  <State role={workRole(w)} text={w.state} />
+                  <State role={workRole(w)} text={workLabel(p, w)} />
                 </div>
                 <h3>{w.title}</h3>
                 <Relations card={card} jump={jump} wide={false} />
@@ -362,7 +388,7 @@ function GraphView({
       y = (box.clientHeight - height * scale) / 2
     if (card && x < 0) x = box.clientWidth / 2 - (card.x + cardWidth / 2) * scale
     if (card && y < 0) y = box.clientHeight / 2 - (card.y + cardHeight / 2) * scale
-    if (mobile && card) {
+    if (card) {
       if (width * scale > box.clientWidth) x = Math.min(0, Math.max(box.clientWidth - width * scale, x))
       if (height * scale > box.clientHeight) y = Math.min(0, Math.max(box.clientHeight - height * scale, y))
     }
@@ -448,7 +474,7 @@ function GraphView({
         {p.title} · {w.id}
       </small>
       <h3 id="graph-title">{w.title}</h3>
-      <State role={workRole(w)} text={w.state} />
+      <State role={workRole(w)} text={workLabel(p, w)} />
       {w.activity?.model && (
         <small className="graph-identity">
           <ModelIcon model={w.activity.model} />
@@ -463,117 +489,127 @@ function GraphView({
     <>
       <div className="graph-bar">
         {!mobile && <h2>Topology</h2>}
-        <button aria-label="Zoom out" onClick={() => scaleBy(0.8)}>
-          −
-        </button>
-        <button aria-label="Zoom in" onClick={() => scaleBy(1.25)}>
-          +
-        </button>
-        <button
-          aria-label="Fit graph"
-          onClick={() => behavior.current?.transform(select(viewport.current!), center(fit()))}
-        >
-          Fit
-        </button>
+        <div className="graph-modes" role="group" aria-label="Layout">
+          <button
+            aria-label="Show dependencies"
+            aria-pressed={mode === 'dependencies'}
+            onClick={() => setMode('dependencies')}
+          >
+            Dependencies
+          </button>
+          <button
+            aria-label="Group by agent"
+            aria-pressed={mode === 'agents'}
+            onClick={() => setMode('agents')}
+          >
+            Agents
+          </button>
+        </div>
         {mobile && (
           <button
             className="graph-expand"
             aria-label={full ? 'Exit full screen' : 'Full screen'}
             onClick={expand}
           >
-            {full ? 'Done' : 'Full screen'}
+            {full ? 'Done' : <Icon name="expand" />}
           </button>
         )}
-        <span className="graph-scale">{Math.max(1, Math.round(100 * camera.k))}%</span>
       </div>
-      <div className="graph-modes" role="group" aria-label="Layout">
-        <button
-          aria-label="Show dependencies"
-          aria-pressed={mode === 'dependencies'}
-          onClick={() => setMode('dependencies')}
-        >
-          Dependencies
-        </button>
-        <button
-          aria-label="Group by agent"
-          aria-pressed={mode === 'agents'}
-          onClick={() => setMode('agents')}
-        >
-          Agents
-        </button>
-      </div>
-      <div className="graph-window" ref={viewport}>
+      <div className="graph-stage">
         <div
-          className="graph-scene"
-          ref={scene}
-          style={{ transform: `translate(${camera.x}px,${camera.y}px) scale(${camera.k})` }}
+          className="graph-window"
+          ref={viewport}
+          style={mobile && !full ? { maxHeight: Math.max(280, height * 0.8 + 48) } : undefined}
         >
-          <svg width={width} height={height} aria-hidden="true">
-            {graph.lines.map((path, i) => (
-              <path key={'branch' + i} className="graph-edge graph-owner" d={path} />
-            ))}
-            {mode === 'dependencies' &&
-              edges.map((edge, i) => (
-                <path
-                  key={i}
-                  d={edge.path}
-                  className={
-                    'graph-edge graph-' +
-                    edge.kind +
-                    (edge.from === selected || edge.to === selected ? ' near' : '')
-                  }
-                />
+          <div
+            className="graph-scene"
+            ref={scene}
+            style={{ transform: `translate(${camera.x}px,${camera.y}px) scale(${camera.k})` }}
+          >
+            <svg width={width} height={height} aria-hidden="true">
+              {graph.lines.map((path, i) => (
+                <path key={'branch' + i} className="graph-edge graph-owner" d={path} />
               ))}
-          </svg>
-          {graph.labels.map((g, i) => (
-            <div key={i} className="graph-group" style={{ left: g.x, top: g.y, width: groupWidth }}>
-              {g.project ? <ProjectIcon project={g.project} /> : <ModelIcon model={g.model} />}
-              <span>{g.label}</span>
-            </div>
-          ))}
-          {cards.map((card, i) => (
-            <button
-              key={card.key}
-              className="graph-node"
-              data-work={card.w.id}
-              aria-pressed={card === selected}
-              tabIndex={card === selected ? 0 : -1}
-              style={{ left: card.x, top: card.y, width: cardWidth, height: cardHeight }}
-              onClick={() => {
-                setSelection(card.key)
-                sheet.current?.showModal()
-              }}
-              onKeyDown={(e) => {
-                if (e.altKey || e.ctrlKey || e.metaKey) return
-                const step = steps.get(e.key)
-                if (!step) return
-                e.stopPropagation()
-                e.preventDefault()
-                const next = cards[i + step]
-                if (next) jump(next)
-              }}
-            >
-              <small className="graph-identity">
-                <ProjectIcon project={card.p} />
-                <span>{[card.p.title, card.w.id].filter(Boolean).join(' · ')}</span>
-                <ModelIcon model={card.w.activity?.model} />
-              </small>
-              <b>{card.w.title}</b>
-              <State
-                role={workRole(card.w)}
-                text={[card.w.state, card.w.activity?.agent].filter(Boolean).join(' · ')}
-              />
-            </button>
-          ))}
+              {mode === 'dependencies' &&
+                edges.map((edge, i) => (
+                  <path
+                    key={i}
+                    d={edge.path}
+                    className={
+                      'graph-edge graph-' +
+                      edge.kind +
+                      (edge.from === selected || edge.to === selected ? ' near' : '')
+                    }
+                  />
+                ))}
+            </svg>
+            {graph.labels.map((g, i) => (
+              <div key={i} className="graph-group" style={{ left: g.x, top: g.y, width: groupWidth }}>
+                {g.project ? <ProjectIcon project={g.project} /> : <ModelIcon model={g.model} />}
+                <span>{g.label}</span>
+              </div>
+            ))}
+            {cards.map((card, i) => (
+              <button
+                key={card.key}
+                className="graph-node"
+                data-work={card.w.id}
+                aria-pressed={card === selected}
+                tabIndex={card === selected ? 0 : -1}
+                style={{ left: card.x, top: card.y, width: cardWidth, height: cardHeight }}
+                onClick={() => {
+                  setSelection(card.key)
+                  sheet.current?.showModal()
+                }}
+                onKeyDown={(e) => {
+                  if (e.altKey || e.ctrlKey || e.metaKey) return
+                  const step = steps.get(e.key)
+                  if (!step) return
+                  e.stopPropagation()
+                  e.preventDefault()
+                  const next = cards[i + step]
+                  if (next) jump(next)
+                }}
+              >
+                <small className="graph-identity">
+                  <ProjectIcon project={card.p} />
+                  <span>{[card.p.title, card.w.id].filter(Boolean).join(' · ')}</span>
+                  <ModelIcon model={card.w.activity?.model} />
+                </small>
+                <b>{card.w.title}</b>
+                <State
+                  role={workRole(card.w)}
+                  text={[workLabel(card.p, card.w), card.w.activity?.agent].filter(Boolean).join(' · ')}
+                />
+              </button>
+            ))}
+          </div>
         </div>
       </div>
-      {mode === 'dependencies' && (
-        <div className="graph-legend">
-          <span className="graph-wait">Dependency</span>
-          <span className="graph-trial">Provisional</span>
-          <span className="graph-stack">PR stack</span>
+      <div className="graph-foot">
+        {mode === 'dependencies' && (
+          <div className="graph-legend">
+            <span className="graph-wait">Dependency</span>
+            <span className="graph-trial">Provisional</span>
+            <span className="graph-stack">PR stack</span>
+          </div>
+        )}
+        <div className="graph-zoom" role="group" aria-label="Zoom">
+          <button aria-label="Zoom out" onClick={() => scaleBy(0.8)}>
+            −
+          </button>
+          <span className="graph-scale">{Math.max(1, Math.round(100 * camera.k))}%</span>
+          <button aria-label="Zoom in" onClick={() => scaleBy(1.25)}>
+            +
+          </button>
+          <button
+            aria-label="Fit graph"
+            onClick={() => behavior.current?.transform(select(viewport.current!), center(fit()))}
+          >
+            Fit
+          </button>
         </div>
-      )}
+      </div>
       {mobile ? (
         <dialog
           ref={sheet}

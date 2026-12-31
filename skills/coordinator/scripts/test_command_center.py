@@ -952,6 +952,157 @@ class PrivateInboxTests(CommandCenterCase):
         self.assertIn('Ship?',page.text())
         self.assertIn('Release',page.text())
 
+    def test_long_project_name_keeps_the_app_bar_on_one_line(self):
+        page = self.open_page((371, 760), """
+          window.fetch=async()=>({ok:true,json:async()=>['one','two'].map(name=>({name,decisions:[],work:[],
+            title:'Reader 1.3.0 design implementation',thread:'t3-thread://v2/env/chief'}))})
+        """)
+        page.run("location.hash='#work?project=one'")
+        for width in (371, 320):
+            page.set_viewport((width, 760))
+            self.assertLessEqual(page.run("document.querySelector('header').offsetHeight"), 60)
+            self.assertTrue(page.run("document.body.scrollWidth<=innerWidth"))
+            self.assertTrue(page.run("""[...document.querySelectorAll('#scope>button,#tools button,#tools a')]
+              .every(e=>{const r=e.getBoundingClientRect();return r.left>=0 && r.right<=innerWidth && r.height>=44 && r.height<=60})"""))
+        self.assertEqual(page.run("document.querySelector('#tools .thread-link').getAttribute('aria-label')"), 'Open coordinator')
+
+    def test_work_names_what_holds_an_item_instead_of_its_stage(self):
+        page = self.open_page((371, 760), """
+          window.fetch=async()=>({ok:true,json:async()=>[{name:'one',title:'Atlas',decisions:[],work:[
+            {id:'a',title:'Keys',state:'building',blocked:'No device'},
+            {id:'b',title:'Sync',state:'building',blockedBy:['a']},
+            {id:'c',title:'Map',state:'in-review'}]}]})
+        """)
+        page.click('#views a[href="#work"]')
+        self.assertEqual(page.run("""Object.fromEntries([...document.querySelectorAll('.outcome')]
+          .map(o=>[o.querySelector('h3').innerText,o.querySelector('.state').innerText]))"""),
+                         {'Keys': 'Blocked', 'Sync': 'Waiting', 'Map': 'In review'})
+
+    def test_long_next_step_opens_from_two_lines(self):
+        page = self.open_page((371, 760), """
+          window.EventSource=class {constructor(){window.stream=this} close(){}}
+          window.next='The faster tests go in first, then remote sync. '.repeat(6)
+          window.fetch=async()=>({ok:true,json:async()=>[
+            {name:'one',title:'Atlas',decisions:[],work:[],next},
+            {name:'two',title:'Short',decisions:[],work:[],next:'Ship it.'}]})
+        """)
+        until = "new Promise((ok,no)=>{const t=Date.now();(function f(){%s?ok():Date.now()-t>3000?no(Error('timeout')):setTimeout(f,20)})()})"
+        page.run("location.hash='#progress?project=one'")
+        page.run(until % "document.querySelector('.next button')")
+        height = "document.querySelector('.next p').clientHeight"
+        closed = page.run(height)
+        page.click('.next button')
+        page.run(until % "document.querySelector('.next button').getAttribute('aria-expanded')==='true'")
+        self.assertGreater(page.run(height), closed * 2)
+        page.run("next='Another long plan for the week. '.repeat(12);stream.onmessage()")
+        page.run(until % "document.querySelector('.next button')?.getAttribute('aria-expanded')==='false'")
+        page.run("location.hash='#progress?project=two'")
+        page.run(until % "document.querySelector('.next p')?.textContent==='Ship it.'")
+        self.assertFalse(page.run("!!document.querySelector('.next button')"))
+
+    def test_work_keeps_answered_gates_until_they_resolve(self):
+        page = self.open_page((371, 760), """
+          const answer=(sent)=>[{action:'answer',text:'Yes',sent}]
+          const gate=(id,work,extra)=>({id,key:id,question:'Question '+id,blocks:[{id:work,phase:'landing'}],...extra})
+          window.fetch=async()=>({ok:true,json:async()=>[{name:'one',title:'Atlas',
+            work:['A','B','C'].map(id=>({id,title:'Task '+id,state:'ready',held:true})),
+            decisions:[gate('1','A',{escalation:'t',replies:answer(true)}),gate('2','B',{replies:answer(false)}),
+              gate('3','C'),gate('4','C')]}]})
+        """)
+        self.assertEqual(page.run("document.querySelector('#views .badge').firstChild.textContent"), '3')
+        page.click('#views a[href="#work"]')
+        self.assertEqual(page.run("[...document.querySelectorAll('.gate')].map(a=>a.innerText)"),
+                         ['Confirm in T3 before landing', 'Answered · before landing',
+                          'Decide before landing: Question 3', 'Decide before landing: Question 4'])
+        self.assertEqual(page.run("[...document.querySelectorAll('.outcome .state')].map(s=>s.innerText)"),
+                         ['Needs you', 'On hold', 'Needs you'])
+
+    def test_rows_show_every_hold_and_mark_stale_activity(self):
+        page = self.open_page((371, 760), """
+          window.fetch=async()=>({ok:true,json:async()=>[{name:'one',title:'Atlas',decisions:[],work:[
+            {id:'a',title:'Keys',state:'building',active:false},
+            {id:'b',title:'Sync',state:'building',blocked:'No device',blockedBy:['a'],
+              activity:{agent:'claude-opus',state:'running',approvals:2,stale:true}}]}]})
+        """)
+        page.click('#views a[href="#work"]')
+        row = page.run("[...document.querySelectorAll('.outcome')].find(o=>o.innerText.includes('Sync')).innerText")
+        for text in ('No device', 'Waiting on Keys', 'Pending approvals · last known 2', 'claude-opus · last known running'):
+            self.assertIn(text, row)
+        page.run("location.hash='#progress?project=one'")
+        page.run("new Promise(done=>setTimeout(done,200))")
+        self.assertEqual(page.run("[...document.querySelectorAll('.fold')].map(o=>o.innerText.split('\\n').filter(Boolean))"),
+                         [['Sync', 'No device', 'Waiting on Keys', 'Blocked'], ['Keys', 'Waiting']])
+
+    def test_open_work_row_still_receives_updates(self):
+        page = self.open_page((371, 760), """
+          window.EventSource=class {constructor(){window.stream=this} close(){}}
+          window.activity={agent:'Agent 1',state:'running'}
+          window.fetch=async()=>({ok:true,json:async()=>[{name:'a',title:'Atlas',decisions:[],
+            work:[{id:'A',title:'A',state:'building',activity:{...activity}}]}]})
+        """)
+        page.click('#views a[href="#work"]')
+        page.click('.fold summary')
+        page.run("activity.approvals=1;stream.onmessage();new Promise(done=>setTimeout(done,200))")
+        self.assertIn('Pending approvals · 1', page.text())
+        self.assertTrue(page.run("document.querySelector('.fold').open"))
+
+    def test_focus_rings_and_graph_controls_stay_visible(self):
+        page = self.open_page((320, 720), """
+          const work=Array.from({length:40},(_,i)=>({id:String(i),title:'Task '+i,state:'building'}))
+          window.fetch=async()=>({ok:true,json:async()=>[{name:'one',title:'Atlas',work,
+            decisions:[{id:'1',key:'1',question:'Ship?'}]}]})
+        """)
+        page.send('Input.dispatchKeyEvent', type='rawKeyDown', key='Tab', code='Tab', windowsVirtualKeyCode=9)
+        offset = "(e=>{e.focus();return [e.matches(':focus-visible'),parseFloat(getComputedStyle(e).outlineOffset)<0]})"
+        self.assertEqual(page.run(offset + "(document.querySelector('.message'))"), [True, True])
+        page.click('#views a[href="#topology"]')
+        page.click('[aria-label="Fit graph"]')
+        self.assertTrue(page.run("""document.querySelector('.graph-window').getBoundingClientRect().bottom
+          <=document.querySelector('.graph-zoom').getBoundingClientRect().top"""))
+
+    def test_long_gates_wrap_and_keep_separate_touch_areas(self):
+        page = self.open_page((320, 720), """
+          const gate=id=>({id,key:id,question:'Ship LibrarySyncCoordinatorIntegrationTests'+id+'.swift?',
+            blocks:[{id:'a',phase:'landing'}],dueAt:new Date(Date.now()+90*3600e3).toISOString()})
+          window.fetch=async()=>({ok:true,json:async()=>[{name:'one',title:'Atlas',decisions:[gate('Alpha'),gate('Beta')],
+            work:[{id:'a',title:'Keys',state:'ready',held:true}]}]})
+        """)
+        page.send('Emulation.setTouchEmulationEnabled', enabled=True)
+        page.click('#views a[href="#work"]')
+        self.assertEqual(page.run("""(()=>{const list=document.querySelector('.list').getBoundingClientRect()
+          const [a,b]=[...document.querySelectorAll('.gate')].map(g=>g.getBoundingClientRect())
+          return [a.right<=list.right,b.right<=list.right,a.bottom<=b.top]})()"""), [True, True, True])
+        page.click('.gate')
+        page.run("new Promise(done=>setTimeout(done,100))")
+        self.assertRegex(page.run("document.querySelector('.due').textContent"), r'\d:\d\d')
+
+    def test_reverse_tab_stops_below_the_sticky_bar(self):
+        for size, bar in (((320, 650), '#views'), (DESKTOP, '#metrics')):
+            with self.subTest(size=size):
+                page = self.open_page(size, """
+                  const work=Array.from({length:15},(_,i)=>({id:String(i),title:'Task '+i,state:'ready',held:true}))
+                  window.fetch=async()=>({ok:true,json:async()=>[{name:'one',title:'Atlas',work,
+                    decisions:work.map(w=>({id:w.id,key:w.id,question:'Q'+w.id,blocks:[{id:w.id,phase:'landing'}]}))}]})
+                """)
+                page.click('#views a[href="#work"]')
+                page.run("[...document.querySelectorAll('.gate')].at(-1).focus()")
+                for _ in range(20):
+                    page.send('Input.dispatchKeyEvent', type='rawKeyDown', key='Tab', code='Tab', windowsVirtualKeyCode=9, modifiers=8)
+                    page.send('Input.dispatchKeyEvent', type='keyUp', key='Tab', code='Tab', windowsVirtualKeyCode=9, modifiers=8)
+                    self.assertGreaterEqual(page.run(f"""document.activeElement.getBoundingClientRect().top
+                      -document.querySelector('{bar}').getBoundingClientRect().bottom"""), 0)
+
+    def test_project_name_stays_readable_across_the_phone_breakpoint(self):
+        page = self.open_page((621, 760), """
+          window.fetch=async()=>({ok:true,json:async()=>['one','two'].map(name=>({name,
+            title:'Reader design implementation '+name,thread:'t3-thread://v2/env/'+name,decisions:[],work:[]}))})
+        """)
+        page.run("location.hash='#work?project=one'")
+        for width in (620, 621, 640, 740, 741, 820):
+            page.set_viewport((width, 760))
+            page.run("new Promise(done=>setTimeout(done,60))")
+            self.assertGreater(page.run("document.querySelector('#scope .name').clientWidth"), 90, width)
+
     def test_working_excludes_held_and_blocked_work(self):
         page = self.open_page(DESKTOP, """
           const work=[{active:true},{held:true},{blocked:'Missing input'},{active:false}].map((flags,i)=>
@@ -2053,7 +2204,7 @@ class PrivateInboxTests(CommandCenterCase):
               options:[{label:'Delete',effect:'Removes local copies',reversible:false}],
               recommendation:'Verify the backup first',replies:[]}]}]})
         """)
-        self.assertIn('Restore untested', page.text())
+        self.assertNotIn('Restore untested', page.text())
         self.assertIn('Verify the backup first', page.text())
         self.assertFalse(page.run("!!document.querySelector('article,select,details[open]')"))
         page.click('.message')

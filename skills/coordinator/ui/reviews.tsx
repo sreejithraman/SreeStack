@@ -2,7 +2,17 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Respond } from './details'
 import { ProjectIcon, ThreadLink, threadLink } from './identity'
-import { complete, Control, ReviewEvidence, webLink } from './shared'
+import {
+  complete,
+  Control,
+  Heading,
+  Hold,
+  ReviewEvidence,
+  State,
+  webLink,
+  workLabel,
+  workRole,
+} from './shared'
 import type { Project, Submit, Work } from './types'
 import { Gates } from './work'
 
@@ -38,18 +48,17 @@ export function stepReview(delta: number): boolean {
 function ReviewDetails({ p, w, inline }: Row & { inline: boolean }) {
   const links = [...(w.layers || []), ...(w.results || []), ...(w.evidence || []), ...(w.links || [])]
   const hasEvidence = w.diff || w.media?.length || w.explanation || links.some((link) => webLink(link.url))
-  const blocked = w.blocked || (w.blockedBy?.length ? 'Waiting on ' + w.blockedBy.join(', ') : '')
   return (
     <>
-      <small>
-        <ProjectIcon project={p} />
-        {[p.title, w.repo, w.state].filter(Boolean).join(' · ')}
-      </small>
+      <div className="row">
+        <Heading title={[p.title, w.repo].filter(Boolean).join(' · ')} project={p} />
+        <State role={workRole(w)} text={workLabel(p, w)} />
+      </div>
       <h3 tabIndex={inline ? -1 : undefined} aria-live={inline ? 'polite' : undefined}>
         {w.title}
       </h3>
       {w.description && <p className="context">{w.description}</p>}
-      {blocked && <p className="reply">{blocked}</p>}
+      <Hold p={p} w={w} />
       <ReviewEvidence key={reviewVersion({ p, w })} work={w} />
       {!hasEvidence && <p className="meta">No evidence attached yet.</p>}
     </>
@@ -114,7 +123,7 @@ function ReviewQueue({
           <button key={id} aria-current={i === index ? 'true' : undefined} onClick={() => select(i)}>
             <small>
               <ProjectIcon project={p} />
-              {p.title} · {w.state}
+              {workLabel(p, w)} · <span>{p.title}</span>
             </small>
             <b>{w.title}</b>
           </button>
@@ -185,18 +194,24 @@ export function Reviews({ projects, wide, scope, ...actions }: ReviewProps) {
           <p className="eyebrow">
             {label} · {items.length}
           </p>
-          {items.map((item) => (
-            <section className="outcome" key={reviewVersion(item)}>
-              <ReviewDetails {...item} inline={false} />
-              <ReviewActions {...item} {...actions} />
-            </section>
-          ))}
+          <div className="list">
+            {items.map((item) => (
+              <section className="outcome" key={reviewVersion(item)}>
+                <ReviewDetails {...item} inline={false} />
+                <div className="review-actions">
+                  <ReviewActions {...item} {...actions} />
+                </div>
+              </section>
+            ))}
+          </div>
         </>
       ) : null
     return (
       <>
-        <h2>Reviews</h2>
-        {switchMode}
+        <div className="row page-title">
+          <h2>Reviews</h2>
+          {switchMode}
+        </div>
         {group(
           'Ready to inspect',
           rows.filter(({ w }) => !complete(w))

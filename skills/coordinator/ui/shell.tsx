@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { answerFor, complete, Control, Icon, syncTime } from './shared'
+import { Ago, complete, Control, Icon, needsUser } from './shared'
 import { ProjectIcon, ThreadLink } from './identity'
 import { activeAgents, runningCount, usd } from './work'
 import { reviewRows, stepReview } from './reviews'
@@ -22,7 +22,7 @@ function Picker({ project, active }: Scope) {
   const label = (
     <>
       {project && <ProjectIcon project={project} />}
-      {name}
+      <span className="name">{name}</span>
     </>
   )
   return (
@@ -58,7 +58,7 @@ function Picker({ project, active }: Scope) {
           {options.map((p) => (
             <button key={p?.name ?? ''} onClick={() => navigate(active + suffix(p))}>
               {p && <ProjectIcon project={p} />}
-              {p?.title || 'All projects'}
+              <span>{p?.title || 'All projects'}</span>
               {p === project && <Icon name="check" />}
             </button>
           ))}
@@ -75,15 +75,12 @@ function Rail({ project, active }: Scope) {
     <>
       <h2>Projects</h2>
       {[undefined, ...pages].map((p) => {
-        const count = (p ? [p] : pages).reduce(
-          (n, x) => n + x.decisions.filter((d) => !answerFor(d)).length,
-          0
-        )
+        const count = (p ? [p] : pages).reduce((n, x) => n + x.decisions.filter(needsUser).length, 0)
         return (
           <a key={p?.name ?? ''} href={active + suffix(p)} aria-current={p === project ? 'page' : undefined}>
             {p && <ProjectIcon project={p} />}
             <span>{p?.title || 'All projects'}</span>
-            {count > 0 && <b title="Unanswered">{count}</b>}
+            {count > 0 && <b title="Needs you">{count}</b>}
           </a>
         )
       })}
@@ -112,16 +109,9 @@ function Metrics({ projects, project }: { projects: Project[]; project?: Project
   const total = priced.reduce((sum, a) => sum + a.costUsd!, 0)
   const cost = !priced.length
     ? 'Unavailable'
-    : projects.length > 1
-      ? 'By project'
-      : usd.format(total) + (priced.length < agents.length ? ' partial' : '')
+    : usd.format(total) + (priced.length < agents.length ? ' partial' : '')
   const cells = [
-    [
-      'needs',
-      'Needs you',
-      decisions.filter((d) => !answerFor(d) || (d.escalation && answerFor(d)?.sent)).length,
-      '#inbox',
-    ],
+    ['needs', 'Needs you', decisions.filter(needsUser).length, '#inbox'],
     ['running', 'Running', runningCount(projects), '#work'],
     [
       'blocked',
@@ -130,18 +120,14 @@ function Metrics({ projects, project }: { projects: Project[]; project?: Project
       '#topology',
     ],
     ['reviews', 'Ready to review', reviewRows(projects).length, '#reviews'],
-    ['cost', 'Agent cost', cost, '#work'],
+    ...(projects.length === 1 ? [['cost', 'Agent cost', cost, '#work'] as const] : []),
   ] as const
   return cells.map(([id, label, value, route]) => (
     <a
       key={id}
       data-metric={id}
       href={route + suffix(project)}
-      title={
-        id === 'cost'
-          ? 'Reported costs for active threads only. Select one project to see its subtotal.'
-          : undefined
-      }
+      title={id === 'cost' ? 'Reported costs for active threads only.' : undefined}
     >
       <span>{label}</span>
       <b>{value}</b>
@@ -214,20 +200,23 @@ export function Shell({ project, active, path, projects }: Scope & { path: strin
   const { pages, busy, wide } = useBoard()
   useKeyboard()
   const show = wide && pages.length > 0
+  const needed = projects.flatMap((p) => p.decisions).filter(needsUser).length
   const context =
     !['#work', '#topology'].includes(path) && (path !== '#reviews' || !reviewRows(projects).length)
   return (
     <>
-      <header>
+      <header className={project ? 'scoped' : undefined}>
         <h1>
-          <a href="#inbox">Coordinator</a>
+          <a href="#inbox" aria-label="Coordinator">
+            C<span>oordinator</span>
+          </a>
         </h1>
         <Picker
           project={project}
           active={['#history', '#search', '#confirm'].includes(path) ? path : active}
         />
-        <ThreadLink source={project?.thread} label="Coordinator" />
         <div id="tools">
+          <ThreadLink source={project?.thread} label="Open coordinator" symbol="chat" />
           {['Search', 'History'].map((label) => (
             <Control
               key={label}
@@ -255,18 +244,22 @@ export function Shell({ project, active, path, projects }: Scope & { path: strin
                 {!project && (
                   <a href={'#progress' + suffix(p)}>
                     <ProjectIcon project={p} />
-                    {p.title}
+                    <span>{p.title}</span>
                   </a>
                 )}
                 {!project && <ThreadLink source={p.thread} label="Open coordinator" />}
                 {project && p.goal && <p>{p.goal}</p>}
-                {p.next && (
+                {p.next && path !== '#progress' && (
                   <>
                     <strong>Next</strong>
                     <p>{p.next}</p>
                   </>
                 )}
-                {p.synced != null && <time>{syncTime(p)}</time>}
+                {p.synced != null && (
+                  <small>
+                    Synced <Ago at={p.synced * 1000} />
+                  </small>
+                )}
               </div>
             ))}
           </>
@@ -275,6 +268,7 @@ export function Shell({ project, active, path, projects }: Scope & { path: strin
       <div id="views" role="navigation" aria-label="Command center">
         {views.map((label) => {
           const route = routeFor(label)
+          const count = label === 'Inbox' ? needed : label === 'Reviews' ? reviewRows(projects).length : 0
           return (
             <a
               key={route}
@@ -287,6 +281,12 @@ export function Shell({ project, active, path, projects }: Scope & { path: strin
               }}
             >
               {label}
+              {count > 0 && (
+                <span className={label === 'Inbox' ? 'badge decision' : 'badge'}>
+                  {count}
+                  <span className="sr"> waiting</span>
+                </span>
+              )}
             </a>
           )
         })}

@@ -19,6 +19,7 @@ import type { Entry, Project, Submit } from './types'
 const desktop = matchMedia('(min-width:1080px)')
 let state = {
   pages: [] as Project[],
+  loaded: false,
   busy: false,
   notice: '',
   error: false,
@@ -162,8 +163,9 @@ export async function load(force = false) {
     if (!force && signature(next) !== signature(state.pages)) {
       const incoming = new Set(reviewRows(next).map(reviewVersion))
       const editing =
-        document.querySelector('textarea:focus,input:focus,details[open],dialog[open]:not(.graph-full)') ||
-        [...document.querySelectorAll('video')].some((v) => !v.paused)
+        document.querySelector(
+          'textarea:focus,input:focus,details[open]:not(.fold,.saved:has(.fold)),dialog[open]:not(.graph-full)'
+        ) || [...document.querySelectorAll('video')].some((v) => !v.paused)
       if ((version && !incoming.has(version)) || editing) {
         const retained = reviewRows(state.pages).map(reviewVersion)
         update({ changed: new Set(retained.filter((key) => !incoming.has(key))), deferred: !!editing })
@@ -171,7 +173,7 @@ export async function load(force = false) {
       }
     }
     recordActivity(state.pages, next)
-    update({ pages: next, offline: false, deferred: false, changed: new Set<string>() })
+    update({ pages: next, loaded: true, offline: false, deferred: false, changed: new Set<string>() })
   } catch {
     if (request === current && !state.busy) update({ offline: true })
   } finally {

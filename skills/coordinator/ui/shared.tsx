@@ -18,7 +18,9 @@ const icons: Record<string, string> = {
   left: 'M15 5l-7 7 7 7',
   check: 'M4 12l5 5L20 6',
   close: 'M6 6l12 12M18 6 6 18',
-  link: 'M8 16 20 4M10 4h10v10 M4 8v12h12',
+  link: 'M6 18 18 6M8 6h10v10',
+  chat: 'M20 15a2 2 0 0 1-2 2H9l-5 4V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2z',
+  expand: 'M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7',
   dot: 'M20 12a8 8 0 1 1-16 0 8 8 0 1 1 16 0',
 }
 
@@ -65,7 +67,7 @@ export function Heading({ title, project }: { title: string; project?: Project }
   return (
     <p className="kicker">
       {project && <ProjectIcon project={project} />}
-      {title}
+      <span>{title}</span>
     </p>
   )
 }
@@ -110,7 +112,7 @@ export function ImageViewer({ children }: { children: ReactNode }) {
   )
 }
 
-function MediaFigure({ media }: { media: Media }) {
+function MediaFigure({ media, bare = false }: { media: Media; bare?: boolean }) {
   const open = useContext(OpenImage)
   return (
     <figure>
@@ -130,7 +132,7 @@ function MediaFigure({ media }: { media: Media }) {
           <img loading="lazy" src={mediaUrl(media)} alt={media.caption || 'Evidence'} />
         </button>
       )}
-      {media.caption && <figcaption>{media.caption}</figcaption>}
+      {media.caption && !bare && <figcaption>{media.caption}</figcaption>}
     </figure>
   )
 }
@@ -207,7 +209,7 @@ export function ReviewEvidence({ work }: { work: Work }) {
           {pair.map((media, index) => (
             <div key={index}>
               <strong>{index ? 'After' : 'Before'}</strong>
-              <MediaFigure media={media} />
+              <MediaFigure media={media} bare={/^[\d ._-]*(before|after)$/i.test(media.caption ?? '')} />
             </div>
           ))}
         </div>
@@ -271,8 +273,60 @@ export function optionMedia(d: Decision, option: Option) {
 }
 
 export const answerFor = (d: Decision) => d.replies?.findLast((reply) => reply.action === 'answer')
+export const needsUser = (d: Decision) => {
+  const answer = answerFor(d)
+  return !answer || !!(d.escalation && answer.sent)
+}
 export const decisionTime = (value: string) =>
   new Date(/^\d{4}-\d{2}-\d{2}$/.test(value) ? value + 'T00:00:00' : value)
+const minute = 60000
+const clock = (date: Date) => date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
+function day(date: Date) {
+  const start = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
+  const now = new Date(Date.now())
+  const offset = Math.round((start(date) - start(now)) / (1440 * minute))
+  if (offset === 0) return 'today'
+  if (offset === 1) return 'tomorrow'
+  if (offset === -1) return 'yesterday'
+  return date.toLocaleDateString(undefined, {
+    month: 'short',
+    day: 'numeric',
+    year: date.getFullYear() === now.getFullYear() ? undefined : 'numeric',
+  })
+}
+
+export function Ago({ at }: { at: number }) {
+  const date = new Date(at)
+  const minutes = Math.floor((Date.now() - at) / minute)
+  const label =
+    minutes < 1
+      ? 'just now'
+      : minutes < 60
+        ? minutes + 'm ago'
+        : minutes < 720
+          ? Math.floor(minutes / 60) + 'h ago'
+          : day(date)
+  return (
+    <time dateTime={date.toISOString()} title={date.toLocaleString()}>
+      {label}
+    </time>
+  )
+}
+
+export function Due({ at, exact }: { at: string; exact?: boolean }) {
+  const date = new Date(at)
+  if (!Number.isFinite(date.getTime())) return null
+  const late = date.getTime() < Date.now()
+  const near = Math.abs(date.getTime() - Date.now()) < 2880 * minute
+  return (
+    <time className={late ? 'due late' : 'due'} dateTime={at} title={date.toLocaleString()}>
+      {late ? 'Overdue · ' : 'Due '}
+      {day(date)}
+      {(exact || near) && ', ' + clock(date)}
+    </time>
+  )
+}
+
 export const syncTime = (p: Project) =>
   p.synced == null ? '' : 'Synced ' + new Date(p.synced * 1000).toLocaleString()
 
@@ -282,56 +336,47 @@ type MessageProps = {
   url: string
   onClick?: MouseEventHandler<HTMLAnchorElement>
   current?: boolean
+  scoped?: boolean
 }
 
-export function MessageRow({ p, d, url, onClick, current }: MessageProps) {
+export function MessageRow({ p, d, url, onClick, current, scoped }: MessageProps) {
   const pending = answerFor(d)
-  const preview =
-    d.explanation ||
-    d.recommendation ||
-    d.options?.find((o) => o.recommended)?.label ||
-    (!d.context?.length && p.goal)
+  const suggestion = d.recommendation || d.options?.find((o) => o.recommended)?.label
+  const lead = d.explanation || d.context?.[0] || (!suggestion && p.goal)
   const photo = d.media?.find((m) => !recording(m.file))
   return (
     <a href={url} className="message" onClick={onClick} aria-current={current || undefined}>
       <div>
-        <Heading title={p.title} project={p} />
         <h3>{d.question}</h3>
-        {d.dueAt && <small>Due {new Date(d.dueAt).toLocaleString()}</small>}
-        {!!d.blocks?.length && (
-          <small>
-            Blocks {d.blocks.length} · {d.blocks.map((b) => b.id).join(', ')}
-          </small>
-        )}
         {pending ? (
           <>
             <p className="preview">{pending.text}</p>
             {!pending.sent && <p className="pending">Waiting for T3 delivery</p>}
             {!d.escalation && <p className="pending">Confirm reserved actions in T3</p>}
           </>
+        ) : suggestion ? (
+          <p className="preview">Suggested: {suggestion}</p>
         ) : (
-          Array.from(new Set([d.context?.[0], preview]), (text) =>
-            text ? (
-              <p key={text} className="preview">
-                {text}
-              </p>
-            ) : null
-          )
+          lead && <p className="preview">{lead}</p>
         )}
-      </div>
-      {(d.date || !!d.media?.length) && (
-        <div className="attachments">
-          {d.date && (
-            <time dateTime={d.date}>
-              {decisionTime(d.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
-            </time>
-          )}
-          {photo ? (
-            <img loading="lazy" alt={photo.caption || 'Image'} src={mediaUrl(photo)} />
+        <div className="facts">
+          {!scoped && <Heading title={p.title} project={p} />}
+          {d.dueAt ? (
+            <Due at={d.dueAt} />
           ) : (
-            !!d.media?.length && <span>{d.media.length === 1 ? 'Video' : d.media.length + ' videos'}</span>
+            d.date && (
+              <time dateTime={d.date}>
+                {decisionTime(d.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
+              </time>
+            )
           )}
+          {!!d.blocks?.length && <span className="blocks">Blocks {d.blocks.length}</span>}
         </div>
+      </div>
+      {photo ? (
+        <img loading="lazy" alt={photo.caption || 'Image'} src={mediaUrl(photo)} />
+      ) : (
+        !!d.media?.length && <small>{d.media.length === 1 ? 'Video' : d.media.length + ' videos'}</small>
       )}
     </a>
   )
@@ -359,12 +404,34 @@ export function workRole(w: Work) {
   return 'waiting'
 }
 
+const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1).replaceAll('-', ' ')
+
+const holdLabel = (decisions: Decision[]) => (decisions.some(needsUser) ? roles.decision.label : 'On hold')
+
+export function workLabel(p: Project, w: Work) {
+  const role = workRole(w)
+  if (role === 'decision') return holdLabel(p.decisions.filter((d) => d.blocks?.some((b) => b.id === w.id)))
+  if (role === 'waiting' && (w.blockedBy?.length || !['planned', 'unknown'].includes(w.state)))
+    return roles.waiting.label
+  return ['blocked', 'shared'].includes(role) ? roles[role].label : sentence(w.state)
+}
+
 export function State({ role, text }: { role: string; text?: string }) {
   return (
     <span className={'state ' + role}>
       <Icon name={roles[role].icon} />
-      {text ?? roles[role].label}
+      <span>{text ?? roles[role].label}</span>
     </span>
+  )
+}
+
+export function Hold({ p, w }: { p: Project; w: Work }) {
+  const titles = w.blockedBy?.map((id) => p.work.find((x) => x.id === id)?.title || id)
+  return (
+    <>
+      {w.blocked && <p className="reason blocked">{w.blocked}</p>}
+      {!!titles?.length && <p className="reason">Waiting on {titles.join(', ')}</p>}
+    </>
   )
 }
 
@@ -404,12 +471,23 @@ export function Breakdown({ p, counts = totals(p) }: { p: Project; counts?: Retu
     .filter(([n]) => n)
     .map((pair) => pair.join(' '))
     .join(' · ')
+  const segments = [
+    ['finished', counts.done],
+    ['shared', counts.shared],
+    ['active', counts.active],
+    ['blocked', counts.blocked],
+    ['decision', counts.held],
+  ] as const
   return (
     <span className="breakdown">
+      <span className="meter" aria-hidden="true">
+        {segments.map(([role, n]) => n > 0 && <span key={role} className={role} style={{ flexGrow: n }} />)}
+        {counts.waiting > 0 && <span style={{ flexGrow: counts.waiting }} />}
+      </span>
       <strong>
         {counts.done} of {counts.total} completed
       </strong>
-      {rest && <small>{rest}</small>}
+      {rest && <small className="sr">{rest}</small>}
     </span>
   )
 }
@@ -432,13 +510,14 @@ export function ProjectRow({ p, open }: { p: Project; open: () => void }) {
     <button className="drill" onClick={open}>
       <span>
         <span className="row">
-          <ProjectIcon project={p} />
-          <b>{p.title}</b>
-          <State role={role} />
+          <b>
+            <ProjectIcon project={p} />
+            <span>{p.title}</span>
+          </b>
+          <State role={role} text={role === 'decision' ? holdLabel(p.decisions) : undefined} />
         </span>
         {!!counts.total && <Breakdown p={p} counts={counts} />}
-        <span className="summary">{reason || p.next || p.goal}</span>
-        {reason && p.next && p.next !== reason && <span className="summary">{p.next}</span>}
+        <span className={reason ? 'summary blocked' : 'summary'}>{reason || p.next || p.goal}</span>
       </span>
       <Icon name="right" />
     </button>

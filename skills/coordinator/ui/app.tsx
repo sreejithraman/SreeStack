@@ -14,7 +14,7 @@ import {
 } from './routes'
 import { BatchReview, DecisionView, Progress } from './details'
 import { Browse, Home } from './inbox'
-import { Icon, Control, Evidence, answerFor, optionMedia } from './shared'
+import { Ago, Icon, Control, Evidence, answerFor, optionMedia } from './shared'
 import { ProjectIcon } from './identity'
 import { Topology } from './graph'
 import { Shell } from './shell'
@@ -168,21 +168,17 @@ function Stamp() {
         <button onClick={() => load(true)}>Updates available · Refresh</button>
       ) : !Number.isFinite(oldest) ? (
         ''
-      ) : age < 1 ? (
-        'Synced just now'
-      ) : age < 60 ? (
-        'Synced ' + age + 'm ago'
-      ) : age < 1440 ? (
-        'Synced ' + Math.floor(age / 60) + 'h ago'
       ) : (
-        'Synced ' + new Date(oldest * 1000).toLocaleDateString()
+        <span>
+          Synced <Ago at={oldest * 1000} />
+        </span>
       )}
     </footer>
   )
 }
 
 export function App() {
-  const { pages, busy, notice, error, wide, changed, visit } = useBoard()
+  const { pages, loaded, offline, busy, notice, error, wide, changed, visit } = useBoard()
   const project = currentProject(pages)
   const [path] = location.hash.split('?')
   const projects = project ? [project] : pages
@@ -265,7 +261,29 @@ export function App() {
     </>
   )
   function view() {
-    if (!pages.length) return <h2>Waiting for the first program</h2>
+    if (!loaded && offline)
+      return (
+        <div className="empty">
+          <h2>Can’t reach Coordinator</h2>
+          <p>Check that this device is on your private network, then try again.</p>
+          <button className="primary" onClick={() => load(true)}>
+            Try again
+          </button>
+        </div>
+      )
+    if (!loaded)
+      return (
+        <div className="loading" role="status">
+          <span className="sr">Loading</span>
+        </div>
+      )
+    if (!pages.length)
+      return (
+        <div className="empty">
+          <h2>Waiting for the first program</h2>
+          <p>Start a coordinator in T3. Its decisions, work and reviews will appear here.</p>
+        </div>
+      )
     if (lookup)
       return <Browse key={visit} lists={lists} project={project} historyOnly={path === '#history'} />
     if (progress)
@@ -278,10 +296,10 @@ export function App() {
     if (entry)
       return (
         <>
-          {group === 'open' && offer}
           <article className="letter" key={entry.id}>
             <DecisionView p={entry.p} d={entry.d} submit={submit} later={later} />
           </article>
+          {group === 'open' && offer}
         </>
       )
     if (batch)
@@ -290,7 +308,7 @@ export function App() {
           <BatchReview p={batch.p} batch={batch} submit={submit} />
         </article>
       )
-    if (active === '#work') return <WorkView projects={projects} wide={wide} />
+    if (active === '#work') return <WorkView projects={projects} project={project} wide={wide} />
     if (active === '#topology') return <Topology projects={projects} project={project} wide={wide} />
     if (active === '#reviews')
       return (
@@ -330,7 +348,7 @@ export function App() {
             onClick={() => navigate(inboxRoute() + suffix(progress ? undefined : project), true)}
           >
             <Icon name="left" />
-            Inbox
+            {progress ? 'All projects' : 'Inbox'}
           </button>
         )}
         {entry && (
