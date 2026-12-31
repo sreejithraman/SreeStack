@@ -980,7 +980,8 @@ class PrivateInboxTests(CommandCenterCase):
 
     def test_long_next_step_opens_from_two_lines(self):
         page = self.open_page((371, 760), """
-          const next='The faster tests go in first, then remote sync. '.repeat(6)
+          window.EventSource=class {constructor(){window.stream=this} close(){}}
+          window.next='The faster tests go in first, then remote sync. '.repeat(6)
           window.fetch=async()=>({ok:true,json:async()=>[
             {name:'one',title:'Atlas',decisions:[],work:[],next},
             {name:'two',title:'Short',decisions:[],work:[],next:'Ship it.'}]})
@@ -993,9 +994,69 @@ class PrivateInboxTests(CommandCenterCase):
         page.click('.next button')
         page.run(until % "document.querySelector('.next button').getAttribute('aria-expanded')==='true'")
         self.assertGreater(page.run(height), closed * 2)
+        page.run("next='Another long plan for the week. '.repeat(12);stream.onmessage()")
+        page.run(until % "document.querySelector('.next button')?.getAttribute('aria-expanded')==='false'")
         page.run("location.hash='#progress?project=two'")
         page.run(until % "document.querySelector('.next p')?.textContent==='Ship it.'")
         self.assertFalse(page.run("!!document.querySelector('.next button')"))
+
+    def test_work_keeps_answered_gates_until_they_resolve(self):
+        page = self.open_page((371, 760), """
+          const answer=(sent)=>[{action:'answer',text:'Yes',sent}]
+          const gate=(id,work,extra)=>({id,key:id,question:'Question '+id,blocks:[{id:work,phase:'landing'}],...extra})
+          window.fetch=async()=>({ok:true,json:async()=>[{name:'one',title:'Atlas',
+            work:['A','B','C'].map(id=>({id,title:'Task '+id,state:'ready',held:true})),
+            decisions:[gate('1','A',{escalation:'t',replies:answer(true)}),gate('2','B',{replies:answer(false)}),
+              gate('3','C'),gate('4','C')]}]})
+        """)
+        self.assertEqual(page.run("document.querySelector('#views .badge').firstChild.textContent"), '3')
+        page.click('#views a[href="#work"]')
+        self.assertEqual(page.run("[...document.querySelectorAll('.gate')].map(a=>a.innerText)"),
+                         ['Confirm in T3 before landing', 'Answered · before landing',
+                          'Decide before landing: Question 3', 'Decide before landing: Question 4'])
+
+    def test_rows_show_every_hold_and_mark_stale_activity(self):
+        page = self.open_page((371, 760), """
+          window.fetch=async()=>({ok:true,json:async()=>[{name:'one',title:'Atlas',decisions:[],work:[
+            {id:'a',title:'Keys',state:'building',active:false},
+            {id:'b',title:'Sync',state:'building',blocked:'No device',blockedBy:['a'],
+              activity:{agent:'claude-opus',state:'running',approvals:2,stale:true}}]}]})
+        """)
+        page.click('#views a[href="#work"]')
+        row = page.run("[...document.querySelectorAll('.outcome')].find(o=>o.innerText.includes('Sync')).innerText")
+        for text in ('No device', 'Waiting on Keys', 'Pending approvals · last known 2', 'claude-opus · last known running'):
+            self.assertIn(text, row)
+        page.run("location.hash='#progress?project=one'")
+        page.run("new Promise(done=>setTimeout(done,200))")
+        self.assertEqual(page.run("[...document.querySelectorAll('.fold')].map(o=>o.innerText.split('\\n').filter(Boolean))"),
+                         [['Sync', 'No device', 'Waiting on Keys', 'Blocked'], ['Keys', 'Waiting']])
+
+    def test_open_work_row_still_receives_updates(self):
+        page = self.open_page((371, 760), """
+          window.EventSource=class {constructor(){window.stream=this} close(){}}
+          window.activity={agent:'Agent 1',state:'running'}
+          window.fetch=async()=>({ok:true,json:async()=>[{name:'a',title:'Atlas',decisions:[],
+            work:[{id:'A',title:'A',state:'building',activity:{...activity}}]}]})
+        """)
+        page.click('#views a[href="#work"]')
+        page.click('.fold summary')
+        page.run("activity.approvals=1;stream.onmessage();new Promise(done=>setTimeout(done,200))")
+        self.assertIn('Pending approvals · 1', page.text())
+        self.assertTrue(page.run("document.querySelector('.fold').open"))
+
+    def test_focus_rings_and_graph_controls_stay_visible(self):
+        page = self.open_page((320, 720), """
+          const work=Array.from({length:40},(_,i)=>({id:String(i),title:'Task '+i,state:'building'}))
+          window.fetch=async()=>({ok:true,json:async()=>[{name:'one',title:'Atlas',work,
+            decisions:[{id:'1',key:'1',question:'Ship?'}]}]})
+        """)
+        page.send('Input.dispatchKeyEvent', type='rawKeyDown', key='Tab', code='Tab', windowsVirtualKeyCode=9)
+        offset = "(e=>{e.focus();return [e.matches(':focus-visible'),parseFloat(getComputedStyle(e).outlineOffset)<0]})"
+        self.assertEqual(page.run(offset + "(document.querySelector('.message'))"), [True, True])
+        page.click('#views a[href="#topology"]')
+        page.click('[aria-label="Fit graph"]')
+        self.assertTrue(page.run("""document.querySelector('.graph-window').getBoundingClientRect().bottom
+          <=document.querySelector('.graph-zoom').getBoundingClientRect().top"""))
 
     def test_working_excludes_held_and_blocked_work(self):
         page = self.open_page(DESKTOP, """

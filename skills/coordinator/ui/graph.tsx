@@ -519,7 +519,7 @@ function GraphView({
         <div
           className="graph-window"
           ref={viewport}
-          style={mobile && !full ? { maxHeight: Math.max(280, height * 0.8 + 96) } : undefined}
+          style={mobile && !full ? { maxHeight: Math.max(280, height * 0.8 + 48) } : undefined}
         >
           <div
             className="graph-scene"
@@ -585,6 +585,15 @@ function GraphView({
             ))}
           </div>
         </div>
+      </div>
+      <div className="graph-foot">
+        {mode === 'dependencies' && (
+          <div className="graph-legend">
+            <span className="graph-wait">Dependency</span>
+            <span className="graph-trial">Provisional</span>
+            <span className="graph-stack">PR stack</span>
+          </div>
+        )}
         <div className="graph-zoom" role="group" aria-label="Zoom">
           <button aria-label="Zoom out" onClick={() => scaleBy(0.8)}>
             −
@@ -601,13 +610,6 @@ function GraphView({
           </button>
         </div>
       </div>
-      {mode === 'dependencies' && (
-        <div className="graph-legend">
-          <span className="graph-wait">Dependency</span>
-          <span className="graph-trial">Provisional</span>
-          <span className="graph-stack">PR stack</span>
-        </div>
-      )}
       {mobile ? (
         <dialog
           ref={sheet}

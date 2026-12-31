@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Ago, answerFor, complete, Control, Icon } from './shared'
+import { Ago, complete, Control, Icon, needsUser } from './shared'
 import { ProjectIcon, ThreadLink } from './identity'
 import { activeAgents, runningCount, usd } from './work'
 import { reviewRows, stepReview } from './reviews'
@@ -75,15 +75,12 @@ function Rail({ project, active }: Scope) {
     <>
       <h2>Projects</h2>
       {[undefined, ...pages].map((p) => {
-        const count = (p ? [p] : pages).reduce(
-          (n, x) => n + x.decisions.filter((d) => !answerFor(d)).length,
-          0
-        )
+        const count = (p ? [p] : pages).reduce((n, x) => n + x.decisions.filter(needsUser).length, 0)
         return (
           <a key={p?.name ?? ''} href={active + suffix(p)} aria-current={p === project ? 'page' : undefined}>
             {p && <ProjectIcon project={p} />}
             <span>{p?.title || 'All projects'}</span>
-            {count > 0 && <b title="Unanswered">{count}</b>}
+            {count > 0 && <b title="Needs you">{count}</b>}
           </a>
         )
       })}
@@ -114,12 +111,7 @@ function Metrics({ projects, project }: { projects: Project[]; project?: Project
     ? 'Unavailable'
     : usd.format(total) + (priced.length < agents.length ? ' partial' : '')
   const cells = [
-    [
-      'needs',
-      'Needs you',
-      decisions.filter((d) => !answerFor(d) || (d.escalation && answerFor(d)?.sent)).length,
-      '#inbox',
-    ],
+    ['needs', 'Needs you', decisions.filter(needsUser).length, '#inbox'],
     ['running', 'Running', runningCount(projects), '#work'],
     [
       'blocked',
@@ -208,7 +200,7 @@ export function Shell({ project, active, path, projects }: Scope & { path: strin
   const { pages, busy, wide } = useBoard()
   useKeyboard()
   const show = wide && pages.length > 0
-  const unanswered = projects.flatMap((p) => p.decisions).filter((d) => !answerFor(d)).length
+  const needed = projects.flatMap((p) => p.decisions).filter(needsUser).length
   const context =
     !['#work', '#topology'].includes(path) && (path !== '#reviews' || !reviewRows(projects).length)
   return (
@@ -257,7 +249,7 @@ export function Shell({ project, active, path, projects }: Scope & { path: strin
                 )}
                 {!project && <ThreadLink source={p.thread} label="Open coordinator" />}
                 {project && p.goal && <p>{p.goal}</p>}
-                {p.next && (
+                {p.next && path !== '#progress' && (
                   <>
                     <strong>Next</strong>
                     <p>{p.next}</p>
@@ -276,7 +268,7 @@ export function Shell({ project, active, path, projects }: Scope & { path: strin
       <div id="views" role="navigation" aria-label="Command center">
         {views.map((label) => {
           const route = routeFor(label)
-          const count = label === 'Inbox' ? unanswered : label === 'Reviews' ? reviewRows(projects).length : 0
+          const count = label === 'Inbox' ? needed : label === 'Reviews' ? reviewRows(projects).length : 0
           return (
             <a
               key={route}

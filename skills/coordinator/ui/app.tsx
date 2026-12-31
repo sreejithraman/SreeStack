@@ -14,7 +14,7 @@ import {
 } from './routes'
 import { BatchReview, DecisionView, Progress } from './details'
 import { Browse, Home } from './inbox'
-import { Icon, Control, Evidence, answerFor, optionMedia } from './shared'
+import { Ago, Icon, Control, Evidence, answerFor, optionMedia } from './shared'
 import { ProjectIcon } from './identity'
 import { Topology } from './graph'
 import { Shell } from './shell'
@@ -168,14 +168,10 @@ function Stamp() {
         <button onClick={() => load(true)}>Updates available · Refresh</button>
       ) : !Number.isFinite(oldest) ? (
         ''
-      ) : age < 1 ? (
-        'Synced just now'
-      ) : age < 60 ? (
-        'Synced ' + age + 'm ago'
-      ) : age < 1440 ? (
-        'Synced ' + Math.floor(age / 60) + 'h ago'
       ) : (
-        'Synced ' + new Date(oldest * 1000).toLocaleDateString()
+        <span>
+          Synced <Ago at={oldest * 1000} />
+        </span>
       )}
     </footer>
   )

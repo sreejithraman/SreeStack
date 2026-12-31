@@ -11,6 +11,7 @@ import {
   Evidence,
   ReviewEvidence,
   Heading,
+  Hold,
   Icon,
   More,
   optionMedia,
@@ -256,9 +257,6 @@ export function DecisionView({ p, d, submit, later }: Context & { d: Decision; l
   )
 }
 
-const waitingOn = (p: Project, w: Work) =>
-  'Waiting on ' + w.blockedBy?.map((id) => p.work.find((x) => x.id === id)?.title || id).join(', ')
-
 function WorkDetails({ p, w, submit, review = false }: Context & { w: Work; review?: boolean }) {
   return (
     <section>
@@ -275,9 +273,7 @@ function WorkDetails({ p, w, submit, review = false }: Context & { w: Work; revi
         </div>
       )}
       {w.description && <p className="context">{w.description}</p>}
-      {(w.blocked || !!w.blockedBy?.length) && (
-        <p className={w.blocked ? 'reason blocked' : 'reason'}>{w.blocked || waitingOn(p, w)}</p>
-      )}
+      <Hold p={p} w={w} />
       <ReviewEvidence work={w} />
       <ThreadLink source={w.activity?.thread} />
       <div className="tools">{complete(w) && <Respond p={p} item={w} submit={submit} />}</div>
@@ -313,22 +309,19 @@ const order = ['decision', 'blocked', 'active', 'shared', 'waiting']
 function Outcomes({ rows, ...context }: Context & { rows: Work[] }) {
   return (
     <div className="list">
-      {rows.map((w) => {
-        const reason = w.blocked || (w.blockedBy?.length ? waitingOn(context.p, w) : '')
-        return (
-          <details key={w.key ?? w.id}>
-            <summary>
-              <span>
-                <b>{w.title}</b>
-                {reason && <small>{reason}</small>}
-              </span>
-              {!complete(w) && <State role={workRole(w)} text={workLabel(w)} />}
-              <Icon name="right" />
-            </summary>
-            <WorkDetails {...context} w={w} />
-          </details>
-        )
-      })}
+      {rows.map((w) => (
+        <details className="fold" key={w.key ?? w.id}>
+          <summary>
+            <div>
+              <h3>{w.title}</h3>
+              <Hold p={context.p} w={w} />
+            </div>
+            {!complete(w) && <State role={workRole(w)} text={workLabel(w)} />}
+            <Icon name="right" />
+          </summary>
+          <WorkDetails {...context} w={w} />
+        </details>
+      ))}
     </div>
   )
 }
@@ -345,7 +338,7 @@ function Next({ text }: { text?: string }) {
     measure()
     observer.observe(p)
     return () => observer.disconnect()
-  }, [text, open])
+  }, [open])
   if (!text) return null
   return (
     <div className="callout next">
@@ -371,7 +364,7 @@ export function Progress({ p, submit }: Context) {
       <div className="overview">
         {included.length ? <Breakdown p={p} /> : <p className="context">No work items yet</p>}
       </div>
-      <Next key={p.name} text={p.next} />
+      <Next key={p.name + '/' + p.next} text={p.next} />
       {open.length > 0 && <Outcomes p={p} rows={open} submit={submit} />}
       {finished.length > 0 && (
         <details className="saved">

@@ -1,18 +1,26 @@
 import { Fragment, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ModelIcon, ProjectIcon, ThreadLink } from './identity'
-import { messageURL, suffix } from './routes'
-import { Ago, answerFor, complete, Icon, More, State, workLabel, workRole } from './shared'
+import { messageURL, queueName, suffix } from './routes'
+import { Ago, answerFor, complete, Hold, Icon, More, State, workLabel, workRole } from './shared'
 import type { Activity, Project, Work } from './types'
 
 type Row = { p: Project; w: Work }
 
+const gateLabels: Record<string, string> = {
+  open: 'Decide before ',
+  later: 'Decide before ',
+  confirm: 'Confirm in T3 before ',
+  sent: 'Answered · before ',
+}
+
 export function Gates({ p, w, review }: Row & { review?: boolean }) {
+  const several = p.decisions.filter((d) => d.blocks?.some((b) => b.id === w.id)).length > 1
   return (
     <>
       {p.decisions.map((d) => {
         const block = d.blocks?.find((b) => b.id === w.id)
-        if (!block || (!review && answerFor(d))) return null
+        if (!block) return null
         const approval = review && ['acceptance', 'landing'].includes(block.phase) && !answerFor(d)
         const id = p.name + '/' + (d.id || d.key)
         return (
@@ -29,7 +37,7 @@ export function Gates({ p, w, review }: Row & { review?: boolean }) {
             ) : review ? (
               'Before ' + block.phase + ': ' + d.question
             ) : (
-              'Decide before ' + block.phase
+              gateLabels[queueName({ id, p, d })] + block.phase + (several ? ': ' + d.question : '')
             )}
           </a>
         )
@@ -191,16 +199,20 @@ const observed = (w: Work) => Date.parse(w.activity?.at || '') || 0
 
 function WorkCard({ p, w, scoped }: Row & { scoped: boolean }) {
   const a = complete(w) ? undefined : w.activity
-  const waiting = w.blockedBy?.map((id) => p.work.find((x) => x.id === id)?.title || id).join(', ')
-  const reason = w.blocked || (waiting && 'Waiting on ' + waiting)
+  const known = a?.stale ? 'last known ' : ''
   return (
     <section className="outcome" tabIndex={-1}>
-      <details>
+      <details className="fold">
         <summary>
           <div>
             <h3>{w.title}</h3>
-            {reason && <p className={w.blocked ? 'reason blocked' : 'reason'}>{reason}</p>}
-            {!!a?.approvals && <p className="reason decision">Pending approvals · {a.approvals}</p>}
+            <Hold p={p} w={w} />
+            {!!a?.approvals && (
+              <p className="reason decision">
+                Pending approvals · {known}
+                {a.approvals}
+              </p>
+            )}
             {(a || !scoped) && (
               <p className="facts">
                 {!scoped && (
@@ -212,7 +224,8 @@ function WorkCard({ p, w, scoped }: Row & { scoped: boolean }) {
                 {a && (
                   <span>
                     <ModelIcon model={a.model} />
-                    {a.agent} · {a.state || 'unobserved'}
+                    {a.agent} · {known}
+                    {a.state || 'unobserved'}
                   </span>
                 )}
               </p>

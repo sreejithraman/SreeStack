@@ -163,8 +163,9 @@ export async function load(force = false) {
     if (!force && signature(next) !== signature(state.pages)) {
       const incoming = new Set(reviewRows(next).map(reviewVersion))
       const editing =
-        document.querySelector('textarea:focus,input:focus,details[open],dialog[open]:not(.graph-full)') ||
-        [...document.querySelectorAll('video')].some((v) => !v.paused)
+        document.querySelector(
+          'textarea:focus,input:focus,details[open]:not(.fold,.saved:has(.fold)),dialog[open]:not(.graph-full)'
+        ) || [...document.querySelectorAll('video')].some((v) => !v.paused)
       if ((version && !incoming.has(version)) || editing) {
         const retained = reviewRows(state.pages).map(reviewVersion)
         update({ changed: new Set(retained.filter((key) => !incoming.has(key))), deferred: !!editing })

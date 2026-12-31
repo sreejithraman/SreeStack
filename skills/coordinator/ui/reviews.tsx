@@ -2,7 +2,17 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Respond } from './details'
 import { ProjectIcon, ThreadLink, threadLink } from './identity'
-import { complete, Control, Heading, ReviewEvidence, State, webLink, workLabel, workRole } from './shared'
+import {
+  complete,
+  Control,
+  Heading,
+  Hold,
+  ReviewEvidence,
+  State,
+  webLink,
+  workLabel,
+  workRole,
+} from './shared'
 import type { Project, Submit, Work } from './types'
 import { Gates } from './work'
 
@@ -38,11 +48,6 @@ export function stepReview(delta: number): boolean {
 function ReviewDetails({ p, w, inline }: Row & { inline: boolean }) {
   const links = [...(w.layers || []), ...(w.results || []), ...(w.evidence || []), ...(w.links || [])]
   const hasEvidence = w.diff || w.media?.length || w.explanation || links.some((link) => webLink(link.url))
-  const blocked =
-    w.blocked ||
-    (w.blockedBy?.length
-      ? 'Waiting on ' + w.blockedBy.map((id) => p.work.find((x) => x.id === id)?.title || id).join(', ')
-      : '')
   return (
     <>
       <div className="row">
@@ -53,7 +58,7 @@ function ReviewDetails({ p, w, inline }: Row & { inline: boolean }) {
         {w.title}
       </h3>
       {w.description && <p className="context">{w.description}</p>}
-      {blocked && <p className={w.blocked ? 'reason blocked' : 'reason'}>{blocked}</p>}
+      <Hold p={p} w={w} />
       <ReviewEvidence key={reviewVersion({ p, w })} work={w} />
       {!hasEvidence && <p className="meta">No evidence attached yet.</p>}
     </>

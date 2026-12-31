@@ -273,6 +273,10 @@ export function optionMedia(d: Decision, option: Option) {
 }
 
 export const answerFor = (d: Decision) => d.replies?.findLast((reply) => reply.action === 'answer')
+export const needsUser = (d: Decision) => {
+  const answer = answerFor(d)
+  return !answer || !!(d.escalation && answer.sent)
+}
 export const decisionTime = (value: string) =>
   new Date(/^\d{4}-\d{2}-\d{2}$/.test(value) ? value + 'T00:00:00' : value)
 const minute = 60000
@@ -400,11 +404,12 @@ export function workRole(w: Work) {
   return 'waiting'
 }
 
-export const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1).replaceAll('-', ' ')
+const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1).replaceAll('-', ' ')
 
 export function workLabel(w: Work) {
   const role = workRole(w)
-  if (role === 'waiting' && w.blockedBy?.length) return roles.waiting.label
+  if (role === 'waiting' && (w.blockedBy?.length || !['planned', 'unknown'].includes(w.state)))
+    return roles.waiting.label
   return ['decision', 'blocked', 'shared'].includes(role) ? roles[role].label : sentence(w.state)
 }
 
@@ -412,8 +417,18 @@ export function State({ role, text }: { role: string; text?: string }) {
   return (
     <span className={'state ' + role}>
       <Icon name={roles[role].icon} />
-      <span>{sentence(text ?? roles[role].label)}</span>
+      <span>{text ?? roles[role].label}</span>
     </span>
+  )
+}
+
+export function Hold({ p, w }: { p: Project; w: Work }) {
+  const titles = w.blockedBy?.map((id) => p.work.find((x) => x.id === id)?.title || id)
+  return (
+    <>
+      {w.blocked && <p className="reason blocked">{w.blocked}</p>}
+      {!!titles?.length && <p className="reason">Waiting on {titles.join(', ')}</p>}
+    </>
   )
 }
 
@@ -469,7 +484,7 @@ export function Breakdown({ p, counts = totals(p) }: { p: Project; counts?: Retu
       <strong>
         {counts.done} of {counts.total} completed
       </strong>
-      {rest && <small>{rest}</small>}
+      {rest && <small className="sr">{rest}</small>}
     </span>
   )
 }
