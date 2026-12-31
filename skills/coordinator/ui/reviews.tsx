@@ -1,14 +1,13 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { covers, isEarlier, needsReview, newestFirst, withCovered } from './consolidate'
-import { Covers, Respond } from './details'
+import { reviewGroups, reviewRows, reviewVersion, type Group } from './consolidate'
+import { Covers, Respond, ReviewFold } from './details'
 import { ProjectIcon, ThreadLink, threadLink } from './identity'
 import {
   complete,
   Control,
   Heading,
   Hold,
-  Icon,
   ReviewEvidence,
   State,
   webLink,
@@ -16,11 +15,10 @@ import {
   workRole,
   workSlides,
 } from './shared'
-import type { Project, Submit, Work } from './types'
+import type { Project, Submit } from './types'
 import { AlbumProvider } from './viewer'
 import { Gates } from './work'
 
-type Row = { p: Project; w: Work }
 type ReviewProps = {
   scope?: string
   projects: Project[]
@@ -31,15 +29,7 @@ type ReviewProps = {
   refresh: () => void
 }
 
-const identity = ({ p, w }: Row) => JSON.stringify([p.name, w.id || w.key])
-export const reviewVersion = ({ p, w }: Row) => JSON.stringify([p.name, w.id, w.key])
-
-const waiting = (projects: Project[]) =>
-  projects
-    .flatMap((p) => p.work.filter((w) => needsReview(p, w)).map((w) => ({ p, w })))
-    .sort((a, b) => Number(complete(a.w)) - Number(complete(b.w)) || newestFirst(a.w, b.w))
-
-export const reviewRows = (projects: Project[]): Row[] => waiting(projects).filter(({ w }) => !isEarlier(w))
+const identity = ({ p, w }: Group) => JSON.stringify([p.name, w.id || w.key])
 
 export function stepReview(delta: number): boolean {
   const label = delta < 0 ? 'Previous change' : 'Next change'
@@ -49,7 +39,8 @@ export function stepReview(delta: number): boolean {
   return true
 }
 
-function ReviewDetails({ p, w, inline }: Row & { inline: boolean }) {
+function ReviewDetails({ inline, ...group }: Group & { inline: boolean }) {
+  const { p, w, older } = group
   const links = [...(w.layers || []), ...(w.results || []), ...(w.evidence || []), ...(w.links || [])]
   const hasEvidence = w.diff || w.media?.length || w.explanation || links.some((link) => webLink(link.url))
   return (
@@ -63,23 +54,18 @@ function ReviewDetails({ p, w, inline }: Row & { inline: boolean }) {
       </h3>
       {w.description && <p className="context">{w.description}</p>}
       <Hold p={p} w={w} />
-      <ReviewEvidence key={reviewVersion({ p, w })} p={p} work={w} />
+      <ReviewEvidence key={reviewVersion(group)} p={p} work={w} />
       {!hasEvidence && <p className="meta">No previews, links or files yet.</p>}
-      <Covers p={p} w={w} />
+      <Covers p={p} older={older} />
     </>
   )
 }
 
-function ReviewActions({
-  p,
-  w,
-  submit,
-  changed: staleVersions,
-  refresh,
-  busy,
-}: Row & Omit<ReviewProps, 'projects' | 'wide' | 'scope'>) {
-  const changed = staleVersions.has(reviewVersion({ p, w }))
-  const older = covers(p, w).length
+type ActionProps = Omit<ReviewProps, 'projects' | 'wide' | 'scope'>
+
+function ReviewActions({ submit, changed: staleVersions, refresh, busy, ...group }: Group & ActionProps) {
+  const { p, w, older } = group
+  const changed = staleVersions.has(reviewVersion(group))
   return (
     <>
       {changed && (
@@ -95,11 +81,11 @@ function ReviewActions({
       />
       {complete(w) && !changed && (
         <>
-          <button className="primary review-mark" disabled={busy} onClick={() => submit(p, 'seen', withCovered(p, [w]))}>
-            {older ? `Mark all ${older + 1} as reviewed` : 'Mark as reviewed'}
+          <button className="primary review-mark" disabled={busy} onClick={() => submit(p, 'seen', [w, ...older])}>
+            {older.length ? `Mark all ${older.length + 1} as reviewed` : 'Mark as reviewed'}
           </button>
           <small>
-            {older ? 'This hides only these versions.' : 'This hides only this version.'} It won’t approve or
+            {older.length ? 'This hides only these versions.' : 'This hides only this version.'} It won’t approve or
             merge anything.
           </small>
         </>
@@ -113,7 +99,7 @@ function ReviewQueue({
   index,
   select,
 }: {
-  rows: Row[]
+  rows: Group[]
   index: number
   select: (index: number) => void
 }) {
@@ -126,8 +112,9 @@ function ReviewQueue({
 
   return (
     <div ref={queue} className="review-queue" role="group" aria-label="Review queue">
-      {rows.map(({ p, w }, i) => {
-        const id = identity({ p, w })
+      {rows.map((row, i) => {
+        const { p, w } = row
+        const id = identity(row)
         return (
           <button key={id} aria-current={i === index ? 'true' : undefined} onClick={() => select(i)}>
             <small>
@@ -142,47 +129,42 @@ function ReviewQueue({
   )
 }
 
-function Earlier({ projects, submit, busy }: Pick<ReviewProps, 'projects' | 'submit' | 'busy'>) {
-  const groups = projects
-    .map((p) => ({ p, items: p.work.filter((w) => isEarlier(w) && needsReview(p, w)).sort(newestFirst) }))
-    .filter(({ items }) => items.length)
-  const total = groups.reduce((sum, { items }) => sum + items.length, 0)
-  if (!total) return null
+function Earlier({ groups, ...actions }: { groups: Group[] } & ActionProps) {
+  const { changed, busy, submit } = actions
+  if (!groups.length) return null
   return (
     <details className="saved earlier">
-      <summary>Finished over a week ago · {total}</summary>
-      {groups.map(({ p, items }) => (
-        <section key={p.name}>
-          <div className="row">
-            <Heading title={p.title + ' · ' + items.length} project={p} />
-            <button
-              className="secondary"
-              disabled={busy}
-              aria-label={'Mark all reviewed · ' + p.title}
-              onClick={() => submit(p, 'seen', withCovered(p, items))}
-            >
-              Mark all reviewed
-            </button>
-          </div>
-          <div className="list">
-            {items.map((w) => (
-              <details className="fold" key={w.key}>
-                <summary>
-                  <div>
-                    <h3>{w.title}</h3>
+      <summary>Finished over a week ago · {groups.length}</summary>
+      {[...new Set(groups.map(({ p }) => p))].map((p) => {
+        const cards = groups.filter((group) => group.p === p)
+        const all = cards.flatMap(({ w, older }) => [w, ...older])
+        const stale = cards.some((group) => changed.has(reviewVersion(group)))
+        return (
+          <section key={p.name}>
+            <div className="row">
+              <Heading title={p.title} project={p} />
+              <button
+                className="secondary"
+                disabled={busy || stale}
+                aria-label={`Mark all ${all.length} as reviewed · ${p.title}`}
+                onClick={() => submit(p, 'seen', all)}
+              >
+                Mark all {all.length} as reviewed
+              </button>
+            </div>
+            <div className="list">
+              {cards.map((group) => (
+                <ReviewFold key={group.w.id || group.w.key} p={p} w={group.w}>
+                  <Covers p={p} older={group.older} />
+                  <div className="review-actions">
+                    <ReviewActions {...group} {...actions} />
                   </div>
-                  <Icon name="right" />
-                </summary>
-                <section>
-                  {w.description && <p className="context">{w.description}</p>}
-                  <ReviewEvidence p={p} work={w} />
-                  <Covers p={p} w={w} />
-                </section>
-              </details>
-            ))}
-          </div>
-        </section>
-      ))}
+                </ReviewFold>
+              ))}
+            </div>
+          </section>
+        )
+      })}
     </details>
   )
 }
@@ -222,7 +204,7 @@ export function Reviews({ projects, wide, scope, ...actions }: ReviewProps) {
   }
 
   const slides = rows.flatMap((r) => workSlides(r.p, r.w, () => setSelected(identity(r))))
-  const earlier = <Earlier projects={projects} submit={actions.submit} busy={actions.busy} />
+  const earlier = <Earlier groups={reviewGroups(projects).filter((group) => group.earlier)} {...actions} />
   const switchMode = !wide && rows.length > 1 && (
     <button
       className="review-focus"
@@ -245,7 +227,7 @@ export function Reviews({ projects, wide, scope, ...actions }: ReviewProps) {
       </>
     )
   if (!wide && (!focused || rows.length === 1)) {
-    const group = (label: string, items: Row[]) =>
+    const group = (label: string, items: Group[]) =>
       items.length ? (
         <>
           <p className="eyebrow">

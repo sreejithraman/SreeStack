@@ -192,7 +192,10 @@ class InboxTest(unittest.TestCase):
         items = self.board()[0]["work"]
         self.program["work"][0]["title"] = "New gallery"
         self.sync()
-        self.submit("project", "seen", [x["key"] for x in items], "")
+        with self.assertRaises(ValueError):
+            self.submit("project", "seen", [x["key"] for x in items], "")
+        self.assertEqual([x["seen"] for x in self.board()[0]["work"]], [False, False])
+        self.submit("project", "seen", [items[1]["key"]], "")
         self.assertEqual([x["seen"] for x in self.board()[0]["work"]], [False, True])
 
     def test_reply_survives_sync_but_stale_choices_cannot_send(self):

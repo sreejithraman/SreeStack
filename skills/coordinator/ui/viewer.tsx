@@ -1,11 +1,12 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { KeyboardEvent, PointerEvent, ReactNode } from 'react'
-import { Control, Icon, mediaUrl, recording } from './shared'
-import type { Link, Media } from './types'
+import { Control, Icon, mediaUrl, More, recording } from './shared'
+import type { Link, Media, Option } from './types'
 
 export interface Slide {
   media: Media
   item?: string
+  option?: Option
   title?: string
   facts?: string
   text?: string
@@ -16,7 +17,7 @@ type Shown = { slides: Slide[]; start: number }
 
 const Album = createContext<Slide[]>([])
 export const AlbumProvider = Album.Provider
-export const OpenImage = createContext<(slides: Slide[], media: Media) => void>(() => {})
+export const OpenImage = createContext<(slides: Slide[], start: number) => void>(() => {})
 export const useAlbum = () => useContext(Album)
 
 const clamp = (value: number, limit: number) => Math.max(-limit, Math.min(limit, value))
@@ -214,6 +215,8 @@ function Viewer({ slides, start, close }: Shown & { close: () => void }) {
     current.current = i
     setIndex(i)
     setZoomed(false)
+    /* A recording has no tap gesture to bring hidden details back. */
+    if (recording(slides[i].media.file)) setQuiet(false)
   }
   function go(i: number) {
     const box = track.current!
@@ -240,8 +243,10 @@ function Viewer({ slides, start, close }: Shown & { close: () => void }) {
     dialog.current!.showModal()
     dialog.current!.focus()
     const observer = new ResizeObserver(() => {
+      const left = current.current * box.clientWidth
+      if (Math.abs(box.scrollLeft - left) < 1) return
       target.current = current.current
-      box.scrollTo({ left: current.current * box.clientWidth, behavior: 'instant' })
+      box.scrollTo({ left, behavior: 'instant' })
     })
     observer.observe(box)
     box.scrollTo({ left: start * box.clientWidth, behavior: 'instant' })
@@ -265,8 +270,8 @@ function Viewer({ slides, start, close }: Shown & { close: () => void }) {
     if (current.current === start) return
     requestAnimationFrame(() => {
       const file = CSS.escape(ended.media.file)
-      const item = ended.item === undefined ? '' : `[data-item="${CSS.escape(ended.item)}"]`
-      const button = document.querySelector<HTMLElement>(`figure${item}[data-file="${file}"] :is(button,video)`)
+      const figure = `figure[data-slide="${current.current}"][data-file="${file}"]`
+      const button = document.querySelector<HTMLElement>(figure + ' button')
       button?.focus({ preventScroll: true })
       button?.scrollIntoView({ block: 'center' })
     })
@@ -363,12 +368,7 @@ function Viewer({ slides, start, close }: Shown & { close: () => void }) {
             <div className="viewer-more">
               {slide.facts && <small>{slide.facts}</small>}
               {slide.text && <p>{slide.text}</p>}
-              {slide.links?.map((link, i) => (
-                <a key={i} className="resource" href={link.url} target="_blank" rel="noreferrer">
-                  {link.label || link.url}
-                  <Icon name="link" />
-                </a>
-              ))}
+              <More item={{ links: slide.links }} inline />
             </div>
           )}
         </section>
@@ -379,10 +379,7 @@ function Viewer({ slides, start, close }: Shown & { close: () => void }) {
 
 export function ImageViewer({ children }: { children: ReactNode }) {
   const [shown, setShown] = useState<Shown>()
-  const open = (slides: Slide[], media: Media) => {
-    const start = slides.findIndex((s) => s.media === media)
-    setShown({ slides, start: Math.max(0, start) })
-  }
+  const open = (slides: Slide[], start: number) => setShown({ slides, start })
   return (
     <OpenImage.Provider value={open}>
       {children}

@@ -1,8 +1,8 @@
 import { ThreadLink, threadLink } from './identity'
-import { covers, withCovered } from './consolidate'
-import { AlbumProvider } from './viewer'
+import { reviewGroups } from './consolidate'
+import { AlbumProvider, useAlbum, type Slide } from './viewer'
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import type { Batch, Decision, Item, Media, Project, Submit, Work } from './types'
+import type { Batch, Decision, Item, Media, Option, Project, Submit, Work } from './types'
 import {
   answerFor,
   Breakdown,
@@ -19,7 +19,6 @@ import {
   Icon,
   More,
   optionMedia,
-  webLink,
   State,
   syncTime,
   workLabel,
@@ -56,10 +55,11 @@ function confirmationNote(d: Decision, choice?: string) {
 
 function Choices({ d, index, select }: { d: Decision; index: number; select: (index: number) => void }) {
   const saved = answerFor(d)
+  const album = useAlbum()
   return (
     <div className="choices" role="radiogroup" aria-label={d.question}>
       {d.options?.map((option, i) => {
-        const photo = optionMedia(d, option)
+        const photo = album.find((slide) => slide.option === option)?.media
         return (
           <div className="choice" key={i}>
             <label>
@@ -75,7 +75,7 @@ function Choices({ d, index, select }: { d: Decision; index: number; select: (in
                 {option.recommended && <span className="recommended">Recommended</span>}
               </b>
             </label>
-            {photo && <Evidence item={{ media: [{ ...photo, caption: photo.caption || option.label }] }} />}
+            {photo && <Evidence item={{ media: [photo] }} />}
             <small>{option.effect}</small>
             {!option.reversible && <em>{undoWarning}</em>}
           </div>
@@ -260,27 +260,28 @@ function Response({ p, item, submit, later }: ResponseProps) {
   )
 }
 
-const attachedTo = (d: Decision, media: Media) => d.options?.find((o) => optionMedia(d, o) === media)
-
 export function DecisionView({ p, d, submit, later }: Context & { d: Decision; later?: ReactNode }) {
   const [lead, ...background] = d.context ?? []
   const summary = lead || (!d.media?.length && p.goal)
   const attached = new Set(d.options?.map((option) => optionMedia(d, option)))
   const notes = [...new Set(background)].filter((text) => text !== summary)
   const answered = !!answerFor(d)
-  const slides = [...(d.media ?? [])]
-    .sort((a, b) => Number(attachedTo(d, a) !== undefined) - Number(attachedTo(d, b) !== undefined))
-    .map((media) => {
-      const option = attachedTo(d, media)
-      return {
-        media,
-        item: p.name + '/' + d.id,
-        title: option?.label ?? d.question,
-        facts: option ? d.question : p.title,
-        text: option ? option.effect : summary || '',
-        links: (d.links ?? []).map((link) => ({ ...link, url: webLink(link.url) })).filter((l) => l.url),
-      }
-    })
+  const evidence = d.media?.filter((m) => !attached.has(m)) ?? []
+  const slide = (media: Media, option?: Option): Slide => ({
+    media,
+    option,
+    title: option?.label ?? d.question,
+    facts: option ? d.question : p.title,
+    text: option ? option.effect : summary || '',
+    links: d.links,
+  })
+  const slides = [
+    ...evidence.map((media) => slide(media)),
+    ...(d.options ?? []).flatMap((option) => {
+      const media = optionMedia(d, option)
+      return media ? [slide({ ...media, caption: media.caption || option.label }, option)] : []
+    }),
+  ]
   const confirmation = confirmationFor(d)
   const gates = d.blocks?.map((b) =>
     [p.work.find((w) => w.id === b.id)?.title || b.id, b.phase === 'landing' ? 'merge' : b.phase]
@@ -300,7 +301,7 @@ export function DecisionView({ p, d, submit, later }: Context & { d: Decision; l
         )}
       </div>
       {summary && <p className="context">{summary}</p>}
-      <Evidence item={{ ...d, media: d.media?.filter((m) => !attached.has(m)) }} />
+      <Evidence item={{ ...d, media: evidence }} />
       <More item={d} notes={notes} inline />
       <Callout title="Recommendation" text={d.recommendation} />
       <Respond p={p} item={d} submit={submit} later={later} />
@@ -318,9 +319,26 @@ export function DecisionView({ p, d, submit, later }: Context & { d: Decision; l
   )
 }
 
+export function ReviewFold({ p, w, children }: { p: Project; w: Work; children?: ReactNode }) {
+  return (
+    <details className="fold">
+      <summary>
+        <div>
+          <h3>{w.title}</h3>
+        </div>
+        <Icon name="right" />
+      </summary>
+      <section>
+        {w.description && <p className="context">{w.description}</p>}
+        <ReviewEvidence p={p} work={w} />
+        {children}
+      </section>
+    </details>
+  )
+}
+
 /* Older results that a newer one replaces or includes. */
-export function Covers({ p, w }: { p: Project; w: Work }) {
-  const older = covers(p, w)
+export function Covers({ p, older }: { p: Project; older: Work[] }) {
   if (!older.length) return null
   return (
     <details className="saved covers">
@@ -328,29 +346,18 @@ export function Covers({ p, w }: { p: Project; w: Work }) {
         Also covers {older.length} earlier {older.length === 1 ? 'result' : 'results'}
       </summary>
       <div className="list">
-        {older.map((x) => (
-          <details className="fold" key={x.key}>
-            <summary>
-              <div>
-                <h3>{x.title}</h3>
-              </div>
-              <Icon name="right" />
-            </summary>
-            <section>
-              {x.description && <p className="context">{x.description}</p>}
-              <ReviewEvidence p={p} work={x} />
-            </section>
-          </details>
+        {older.map((w) => (
+          <ReviewFold key={w.key} p={p} w={w} />
         ))}
       </div>
     </details>
   )
 }
 
-function WorkDetails({ p, w, submit, review = false }: Context & { w: Work; review?: boolean }) {
+function WorkDetails({ p, w, submit, older }: Context & { w: Work; older?: Work[] }) {
   return (
     <section>
-      {review && (
+      {older && (
         <div className="row">
           <h3>{w.title}</h3>
           <Control
@@ -358,14 +365,14 @@ function WorkDetails({ p, w, submit, review = false }: Context & { w: Work; revi
             title="Mark as reviewed without approving or merging"
             label={'Mark as reviewed without approving or merging · ' + w.title}
             symbol="check"
-            onClick={() => submit(p, 'seen', withCovered(p, [w]))}
+            onClick={() => submit(p, 'seen', [w, ...older])}
           />
         </div>
       )}
       {w.description && <p className="context">{w.description}</p>}
       <Hold p={p} w={w} />
       <ReviewEvidence p={p} work={w} />
-      {review && <Covers p={p} w={w} />}
+      {older && <Covers p={p} older={older} />}
       <ThreadLink source={w.activity?.thread} />
       <div className="tools">{complete(w) && <Respond p={p} item={w} submit={submit} />}</div>
     </section>
@@ -374,6 +381,8 @@ function WorkDetails({ p, w, submit, review = false }: Context & { w: Work; revi
 
 export function BatchReview({ p, batch, submit }: Context & { batch: Batch }) {
   const repo = batch.items[0]?.repo
+  const groups = new Map(reviewGroups([p]).map(({ w, older }) => [w, older]))
+  const all = batch.items.flatMap((w) => [w, ...(groups.get(w) ?? [])])
   return (
     <>
       {repo && repo !== p.title && <Heading title={p.title} project={p} />}
@@ -387,14 +396,14 @@ export function BatchReview({ p, batch, submit }: Context & { batch: Batch }) {
             className="secondary"
             data-batch=""
             title="Mark all reviewed without approving or merging"
-            onClick={() => submit(p, 'seen', withCovered(p, batch.items))}
+            onClick={() => submit(p, 'seen', all)}
           >
-            Mark all reviewed
+            {all.length > batch.items.length ? `Mark all ${all.length} reviewed` : 'Mark all reviewed'}
           </button>
         )}
       </div>
       {batch.items.map((w) => (
-        <WorkDetails key={w.key} p={p} w={w} submit={submit} review />
+        <WorkDetails key={w.key} p={p} w={w} submit={submit} older={groups.get(w) ?? []} />
       ))}
     </>
   )

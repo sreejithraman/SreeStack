@@ -1,6 +1,6 @@
 import type { Entry, Lists, Project, Work } from './types'
 import { answerFor, complete, confirmsInT3 } from './shared'
-import { isEarlier, needsReview, newestFirst } from './consolidate'
+import { reviewRows } from './consolidate'
 
 export function navigate(url: string, replace = false) {
   if (replace) history.replaceState(null, '', url)
@@ -22,8 +22,7 @@ export function queues(programs: Project[]): Lists {
       if (inboxRoute() !== '#confirm' || confirmsInT3(d))
         lists.Inbox.push({ p, id: p.name + '/' + (d.id || d.key), d })
     const groups = new Map<string, Work[]>()
-    const finished = p.work.filter((w) => complete(w) && needsReview(p, w) && !isEarlier(w))
-    for (const w of finished.sort(newestFirst)) {
+    for (const { w } of reviewRows([p]).filter(({ w }) => complete(w))) {
       const name = w.repo || p.title
       if (!groups.has(name)) groups.set(name, [])
       groups.get(name)!.push(w)
@@ -34,7 +33,8 @@ export function queues(programs: Project[]): Lists {
     }
     lists.Progress.push(p)
   }
-  lists.Review.sort((a, b) => newestFirst(a.items[0], b.items[0]))
+  const order = reviewRows(programs).map(({ w }) => w)
+  lists.Review.sort((a, b) => order.indexOf(a.items[0]) - order.indexOf(b.items[0]))
   const deadline = ({ d }: Entry) => (d.dueAt ? Date.parse(d.dueAt) : Infinity)
   lists.Inbox.sort(
     (a, b) => deadline(a) - deadline(b) || (b.d.blocks?.length ?? 0) - (a.d.blocks?.length ?? 0)

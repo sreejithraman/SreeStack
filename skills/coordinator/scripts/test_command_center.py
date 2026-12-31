@@ -1439,11 +1439,12 @@ class PrivateInboxTests(CommandCenterCase):
         page.click('#views a[href="#reviews"]')
         self.assertEqual(page.run("[...document.querySelectorAll('.outcome>h3')].map(h=>h.textContent)"),
                          ['Newer try', 'Older try', 'Build 3'], 'Build 4 is unfinished, so Build 3 still leads')
-        self.assertEqual(page.run("[...document.querySelectorAll('.covers h3')].map(h=>h.textContent)"), ['Build 1', 'Build 2'])
+        self.assertEqual(page.run("[...document.querySelectorAll('.covers h3')].map(h=>h.textContent)"), ['Build 2', 'Build 1'])
         self.assertEqual(page.run("[...document.querySelectorAll('.earlier h3')].map(h=>h.textContent)"), ['Old fix', 'Older fix'])
         self.assertIn('3', page.run("document.querySelector('#views a[href=\"#reviews\"]').textContent"))
         page.click('.review-mark')
         self.assertEqual(sorted(page.run("sent.at(-1).keys")), ['b1', 'b2', 'b3'])
+        self.assertEqual(page.run("[...document.querySelectorAll('.earlier .review-mark')].length"), 2, 'Each old result has its own action')
         page.click('.earlier .secondary')
         self.assertEqual(sorted(page.run("sent.at(-1).keys")), ['o', 'p'])
         self.assertFalse(page.run("!!document.querySelector('.earlier,.covers')"))
@@ -1460,6 +1461,63 @@ class PrivateInboxTests(CommandCenterCase):
         self.assertEqual(page.run(titles), ['Newer try', 'Older try', 'Build 2'])
         page.run("board[0].work[4].seen=true;board[0].work[3].checkedAt=new Date().toISOString();Coordinator.load(true)")
         self.assertEqual(page.run(titles), ['Newer try', 'Older try', 'Build 1'])
+
+    def test_a_group_changed_since_it_was_shown_cannot_be_marked(self):
+        page = self.pile_page((1320, 860))
+        page.click('#views a[href="#reviews"]')
+        page.click('.review-queue button:nth-child(3)')
+        self.assertIn('Mark all 3 as reviewed', page.run("inspector.innerText"))
+        page.run("board[0].work[3].key='b1-new';Coordinator.load()")
+        self.assertTrue(page.run("!!document.querySelector('.refresh-review') && !document.querySelector('#inspector .review-mark')"))
+        page.click('.refresh-review')
+        page.click('.review-sheet figure button')
+        page.run("delete board[0].work[3].coveredBy;Coordinator.load()")
+        page.click('dialog [aria-label="Close image"]')
+        page.run("Coordinator.load()")
+        self.assertTrue(page.run("!!document.querySelector('.refresh-review')"), 'Unfolding also changes the group')
+        page.click('.refresh-review')
+        self.assertIn('Build 1', page.run("document.querySelector('.review-queue').innerText"))
+        self.assertEqual(page.run('sent'), [])
+
+    def test_recent_work_never_hides_under_an_old_cover(self):
+        page = self.pile_page(PHONE)
+        page.run("board[0].work.push({id:'N',key:'n',title:'Late fix',state:'landed',checkedAt:new Date().toISOString(),coveredBy:'O'});Coordinator.load()")
+        page.click('#views a[href="#reviews"]')
+        self.assertEqual(page.run("[...document.querySelectorAll('.outcome>h3')].map(h=>h.textContent)"),
+                         ['Newer try', 'Older try', 'Old fix', 'Build 3'])
+        self.assertEqual(page.run("[...document.querySelectorAll('.earlier h3')].map(h=>h.textContent)"), ['Older fix'])
+
+    def test_recordings_open_in_the_viewer_with_details(self):
+        page = self.pile_page(PHONE)
+        page.run("""board[0].work[1].media=[{file:'shot3.png',caption:'Still'},{file:'walk.mp4',caption:'Walkthrough'}];
+          board[0].work[0].media=[];board[0].work[5].media=[];Coordinator.load()""")
+        page.send("Emulation.setTouchEmulationEnabled", enabled=True, maxTouchPoints=5)
+        page.click('#views a[href="#reviews"]')
+        page.click('.recording-open')
+        self.assertEqual(page.run("document.querySelector('.viewer-count').textContent"), '2 of 2')
+        page.click('dialog [aria-label="Previous image"]')
+        self.settle(page, "document.querySelector('.viewer-track').scrollLeft===0")
+        self.touch(page, ("touchStart", [(195, 350)]), ("touchEnd", []))
+        self.settle(page, "document.querySelector('.viewer').classList.contains('quiet')")
+        page.run("document.querySelector('.viewer-track').scrollTo({left:innerWidth,behavior:'instant'})")
+        self.settle(page, "document.querySelector('.viewer-count').textContent==='2 of 2'")
+        self.assertIn('Walkthrough', page.run("document.querySelector('.viewer-details').innerText"))
+
+    def test_options_sharing_a_picture_keep_their_own_details(self):
+        page = self.open_page(PHONE, """
+          window.fetch=async()=>({ok:true,json:async()=>[{name:'app',title:'App',work:[],decisions:[{id:'D',key:'d',question:'Which?',replies:[],
+            media:[{file:'same.png',caption:'Now'},{file:'same.png',caption:'Keep'},{file:'same.png',caption:'Swap'}],
+            options:['Keep','Swap'].map(label=>({label,effect:label+' it',reversible:true,image:'files/same.png'}))}]}]})
+        """)
+        page.click('.message')
+        for index, label in enumerate(('Keep', 'Swap')):
+            page.run(f"document.querySelectorAll('.choice figure button')[{index}].click()")
+            text = page.run("document.querySelector('.viewer-details').textContent")
+            self.assertIn(label + label, text)
+            self.assertIn(label + ' it', text)
+            page.click('dialog [aria-label="Close image"]')
+            self.settle(page, "!document.querySelector('.viewer')")
+        self.assertEqual(page.run("document.querySelectorAll('figure').length"), 3)
 
     def touch(self, page, *steps):
         for kind, points in steps:

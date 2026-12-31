@@ -13,7 +13,7 @@ import {
 } from './routes'
 import { clearDraft, hasOverride } from './details'
 import { recordActivity } from './work'
-import { reviewRows, reviewVersion } from './reviews'
+import { reviewGroups, reviewVersion } from './consolidate'
 import type { Entry, Project, Submit } from './types'
 
 const desktop = matchMedia('(min-width:1080px)')
@@ -162,13 +162,13 @@ export async function load(force = false) {
     if (current.signal.aborted) return
     const version = document.querySelector<HTMLElement>('.review-sheet')?.dataset.version
     if (!force && signature(next) !== signature(state.pages)) {
-      const incoming = new Set(reviewRows(next).map(reviewVersion))
+      const incoming = new Set(reviewGroups(next).map(reviewVersion))
       const editing =
         document.querySelector(
           'textarea:focus,input:focus,details[open]:not(.fold,.saved:has(.fold)),dialog[open]:not(.graph-full)'
         ) || [...document.querySelectorAll('video')].some((v) => !v.paused)
       if ((version && !incoming.has(version)) || editing) {
-        const retained = reviewRows(state.pages).map(reviewVersion)
+        const retained = reviewGroups(state.pages).map(reviewVersion)
         update({ changed: new Set(retained.filter((key) => !incoming.has(key))), deferred: !!editing })
         return
       }

@@ -81,22 +81,32 @@ export const recording = (file: string) => /\.(mp4|mov|webm)$/.test(file)
 function MediaFigure({ media, bare = false }: { media: Media; bare?: boolean }) {
   const open = useContext(OpenImage)
   const album = useAlbum()
-  const slide = album.find((s) => s.media === media) ?? album.find((s) => s.media.file === media.file)
+  const index = album.findIndex((slide) => slide.media === media)
   return (
-    <figure data-file={media.file} data-item={slide?.item}>
+    <figure data-file={media.file} data-slide={index}>
       {recording(media.file) ? (
-        <video
-          controls
-          playsInline
-          preload="none"
-          src={mediaUrl(media)}
-          aria-label={media.caption || 'Recording'}
-          ref={(video) => {
-            if (video && !video.closest('details')) video.preload = 'metadata'
-          }}
-        />
+        <>
+          <video
+            controls
+            playsInline
+            preload="none"
+            src={mediaUrl(media)}
+            aria-label={media.caption || 'Recording'}
+            ref={(video) => {
+              if (video && !video.closest('details')) video.preload = 'metadata'
+            }}
+          />
+          <Control
+            className="recording-open"
+            label={'Open ' + (media.caption || 'recording') + ' in viewer'}
+            symbol="expand"
+            onClick={() => open(album, index)}
+          >
+            Open in viewer
+          </Control>
+        </>
       ) : (
-        <button aria-label={'Expand ' + (media.caption || 'image')} onClick={() => (slide ? open(album, slide.media) : open([{ media }], media))}>
+        <button aria-label={'Expand ' + (media.caption || 'image')} onClick={() => open(album, index)}>
           <img loading="lazy" src={mediaUrl(media)} alt={media.caption || 'Image'} />
         </button>
       )}
@@ -147,7 +157,7 @@ function Patch({ diff }: { diff: string }) {
 
 export function Evidence({ item }: { item: Attachments }) {
   const outer = useAlbum()
-  const album = item.media?.every((m) => outer.some((s) => s.media.file === m.file))
+  const album = item.media?.every((m) => outer.some((s) => s.media === m))
     ? outer
     : (item.media ?? []).map((media) => ({ media }))
   return (
@@ -185,16 +195,13 @@ export function workSlides(p: Project, w: Work, reveal?: () => void): Slide[] {
   const { pair, rest } = reviewMedia(w)
   const { previews, others } = reviewLinks(w)
   const changes = (w.layers ?? []).map((l) => ({ label: 'Pull request · ' + l.status, url: l.url ?? '' }))
-  const links = [...previews, ...others, ...changes]
-    .map((link) => ({ ...link, url: webLink(link.url) }))
-    .filter((link) => link.url)
   return [...pair, ...rest].map((media) => ({
     media,
     item: p.name + '/' + (w.id || w.key),
     title: w.title,
     facts: [p.title, workLabel(p, w)].join(' · '),
     text: [w.description, w.explanation].filter(Boolean).join('\n\n'),
-    links,
+    links: [...previews, ...others, ...changes],
     reveal,
   }))
 }
@@ -270,8 +277,13 @@ export function More({ item, notes = [], inline = false }: MoreProps) {
 }
 
 export function optionMedia(d: Decision, option: Option) {
-  const file = option.image?.split('/').pop()
-  return file ? d.media?.find((media) => media.file === file) : undefined
+  const name = (o: Option) => o.image?.split('/').pop()
+  const file = name(option)
+  if (!file) return undefined
+  /* Options can share one picture. Sync lists each option's copy in order, after any decision pictures. */
+  const copies = d.media?.filter((media) => media.file === file) ?? []
+  const sharing = d.options?.filter((o) => name(o) === file) ?? []
+  return copies[copies.length - sharing.length + sharing.indexOf(option)] ?? copies[0]
 }
 
 export const deliveryLabel = (sent: boolean) => (sent ? 'Delivered to T3' : 'Saved · waiting for delivery')

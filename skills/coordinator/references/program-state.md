@@ -88,10 +88,12 @@ structured fields unless the reader needs one to find something.
 Reviews lists the newest work first. When an outcome finishes or reaches a stop, compare it with the
 results still in Reviews and clear what it makes redundant:
 
-- **Finished and replaced or included:** fold it with `work --id <older> --covered-by <newer>`. Use this
+- **`done` or `landed`, and replaced or included:** fold it with `work --id <older> --covered-by <newer>`. Use this
   for an earlier build of the same app, or a small fix the user will see while reviewing the newer
-  result. The page shows one card and marks them reviewed together. An unfinished cover takes
-  effect once it can be reviewed.
+  result. The page shows one card. Once the newer result is finished, the user marks them reviewed
+  together. An unfinished cover takes effect once it can be reviewed.
+- **Still open and wanted,** including a shown Try or a PR waiting on the user: leave it, even if a
+  newer result builds on it. Only finished work folds.
 - **Unfinished and no longer wanted:** settle its PR, owner and open decisions, then use `--scrap`.
   Scrapping still needs the authority it always did.
 - **Separate changes:** leave them apart, even in one repo or PR stack. If the user would judge them

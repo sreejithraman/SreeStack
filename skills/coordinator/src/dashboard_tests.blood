@@ -84,10 +84,11 @@ test "topology exposes provisional IDs without the assumption text" {
     assert get(items(get(snapshot,"work"))[0],"provisionalOn") == r#"["A"]"#
 }
 
-test "folding finished work keeps its reviewed state" {
-    let snapshot = projection(r#"{"work":[{"id":"A","state":"landed","checkedAt":"then","stateAt":"then","coveredBy":"B"},{"id":"B","state":"building","checkedAt":"now"}]}"#)
-    let rows = items(get(snapshot,"work"))
-    assert txt(rows[0],"stateAt") == "then" && txt(rows[0],"coveredBy") == "B" && txt(rows[0],"checkedAt") == "then"
-    assert get(rows[1],"checkedAt").is_empty()
-    assert inbox_key("work",rows[0]) == inbox_key("work",r#"{"id":"A","state":"landed"}"#)
+test "folding finished work leaves rows unchanged for servers that predate it" {
+    let plain = r#"{"work":[{"id":"A","state":"landed"},{"id":"B","state":"building"}]}"#
+    let folded = r#"{"work":[{"id":"A","state":"landed","checkedAt":"then","stateAt":"then","coveredBy":"B"},{"id":"B","state":"building","checkedAt":"now"}]}"#
+    let snapshot = projection(folded)
+    assert get(snapshot,"work") == get(projection(plain),"work")
+    assert get(get(snapshot,"reviewFacts"),"A") == r#"{"stateAt":"then","coveredBy":"B","checkedAt":"then"}"#
+    assert get(get(snapshot,"reviewFacts"),"B").is_empty()
 }

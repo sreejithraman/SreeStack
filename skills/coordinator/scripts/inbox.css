@@ -209,6 +209,7 @@ dialog .row button{min-width:var(--tap)}
 .viewer-toggle{display:flex;align-items:center;gap:var(--space-1);flex:none;font-size:15px;color:var(--active)}
 .viewer-more{display:none;gap:var(--space-2);padding-bottom:var(--space-4)}
 .viewer-details.open .viewer-more{display:grid}
+.viewer-more .more{display:grid;gap:var(--space-2)}
 .quiet .viewer-details{display:none}
 .quiet .viewer-count{visibility:hidden}
 @media(hover:hover) and (pointer:fine){
@@ -334,6 +335,7 @@ figure button{cursor:zoom-in}
 figure img,video{display:block;width:100%;max-height:490px;object-fit:contain;border-radius:var(--radius)}
 .letter>.gallery :is(img,video){max-height:none}
 figcaption{margin-top:var(--space-2);line-height:1.35}
+figure .recording-open{flex-direction:row;width:auto;cursor:pointer;color:var(--active);font-size:15px}
 .gallery.comparison{gap:var(--space-3);grid-template-columns:repeat(2,minmax(0,1fr))}
 .comparison strong{display:block;font-size:var(--label);margin-bottom:var(--space-2);color:var(--muted)}
 .tools{display:flex;align-items:start;flex-wrap:wrap;gap:0 var(--space-6)}
