@@ -34,6 +34,8 @@ Owner report: write to `<program directory>/reports/<ID>.md`. Start with a fence
  "blocked": "<missing prerequisite and who can supply it>"}
 ```
 
+The user reads `blocked`, asks and `shown` labels on a phone. Follow “Page copy” in `<coordinator skill folder>/references/program-state.md`: use plain words and names they recognize. Put commit SHAs, thread IDs and other opaque IDs in the structured fields or the prose below.
+
 Send a partial report as soon as you hit a missing prerequisite, human decision, pending PR, or a deferred finding with `shared-contract` or `requested-scope` impact, naming what continues and the event that resumes the rest.
 In an ensemble the coordinator for this brief is Operations. Never send reports to the pinned conversation.
 Route: <top-level: send to current coordinator with `t3_thread_send`; initial thread <link>; you watch your PR | delegated: end turn with it; coordinator watches your PR>. Include this exact command in every report message so the coordinator runs it first: `<coordinator skill folder>/bin/coordinator report --work <ID> --state <program directory>/program.json` (filled with absolute paths). Before a top-level send to the coordinator, follow `<coordinator skill folder>/references/coordinator-move.md` ("Check the coordinator") using the committed record above.
