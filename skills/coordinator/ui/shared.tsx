@@ -313,7 +313,7 @@ export function Ago({ at }: { at: number }) {
   )
 }
 
-export function Due({ at }: { at: string }) {
+export function Due({ at, exact }: { at: string; exact?: boolean }) {
   const date = new Date(at)
   if (!Number.isFinite(date.getTime())) return null
   const late = date.getTime() < Date.now()
@@ -322,7 +322,7 @@ export function Due({ at }: { at: string }) {
     <time className={late ? 'due late' : 'due'} dateTime={at} title={date.toLocaleString()}>
       {late ? 'Overdue · ' : 'Due '}
       {day(date)}
-      {near && ', ' + clock(date)}
+      {(exact || near) && ', ' + clock(date)}
     </time>
   )
 }

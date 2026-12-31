@@ -1058,6 +1058,49 @@ class PrivateInboxTests(CommandCenterCase):
         self.assertTrue(page.run("""document.querySelector('.graph-window').getBoundingClientRect().bottom
           <=document.querySelector('.graph-zoom').getBoundingClientRect().top"""))
 
+    def test_long_gates_wrap_and_keep_separate_touch_areas(self):
+        page = self.open_page((320, 720), """
+          const gate=id=>({id,key:id,question:'Ship LibrarySyncCoordinatorIntegrationTests'+id+'.swift?',
+            blocks:[{id:'a',phase:'landing'}],dueAt:new Date(Date.now()+90*3600e3).toISOString()})
+          window.fetch=async()=>({ok:true,json:async()=>[{name:'one',title:'Atlas',decisions:[gate('Alpha'),gate('Beta')],
+            work:[{id:'a',title:'Keys',state:'ready',held:true}]}]})
+        """)
+        page.send('Emulation.setTouchEmulationEnabled', enabled=True)
+        page.click('#views a[href="#work"]')
+        self.assertEqual(page.run("""(()=>{const list=document.querySelector('.list').getBoundingClientRect()
+          const [a,b]=[...document.querySelectorAll('.gate')].map(g=>g.getBoundingClientRect())
+          return [a.right<=list.right,b.right<=list.right,a.bottom<=b.top]})()"""), [True, True, True])
+        page.click('.gate')
+        page.run("new Promise(done=>setTimeout(done,100))")
+        self.assertRegex(page.run("document.querySelector('.due').textContent"), r'\d:\d\d')
+
+    def test_reverse_tab_stops_below_the_sticky_bar(self):
+        for size, bar in (((320, 650), '#views'), (DESKTOP, '#metrics')):
+            with self.subTest(size=size):
+                page = self.open_page(size, """
+                  const work=Array.from({length:15},(_,i)=>({id:String(i),title:'Task '+i,state:'ready',held:true}))
+                  window.fetch=async()=>({ok:true,json:async()=>[{name:'one',title:'Atlas',work,
+                    decisions:work.map(w=>({id:w.id,key:w.id,question:'Q'+w.id,blocks:[{id:w.id,phase:'landing'}]}))}]})
+                """)
+                page.click('#views a[href="#work"]')
+                page.run("[...document.querySelectorAll('.gate')].at(-1).focus()")
+                for _ in range(20):
+                    page.send('Input.dispatchKeyEvent', type='rawKeyDown', key='Tab', code='Tab', windowsVirtualKeyCode=9, modifiers=8)
+                    page.send('Input.dispatchKeyEvent', type='keyUp', key='Tab', code='Tab', windowsVirtualKeyCode=9, modifiers=8)
+                    self.assertGreaterEqual(page.run(f"""document.activeElement.getBoundingClientRect().top
+                      -document.querySelector('{bar}').getBoundingClientRect().bottom"""), 0)
+
+    def test_project_name_stays_readable_across_the_phone_breakpoint(self):
+        page = self.open_page((621, 760), """
+          window.fetch=async()=>({ok:true,json:async()=>['one','two'].map(name=>({name,
+            title:'Reader design implementation '+name,thread:'t3-thread://v2/env/'+name,decisions:[],work:[]}))})
+        """)
+        page.run("location.hash='#work?project=one'")
+        for width in (620, 621, 640, 740, 741, 820):
+            page.set_viewport((width, 760))
+            page.run("new Promise(done=>setTimeout(done,60))")
+            self.assertGreater(page.run("document.querySelector('#scope .name').clientWidth"), 90, width)
+
     def test_working_excludes_held_and_blocked_work(self):
         page = self.open_page(DESKTOP, """
           const work=[{active:true},{held:true},{blocked:'Missing input'},{active:false}].map((flags,i)=>

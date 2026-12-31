@@ -234,7 +234,7 @@ export function DecisionView({ p, d, submit, later }: Context & { d: Decision; l
       <Heading title={p.title} project={p} />
       <h2>{d.question}</h2>
       <div className="facts">
-        {d.dueAt && <Due at={d.dueAt} />}
+        {d.dueAt && <Due at={d.dueAt} exact />}
         {threadLink(d.sourceThread ?? d.source) ? (
           <ThreadLink source={d.sourceThread ?? d.source} label="Open original conversation" />
         ) : (

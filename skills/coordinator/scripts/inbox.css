@@ -113,6 +113,7 @@ header,.row{justify-content:space-between}
 .thread-link svg{width:13px;height:13px}
 .thread-link span{order:-1}
 .gate{color:var(--decision);text-decoration-color:color-mix(in srgb,currentColor 45%,transparent);text-underline-offset:4px;font-size:15px;line-height:1.4}
+.gate,.outcome-details>p{overflow-wrap:anywhere}
 .pending{font-size:15px;color:var(--review)}
 .reply{margin-top:var(--space-3);padding:var(--space-3) 14px;background:var(--fill);border-radius:var(--radius)}
 .reply p{margin-top:2px}
@@ -446,14 +447,16 @@ section h3{flex:1;min-width:0}
 /* Compact controls keep a full-size touch area */
 .filters button,.graph-modes button,.seen{position:relative}
 :is(.filters button,.graph-modes button,.seen)::after{content:"";position:absolute;inset:-4px 0}
-@media(pointer:coarse){.gate:not(.approve){padding-block:10px;margin-block:-6px}}
+@media(pointer:coarse){.gate:not(.approve){padding-block:10px}}
 
 /* Below the desktop workspace */
 @media(min-width:785px) and (max-width:1079px){#views{margin-inline:0;padding-inline:0}}
 @media(max-width:1079px){
-  #content :is(.message,.outcome,.node){scroll-margin-top:calc(var(--tabs) + 12px)}
+  html{scroll-padding-top:calc(var(--tabs) + 4px)}
+  #content :is(.message,.outcome,.node){scroll-margin-top:8px}
   .topology-heading{min-height:var(--tap);margin-bottom:var(--space-3)}
 }
+@media(max-width:740px){#tools a span{display:none}}
 @media(max-width:620px){
   .agent-picker{width:100%}
   .graph-window{height:clamp(300px,calc(62dvh - 64px),760px)}
@@ -517,7 +520,8 @@ section h3{flex:1;min-width:0}
   #content{grid-row:6;align-content:start}
   #stamp{grid-row:7}
   main:has(article) nav{width:100%;max-width:var(--measure)}
-  #content :is(.message,.outcome),#content h2{scroll-margin-top:100px}
+  html{scroll-padding-top:81px}
+  #content :is(.message,.outcome),#content h2{scroll-margin-top:19px}
 }
 
 /* Component gallery */
