@@ -1,7 +1,8 @@
-import { createContext, useContext, useLayoutEffect, useRef, useState } from 'react'
+import { useContext } from 'react'
 import type { ButtonHTMLAttributes, MouseEventHandler, ReactNode } from 'react'
 import type { Attachments, Decision, Layer, Media, Option, Project, Work } from './types'
 import { ProjectIcon } from './identity'
+import { AlbumProvider, OpenImage, useAlbum, type Slide } from './viewer'
 
 const icons: Record<string, string> = {
   decision: 'M6 18H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-7l-6 4z M12 8v3m0 3v.1',
@@ -13,6 +14,8 @@ const icons: Record<string, string> = {
   down: 'M6 9l6 6 6-6',
   shared: 'M3 5h18v12H3zM8 21h8M12 17v4',
   plus: 'M12 5v14 M5 12h14',
+  minus: 'M5 12h14',
+  up: 'M6 15l6-6 6 6',
   arrow: 'M4 12h16m-6-6 6 6-6 6',
   right: 'M9 5l7 7-7 7',
   left: 'M15 5l-7 7 7 7',
@@ -72,53 +75,15 @@ export function Heading({ title, project }: { title: string; project?: Project }
   )
 }
 
-const OpenImage = createContext<(image: Media) => void>(() => {})
-const mediaUrl = (m: Media) => '/media/' + encodeURIComponent(m.file)
+export const mediaUrl = (m: Media) => '/media/' + encodeURIComponent(m.file)
 export const recording = (file: string) => /\.(mp4|mov|webm)$/.test(file)
-
-export function ImageViewer({ children }: { children: ReactNode }) {
-  const dialog = useRef<HTMLDialogElement>(null)
-  const [photo, setPhoto] = useState<Media>()
-  const [actual, setActual] = useState(false)
-  useLayoutEffect(() => {
-    if (photo) dialog.current?.showModal()
-  }, [photo])
-  const caption = photo?.caption || 'Image'
-  return (
-    <OpenImage.Provider value={setPhoto}>
-      <dialog
-        ref={dialog}
-        aria-label="Image viewer"
-        className={actual ? 'actual' : ''}
-        onClose={() => {
-          setPhoto(undefined)
-          setActual(false)
-        }}
-      >
-        {photo && (
-          <>
-            <div className="row">
-              <p>{caption}</p>
-              <Control label="Close image" symbol="close" onClick={() => dialog.current?.close()} />
-            </div>
-            <button
-              aria-label={actual ? 'Fit image to screen' : 'Show original size'}
-              onClick={() => setActual((value) => !value)}
-            >
-              <img src={mediaUrl(photo)} alt={caption} />
-            </button>
-          </>
-        )}
-      </dialog>
-      {children}
-    </OpenImage.Provider>
-  )
-}
 
 function MediaFigure({ media, bare = false }: { media: Media; bare?: boolean }) {
   const open = useContext(OpenImage)
+  const album = useAlbum()
+  const slide = album.find((s) => s.media === media) ?? album.find((s) => s.media.file === media.file)
   return (
-    <figure>
+    <figure data-file={media.file} data-item={slide?.item}>
       {recording(media.file) ? (
         <video
           controls
@@ -131,7 +96,7 @@ function MediaFigure({ media, bare = false }: { media: Media; bare?: boolean }) 
           }}
         />
       ) : (
-        <button aria-label={'Expand ' + (media.caption || 'image')} onClick={() => open(media)}>
+        <button aria-label={'Expand ' + (media.caption || 'image')} onClick={() => (slide ? open(album, slide.media) : open([{ media }], media))}>
           <img loading="lazy" src={mediaUrl(media)} alt={media.caption || 'Image'} />
         </button>
       )}
@@ -181,8 +146,12 @@ function Patch({ diff }: { diff: string }) {
 }
 
 export function Evidence({ item }: { item: Attachments }) {
+  const outer = useAlbum()
+  const album = item.media?.every((m) => outer.some((s) => s.media.file === m.file))
+    ? outer
+    : (item.media ?? []).map((media) => ({ media }))
   return (
-    <>
+    <AlbumProvider value={album}>
       {!!item.media?.length && (
         <div className="gallery">
           {item.media.map((media, i) => (
@@ -191,22 +160,52 @@ export function Evidence({ item }: { item: Attachments }) {
         </div>
       )}
       <Callout title="Reply" text={item.explanation} />
-    </>
+    </AlbumProvider>
   )
 }
 
-export function ReviewEvidence({ work }: { work: Work }) {
+function reviewMedia(work: Work) {
   const media = work.media ?? []
   const side = (pattern: RegExp) => media.filter((m) => !recording(m.file) && pattern.test(m.caption ?? ''))
   const before = side(/^(?:\d+[ ._-]*)?before(?:$|\W|_)/i)
   const after = side(/^(?:\d+[ ._-]*)?after(?:$|\W|_)/i)
   const pair = before.length === 1 && after.length === 1 ? [before[0], after[0]] : []
+  return { pair, rest: media.filter((m) => !pair.includes(m)) }
+}
+
+function reviewLinks(work: Work) {
   const links = [...(work.results ?? []), ...(work.evidence ?? []), ...(work.links ?? [])]
   const previews = links.filter(
     (link) => webLink(link.url) && /\b(preview|demo|try|prototype)\b/i.test(link.label ?? '')
   )
+  return { previews, others: links.filter((link) => !previews.includes(link)) }
+}
+
+export function workSlides(p: Project, w: Work, reveal?: () => void): Slide[] {
+  const { pair, rest } = reviewMedia(w)
+  const { previews, others } = reviewLinks(w)
+  const changes = (w.layers ?? []).map((l) => ({ label: 'Pull request · ' + l.status, url: l.url ?? '' }))
+  const links = [...previews, ...others, ...changes]
+    .map((link) => ({ ...link, url: webLink(link.url) }))
+    .filter((link) => link.url)
+  return [...pair, ...rest].map((media) => ({
+    media,
+    item: p.name + '/' + (w.id || w.key),
+    title: w.title,
+    facts: [p.title, workLabel(p, w)].join(' · '),
+    text: [w.description, w.explanation].filter(Boolean).join('\n\n'),
+    links,
+    reveal,
+  }))
+}
+
+export function ReviewEvidence({ p, work }: { p: Project; work: Work }) {
+  const { pair, rest } = reviewMedia(work)
+  const { previews, others } = reviewLinks(work)
+  const outer = useAlbum()
+  const inside = work.media?.every((m) => outer.some((s) => s.media === m))
   return (
-    <>
+    <AlbumProvider value={inside ? outer : workSlides(p, work)}>
       {!!pair.length && (
         <div className="gallery comparison">
           {pair.map((media, index) => (
@@ -217,7 +216,7 @@ export function ReviewEvidence({ work }: { work: Work }) {
           ))}
         </div>
       )}
-      <Evidence item={{ media: media.filter((m) => !pair.includes(m)), explanation: work.explanation }} />
+      <Evidence item={{ media: rest, explanation: work.explanation }} />
       {previews.map((link, i) => (
         <a
           key={i}
@@ -229,7 +228,7 @@ export function ReviewEvidence({ work }: { work: Work }) {
           {link.label} <Icon name="link" />
         </a>
       ))}
-      <More item={{ links: links.filter((link) => !previews.includes(link)) }} inline />
+      <More item={{ links: others }} inline />
       {!!work.layers?.length && (
         <details className="review-code">
           <summary>Pull requests and changes</summary>
@@ -239,7 +238,7 @@ export function ReviewEvidence({ work }: { work: Work }) {
         </details>
       )}
       {work.diff && <Patch diff={work.diff} />}
-    </>
+    </AlbumProvider>
   )
 }
 

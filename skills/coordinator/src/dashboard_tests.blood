@@ -83,3 +83,11 @@ test "topology exposes provisional IDs without the assumption text" {
     assert !snapshot.contains("private")
     assert get(items(get(snapshot,"work"))[0],"provisionalOn") == r#"["A"]"#
 }
+
+test "folding finished work keeps its reviewed state" {
+    let snapshot = projection(r#"{"work":[{"id":"A","state":"landed","checkedAt":"then","stateAt":"then","coveredBy":"B"},{"id":"B","state":"building","checkedAt":"now"}]}"#)
+    let rows = items(get(snapshot,"work"))
+    assert txt(rows[0],"stateAt") == "then" && txt(rows[0],"coveredBy") == "B" && txt(rows[0],"checkedAt") == "then"
+    assert get(rows[1],"checkedAt").is_empty()
+    assert inbox_key("work",rows[0]) == inbox_key("work",r#"{"id":"A","state":"landed"}"#)
+}

@@ -37,7 +37,7 @@ export interface Activity {
   costUsd?: number
   stale?: boolean
 }
-interface Link {
+export interface Link {
   label?: string
   url: string
 }
@@ -67,6 +67,9 @@ export interface Work extends RecordItem {
   active?: boolean
   held?: boolean
   seen?: boolean
+  checkedAt?: string
+  coveredBy?: string
+  stateAt?: string
   activity?: Activity
 }
 export interface Decision extends RecordItem {

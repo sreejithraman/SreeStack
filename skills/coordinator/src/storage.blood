@@ -209,11 +209,25 @@ fn rollback_images(paths: Vec<str>) needs { std.sys.Fs } {
     for path in paths { std.sys.Fs.remove(path) ?? () }
 }
 
-pub fn save(folder: str, state: str, message: str, files: Map<str, Vec<u8>>) needs { std.sys.Fs, std.sys.Process } fails { Refused } {
-    validate(state)?
-    let body = layout(state)?
+// Record when each row reached its current state. checkedAt also moves on routine checks.
+fn stamp_states(mut state: str, prior: str, at: str) {
+    let rows = items(get(state, "work"))
+    if rows.is_empty() { return }
+    for row in mut rows {
+        let old = find_id(get(prior, "work"), txt(row, "id"))
+        if txt(old, "state") == txt(row, "state") { put(mut row, "stateAt", get(old, "stateAt")) }
+        else { set(mut row, "stateAt", at) }
+    }
+    put(mut state, "work", array(rows))
+}
+
+pub fn save(folder: str, draft: str, message: str, files: Map<str, Vec<u8>>, at: str) needs { std.sys.Fs, std.sys.Process } fails { Refused } {
     let path = "$folder/program.json"
     let prior = load(folder)?
+    let state = draft.clone()
+    stamp_states(mut state, prior, at)
+    validate(state)?
+    let body = layout(state)?
     let created: Vec<str> = []
     let add: Vec<str> = ["add", "--"]
     let reset: Vec<str> = ["reset", "-q", "--"]

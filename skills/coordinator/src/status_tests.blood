@@ -50,7 +50,7 @@ test "turn-end records a baseline only after publishing and clearing the heartbe
         assert get(seen(folder)?, "snapshot").is_empty()
         let finish = state.clone()
         put(mut finish, "grant", r#"{"date":"2026-01-01","heartbeat":"None (done)"}"#)
-        save(folder, finish, "finish", Map.new<str, Vec<u8>>())?
+        save(folder, finish, "finish", Map.new<str, Vec<u8>>(), "2026-01-01T00:00:00Z")?
         let brief = check_status(["status", "--brief"], folder, root, at, mut lines)?
         assert get(brief, "changed") == "null"
         std.sys.Fs.rename("$folder/command-center.next.html", "$folder/command-center.html")?

@@ -108,7 +108,7 @@ fn mutate(args: Vec<str>, folder: str, root: str, at: str) -> i32
     } else if layout(state)? == before {
         output("unchanged: $message")?
     } else {
-        save(folder,state,message,files)?
+        save(folder,state,message,files,at)?
         output("committed: $message")?
         if cmd == "start" {
             let prior = seen(folder)?

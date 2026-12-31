@@ -88,7 +88,8 @@ function acknowledge(message: string) {
 export const submit: Submit = async (p, action, items, text = '') => {
   const route = location.hash
   const [item] = items
-  const label = 'question' in item ? item.question : item.title
+  const label =
+    items.length > 1 ? items.length + ' changes' : 'question' in item ? item.question : item.title
   if (!(await save({ name: p.name, action, keys: items.map((i) => i.key), text }, label))) return
   const stayed = location.hash === route
   if (action === 'seen') {

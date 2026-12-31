@@ -55,6 +55,8 @@ pub fn inbox_key(group: str, row: str) -> str {
         put(mut filtered, "activity", "")
         put(mut filtered, "provisionalOn", "")
         put(mut filtered, "failing", "")
+        put(mut filtered, "coveredBy", "")
+        put(mut filtered, "stateAt", "")
         if final_phase(txt(row,"state")) { put(mut filtered, "layers", "") }
     }
     for k in ["checkedAt", "explanation", "batchable", "sourceThread"] {

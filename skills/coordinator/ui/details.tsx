@@ -1,6 +1,8 @@
 import { ThreadLink, threadLink } from './identity'
+import { covers, withCovered } from './consolidate'
+import { AlbumProvider } from './viewer'
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import type { Batch, Decision, Item, Project, Submit, Work } from './types'
+import type { Batch, Decision, Item, Media, Project, Submit, Work } from './types'
 import {
   answerFor,
   Breakdown,
@@ -17,6 +19,7 @@ import {
   Icon,
   More,
   optionMedia,
+  webLink,
   State,
   syncTime,
   workLabel,
@@ -257,12 +260,27 @@ function Response({ p, item, submit, later }: ResponseProps) {
   )
 }
 
+const attachedTo = (d: Decision, media: Media) => d.options?.find((o) => optionMedia(d, o) === media)
+
 export function DecisionView({ p, d, submit, later }: Context & { d: Decision; later?: ReactNode }) {
   const [lead, ...background] = d.context ?? []
   const summary = lead || (!d.media?.length && p.goal)
   const attached = new Set(d.options?.map((option) => optionMedia(d, option)))
   const notes = [...new Set(background)].filter((text) => text !== summary)
   const answered = !!answerFor(d)
+  const slides = [...(d.media ?? [])]
+    .sort((a, b) => Number(attachedTo(d, a) !== undefined) - Number(attachedTo(d, b) !== undefined))
+    .map((media) => {
+      const option = attachedTo(d, media)
+      return {
+        media,
+        item: p.name + '/' + d.id,
+        title: option?.label ?? d.question,
+        facts: option ? d.question : p.title,
+        text: option ? option.effect : summary || '',
+        links: (d.links ?? []).map((link) => ({ ...link, url: webLink(link.url) })).filter((l) => l.url),
+      }
+    })
   const confirmation = confirmationFor(d)
   const gates = d.blocks?.map((b) =>
     [p.work.find((w) => w.id === b.id)?.title || b.id, b.phase === 'landing' ? 'merge' : b.phase]
@@ -270,7 +288,7 @@ export function DecisionView({ p, d, submit, later }: Context & { d: Decision; l
       .join(' · ')
   )
   return (
-    <>
+    <AlbumProvider value={slides}>
       <Heading title={p.title} project={p} />
       <h2>{d.question}</h2>
       <div className="facts">
@@ -296,7 +314,36 @@ export function DecisionView({ p, d, submit, later }: Context & { d: Decision; l
           </small>
         )}
       </div>
-    </>
+    </AlbumProvider>
+  )
+}
+
+/* Older results that a newer one replaces or includes. */
+export function Covers({ p, w }: { p: Project; w: Work }) {
+  const older = covers(p, w)
+  if (!older.length) return null
+  return (
+    <details className="saved covers">
+      <summary>
+        Also covers {older.length} earlier {older.length === 1 ? 'result' : 'results'}
+      </summary>
+      <div className="list">
+        {older.map((x) => (
+          <details className="fold" key={x.key}>
+            <summary>
+              <div>
+                <h3>{x.title}</h3>
+              </div>
+              <Icon name="right" />
+            </summary>
+            <section>
+              {x.description && <p className="context">{x.description}</p>}
+              <ReviewEvidence p={p} work={x} />
+            </section>
+          </details>
+        ))}
+      </div>
+    </details>
   )
 }
 
@@ -311,13 +358,14 @@ function WorkDetails({ p, w, submit, review = false }: Context & { w: Work; revi
             title="Mark as reviewed without approving or merging"
             label={'Mark as reviewed without approving or merging · ' + w.title}
             symbol="check"
-            onClick={() => submit(p, 'seen', [w])}
+            onClick={() => submit(p, 'seen', withCovered(p, [w]))}
           />
         </div>
       )}
       {w.description && <p className="context">{w.description}</p>}
       <Hold p={p} w={w} />
-      <ReviewEvidence work={w} />
+      <ReviewEvidence p={p} work={w} />
+      {review && <Covers p={p} w={w} />}
       <ThreadLink source={w.activity?.thread} />
       <div className="tools">{complete(w) && <Respond p={p} item={w} submit={submit} />}</div>
     </section>
@@ -339,7 +387,7 @@ export function BatchReview({ p, batch, submit }: Context & { batch: Batch }) {
             className="secondary"
             data-batch=""
             title="Mark all reviewed without approving or merging"
-            onClick={() => submit(p, 'seen', batch.items)}
+            onClick={() => submit(p, 'seen', withCovered(p, batch.items))}
           >
             Mark all reviewed
           </button>

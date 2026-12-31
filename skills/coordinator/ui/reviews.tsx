@@ -1,19 +1,23 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Respond } from './details'
+import { covers, isEarlier, needsReview, newestFirst, withCovered } from './consolidate'
+import { Covers, Respond } from './details'
 import { ProjectIcon, ThreadLink, threadLink } from './identity'
 import {
   complete,
   Control,
   Heading,
   Hold,
+  Icon,
   ReviewEvidence,
   State,
   webLink,
   workLabel,
   workRole,
+  workSlides,
 } from './shared'
 import type { Project, Submit, Work } from './types'
+import { AlbumProvider } from './viewer'
 import { Gates } from './work'
 
 type Row = { p: Project; w: Work }
@@ -30,12 +34,12 @@ type ReviewProps = {
 const identity = ({ p, w }: Row) => JSON.stringify([p.name, w.id || w.key])
 export const reviewVersion = ({ p, w }: Row) => JSON.stringify([p.name, w.id, w.key])
 
-export function reviewRows(projects: Project[]): Row[] {
-  const rows = projects.flatMap((p) => p.work.map((w) => ({ p, w })))
-  return rows
-    .filter(({ w }) => ['shown', 'in-review', 'ready'].includes(w.state))
-    .concat(rows.filter(({ w }) => complete(w) && !w.seen))
-}
+const waiting = (projects: Project[]) =>
+  projects
+    .flatMap((p) => p.work.filter((w) => needsReview(p, w)).map((w) => ({ p, w })))
+    .sort((a, b) => Number(complete(a.w)) - Number(complete(b.w)) || newestFirst(a.w, b.w))
+
+export const reviewRows = (projects: Project[]): Row[] => waiting(projects).filter(({ w }) => !isEarlier(w))
 
 export function stepReview(delta: number): boolean {
   const label = delta < 0 ? 'Previous change' : 'Next change'
@@ -59,8 +63,9 @@ function ReviewDetails({ p, w, inline }: Row & { inline: boolean }) {
       </h3>
       {w.description && <p className="context">{w.description}</p>}
       <Hold p={p} w={w} />
-      <ReviewEvidence key={reviewVersion({ p, w })} work={w} />
+      <ReviewEvidence key={reviewVersion({ p, w })} p={p} work={w} />
       {!hasEvidence && <p className="meta">No previews, links or files yet.</p>}
+      <Covers p={p} w={w} />
     </>
   )
 }
@@ -74,6 +79,7 @@ function ReviewActions({
   busy,
 }: Row & Omit<ReviewProps, 'projects' | 'wide' | 'scope'>) {
   const changed = staleVersions.has(reviewVersion({ p, w }))
+  const older = covers(p, w).length
   return (
     <>
       {changed && (
@@ -89,10 +95,13 @@ function ReviewActions({
       />
       {complete(w) && !changed && (
         <>
-          <button className="primary review-mark" disabled={busy} onClick={() => submit(p, 'seen', [w])}>
-            Mark as reviewed
+          <button className="primary review-mark" disabled={busy} onClick={() => submit(p, 'seen', withCovered(p, [w]))}>
+            {older ? `Mark all ${older + 1} as reviewed` : 'Mark as reviewed'}
           </button>
-          <small>This hides only this version. It won’t approve or merge anything.</small>
+          <small>
+            {older ? 'This hides only these versions.' : 'This hides only this version.'} It won’t approve or
+            merge anything.
+          </small>
         </>
       )}
     </>
@@ -133,6 +142,51 @@ function ReviewQueue({
   )
 }
 
+function Earlier({ projects, submit, busy }: Pick<ReviewProps, 'projects' | 'submit' | 'busy'>) {
+  const groups = projects
+    .map((p) => ({ p, items: p.work.filter((w) => isEarlier(w) && needsReview(p, w)).sort(newestFirst) }))
+    .filter(({ items }) => items.length)
+  const total = groups.reduce((sum, { items }) => sum + items.length, 0)
+  if (!total) return null
+  return (
+    <details className="saved earlier">
+      <summary>Finished over a week ago · {total}</summary>
+      {groups.map(({ p, items }) => (
+        <section key={p.name}>
+          <div className="row">
+            <Heading title={p.title + ' · ' + items.length} project={p} />
+            <button
+              className="secondary"
+              disabled={busy}
+              aria-label={'Mark all reviewed · ' + p.title}
+              onClick={() => submit(p, 'seen', withCovered(p, items))}
+            >
+              Mark all reviewed
+            </button>
+          </div>
+          <div className="list">
+            {items.map((w) => (
+              <details className="fold" key={w.key}>
+                <summary>
+                  <div>
+                    <h3>{w.title}</h3>
+                  </div>
+                  <Icon name="right" />
+                </summary>
+                <section>
+                  {w.description && <p className="context">{w.description}</p>}
+                  <ReviewEvidence p={p} work={w} />
+                  <Covers p={p} w={w} />
+                </section>
+              </details>
+            ))}
+          </div>
+        </section>
+      ))}
+    </details>
+  )
+}
+
 const positions = new Map<string | undefined, { selected?: string; focused: boolean }>()
 
 export function Reviews({ projects, wide, scope, ...actions }: ReviewProps) {
@@ -167,6 +221,8 @@ export function Reviews({ projects, wide, scope, ...actions }: ReviewProps) {
     setSelected(identity(rows[i]))
   }
 
+  const slides = rows.flatMap((r) => workSlides(r.p, r.w, () => setSelected(identity(r))))
+  const earlier = <Earlier projects={projects} submit={actions.submit} busy={actions.busy} />
   const switchMode = !wide && rows.length > 1 && (
     <button
       className="review-focus"
@@ -185,6 +241,7 @@ export function Reviews({ projects, wide, scope, ...actions }: ReviewProps) {
       <>
         <h2>Reviews</h2>
         <p className="context">No changes to review.</p>
+        {earlier}
       </>
     )
   if (!wide && (!focused || rows.length === 1)) {
@@ -207,7 +264,7 @@ export function Reviews({ projects, wide, scope, ...actions }: ReviewProps) {
         </>
       ) : null
     return (
-      <>
+      <AlbumProvider value={slides}>
         <div className="row page-title">
           <h2>Reviews</h2>
           {switchMode}
@@ -220,7 +277,8 @@ export function Reviews({ projects, wide, scope, ...actions }: ReviewProps) {
           'Recently finished',
           rows.filter(({ w }) => complete(w))
         )}
-      </>
+        {earlier}
+      </AlbumProvider>
     )
   }
 
@@ -231,7 +289,7 @@ export function Reviews({ projects, wide, scope, ...actions }: ReviewProps) {
     </div>
   )
   return (
-    <>
+    <AlbumProvider value={slides}>
       <div className="review-bar">
         <h2>Reviews</h2>
         {switchMode}
@@ -288,6 +346,7 @@ export function Reviews({ projects, wide, scope, ...actions }: ReviewProps) {
             document.getElementById('inspector')!
           )
         : controls}
-    </>
+      {earlier}
+    </AlbumProvider>
   )
 }
