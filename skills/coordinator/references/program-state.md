@@ -64,13 +64,14 @@ the user and settle it before building on it (`coordinator validate --pictures` 
 ## Page copy
 
 The command center is written for a human scanning on a phone, **not** as coordinator memory or a
-compaction scratchpad:
+compaction scratchpad. Use names people recognize in text shown on the page, and keep opaque IDs in
+structured fields unless the reader needs one to find something.
 
 - **`next`:** replace on every update — never append. Write **one short line (at most 280
   characters, enforced by `coordinator`)** naming only what happens next (plus cadence/wake trigger
   when waiting). Put commit SHAs, CI run IDs, test counts, and play-by-play history in git commits,
   `work` rows, and `reports/`, never in `next`.
-  - Good: `Waiting on PR #412 review and W6-D1 in Inbox (10m heartbeat; PR watch wakes sooner).`
+  - Good: `Waiting on PR #412 review and your font choice in the Inbox (10m heartbeat; PR watch wakes sooner).`
   - Bad: appending landed SHAs, CI run numbers, or multi-paragraph forensic recaps into `next`.
 - **`goal` and `finishLine`:** 1–2 plain sentences of user outcome and landing policy.
 - **`work[].description`:** 1–2 plain sentences of what the outcome delivers for the user — not its
