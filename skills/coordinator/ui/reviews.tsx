@@ -52,7 +52,7 @@ function ReviewDetails({ p, w, inline }: Row & { inline: boolean }) {
     <>
       <div className="row">
         <Heading title={[p.title, w.repo].filter(Boolean).join(' · ')} project={p} />
-        <State role={workRole(w)} text={workLabel(w)} />
+        <State role={workRole(w)} text={workLabel(p, w)} />
       </div>
       <h3 tabIndex={inline ? -1 : undefined} aria-live={inline ? 'polite' : undefined}>
         {w.title}
@@ -123,7 +123,7 @@ function ReviewQueue({
           <button key={id} aria-current={i === index ? 'true' : undefined} onClick={() => select(i)}>
             <small>
               <ProjectIcon project={p} />
-              {workLabel(w)} · <span>{p.title}</span>
+              {workLabel(p, w)} · <span>{p.title}</span>
             </small>
             <b>{w.title}</b>
           </button>

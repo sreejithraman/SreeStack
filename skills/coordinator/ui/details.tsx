@@ -316,7 +316,7 @@ function Outcomes({ rows, ...context }: Context & { rows: Work[] }) {
               <h3>{w.title}</h3>
               <Hold p={context.p} w={w} />
             </div>
-            {!complete(w) && <State role={workRole(w)} text={workLabel(w)} />}
+            {!complete(w) && <State role={workRole(w)} text={workLabel(context.p, w)} />}
             <Icon name="right" />
           </summary>
           <WorkDetails {...context} w={w} />

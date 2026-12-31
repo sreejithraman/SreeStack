@@ -231,7 +231,7 @@ function WorkCard({ p, w, scoped }: Row & { scoped: boolean }) {
               </p>
             )}
           </div>
-          <State role={workRole(w)} text={workLabel(w)} />
+          <State role={workRole(w)} text={workLabel(p, w)} />
           <Icon name="right" />
         </summary>
         <div className="outcome-details">

@@ -1014,6 +1014,8 @@ class PrivateInboxTests(CommandCenterCase):
         self.assertEqual(page.run("[...document.querySelectorAll('.gate')].map(a=>a.innerText)"),
                          ['Confirm in T3 before landing', 'Answered · before landing',
                           'Decide before landing: Question 3', 'Decide before landing: Question 4'])
+        self.assertEqual(page.run("[...document.querySelectorAll('.outcome .state')].map(s=>s.innerText)"),
+                         ['Needs you', 'On hold', 'Needs you'])
 
     def test_rows_show_every_hold_and_mark_stale_activity(self):
         page = self.open_page((371, 760), """

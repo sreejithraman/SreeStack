@@ -406,11 +406,14 @@ export function workRole(w: Work) {
 
 const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1).replaceAll('-', ' ')
 
-export function workLabel(w: Work) {
+const holdLabel = (decisions: Decision[]) => (decisions.some(needsUser) ? roles.decision.label : 'On hold')
+
+export function workLabel(p: Project, w: Work) {
   const role = workRole(w)
+  if (role === 'decision') return holdLabel(p.decisions.filter((d) => d.blocks?.some((b) => b.id === w.id)))
   if (role === 'waiting' && (w.blockedBy?.length || !['planned', 'unknown'].includes(w.state)))
     return roles.waiting.label
-  return ['decision', 'blocked', 'shared'].includes(role) ? roles[role].label : sentence(w.state)
+  return ['blocked', 'shared'].includes(role) ? roles[role].label : sentence(w.state)
 }
 
 export function State({ role, text }: { role: string; text?: string }) {
@@ -511,7 +514,7 @@ export function ProjectRow({ p, open }: { p: Project; open: () => void }) {
             <ProjectIcon project={p} />
             <span>{p.title}</span>
           </b>
-          <State role={role} />
+          <State role={role} text={role === 'decision' ? holdLabel(p.decisions) : undefined} />
         </span>
         {!!counts.total && <Breakdown p={p} counts={counts} />}
         <span className={reason ? 'summary blocked' : 'summary'}>{reason || p.next || p.goal}</span>

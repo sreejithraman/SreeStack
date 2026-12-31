@@ -336,7 +336,7 @@ function CompactTopology({ groups }: Pick<Graph, 'groups'>) {
                     <ModelIcon model={w.activity?.model} />
                     {[w.id, w.activity?.agent].filter(Boolean).join(' · ')}
                   </small>
-                  <State role={workRole(w)} text={workLabel(w)} />
+                  <State role={workRole(w)} text={workLabel(p, w)} />
                 </div>
                 <h3>{w.title}</h3>
                 <Relations card={card} jump={jump} wide={false} />
@@ -474,7 +474,7 @@ function GraphView({
         {p.title} · {w.id}
       </small>
       <h3 id="graph-title">{w.title}</h3>
-      <State role={workRole(w)} text={workLabel(w)} />
+      <State role={workRole(w)} text={workLabel(p, w)} />
       {w.activity?.model && (
         <small className="graph-identity">
           <ModelIcon model={w.activity.model} />
@@ -579,7 +579,7 @@ function GraphView({
                 <b>{card.w.title}</b>
                 <State
                   role={workRole(card.w)}
-                  text={[workLabel(card.w), card.w.activity?.agent].filter(Boolean).join(' · ')}
+                  text={[workLabel(card.p, card.w), card.w.activity?.agent].filter(Boolean).join(' · ')}
                 />
               </button>
             ))}
