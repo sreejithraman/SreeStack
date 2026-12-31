@@ -22,14 +22,14 @@ function Picker({ project, active }: Scope) {
   const label = (
     <>
       {project && <ProjectIcon project={project} />}
-      <span className="name">{name}</span>
+      <span className="name">{project?.title || 'Projects'}</span>
     </>
   )
   return (
     <div id="scope">
       {pages.length > 0 && (!project || pages.length > 1) ? (
         <button
-          aria-label={'Switch from ' + name}
+          aria-label={'Switch projects · ' + name}
           onClick={() => {
             setQuery('')
             dialog.current!.showModal()
@@ -44,7 +44,7 @@ function Picker({ project, active }: Scope) {
       )}
       <dialog id="picker" ref={dialog} aria-label="Switch project">
         <div className="row">
-          <h3>Jump to</h3>
+          <h3>Switch project</h3>
           <Control label="Close" symbol="close" onClick={() => dialog.current?.close()} />
         </div>
         <input
@@ -85,9 +85,9 @@ function Rail({ project, active }: Scope) {
         )
       })}
       <div className="shortcuts">
-        <small>Keyboard</small>
+        <small>Keyboard shortcuts</small>
         {Object.entries({
-          '1 – 4': /^#(inbox|confirm)\//.test(location.hash) ? 'Pick answer' : 'Switch view',
+          '1 – 4': /^#(inbox|confirm)\//.test(location.hash) ? 'Select an answer' : 'Switch view',
           'J / K': 'Next / previous',
           '/': 'Search',
         }).map(([key, label]) => (
@@ -112,10 +112,10 @@ function Metrics({ projects, project }: { projects: Project[]; project?: Project
     : usd.format(total) + (priced.length < agents.length ? ' partial' : '')
   const cells = [
     ['needs', 'Needs you', decisions.filter(needsUser).length, '#inbox'],
-    ['running', 'Running', runningCount(projects), '#work'],
+    ['running', 'Agents running', runningCount(projects), '#work'],
     [
       'blocked',
-      'Blocked',
+      'Waiting or blocked',
       work.filter(
         (w) =>
           !complete(w) &&
@@ -131,7 +131,7 @@ function Metrics({ projects, project }: { projects: Project[]; project?: Project
       key={id}
       data-metric={id}
       href={route + suffix(project)}
-      title={id === 'cost' ? 'Reported costs for active threads only.' : undefined}
+      title={id === 'cost' ? 'Includes only costs reported by active threads.' : undefined}
     >
       <span>{label}</span>
       <b>{value}</b>
@@ -220,7 +220,7 @@ export function Shell({ project, active, path, projects }: Scope & { path: strin
           active={['#history', '#search', '#confirm'].includes(path) ? path : active}
         />
         <div id="tools">
-          <ThreadLink source={project?.thread} label="Open coordinator" symbol="chat" />
+          <ThreadLink source={project?.thread} label="Coordinator in T3" symbol="chat" />
           {['Search', 'History'].map((label) => (
             <Control
               key={label}
@@ -242,7 +242,7 @@ export function Shell({ project, active, path, projects }: Scope & { path: strin
       <aside id="inspector" aria-label="Context" inert={busy}>
         {show && context && (
           <>
-            <h2>{project?.title || 'Across projects'}</h2>
+            <h2>{project?.title || 'Project updates'}</h2>
             {projects.map((p) => (
               <div className="briefing" key={p.name}>
                 {!project && (
@@ -251,7 +251,7 @@ export function Shell({ project, active, path, projects }: Scope & { path: strin
                     <span>{p.title}</span>
                   </a>
                 )}
-                {!project && <ThreadLink source={p.thread} label="Open coordinator" />}
+                {!project && <ThreadLink source={p.thread} label="Coordinator in T3" />}
                 {project && p.goal && <p>{p.goal}</p>}
                 {p.next && path !== '#progress' && (
                   <>
@@ -269,7 +269,7 @@ export function Shell({ project, active, path, projects }: Scope & { path: strin
           </>
         )}
       </aside>
-      <div id="views" role="navigation" aria-label="Command center">
+      <div id="views" role="navigation" aria-label="Coordinator views">
         {views.map((label) => {
           const route = routeFor(label)
           const count = label === 'Inbox' ? needed : label === 'Reviews' ? reviewRows(projects).length : 0
@@ -284,11 +284,17 @@ export function Shell({ project, active, path, projects }: Scope & { path: strin
                 navigate(e.currentTarget.hash)
               }}
             >
-              {label}
+              {label === 'Topology' ? 'Map' : label}
               {count > 0 && (
                 <span className={label === 'Inbox' ? 'badge decision' : 'badge'}>
                   {count}
-                  <span className="sr"> waiting</span>
+                  <span className="sr">
+                    {label === 'Inbox'
+                      ? count === 1
+                        ? ' needs your input'
+                        : ' need your input'
+                      : ' available for review'}
+                  </span>
                 </span>
               )}
             </a>

@@ -40,10 +40,10 @@ function Offer({ entries, project }: { entries: Entry[]; project?: Project }) {
           onClick={() => {
             const eligible = entries.filter(canAccept)
             if (eligible.length) setBatch(eligible)
-            else notify('No reversible recommendations left without a draft or another choice.')
+            else notify('No recommendations left to accept together.')
           }}
         >
-          Accept all recommendations
+          Review recommendations
           <Icon name="right" />
         </button>
       )}
@@ -58,12 +58,10 @@ function Offer({ entries, project }: { entries: Entry[]; project?: Project }) {
         {batch.length > 0 && (
           <>
             <div className="row">
-              <h3 id="recommendation-title">Accept recommendations?</h3>
+              <h3 id="recommendation-title">Send these answers?</h3>
               <Control label="Close" symbol="close" onClick={() => dialog.current?.close()} />
             </div>
-            <p className="summary">
-              Only reversible quick picks are included. Uncheck any you want to review separately.
-            </p>
+            <p className="summary">You can change these choices later. Uncheck any you want to skip.</p>
             <div>
               {batch.map((entry) => {
                 const { p, d } = entry
@@ -163,9 +161,9 @@ function Stamp() {
   return (
     <footer id="stamp" className={offline || age > 5 ? 'stale' : ''}>
       {offline ? (
-        'Offline · reconnect to refresh'
+        'Offline · can’t refresh'
       ) : deferred ? (
-        <button onClick={() => load(true)}>Updates available · Refresh</button>
+        <button onClick={() => load(true)}>Refresh to see updates</button>
       ) : !Number.isFinite(oldest) ? (
         ''
       ) : (
@@ -240,7 +238,7 @@ export function App() {
         value=""
         onChange={(e) => {
           if (toggleLater(entry, project, Number(e.target.value)))
-            notify('Snooze lasts until this page reloads.')
+            notify('Reloading this page will end the snooze.')
         }}
       >
         <option value="" disabled>
@@ -253,7 +251,7 @@ export function App() {
       <button
         className="later"
         onClick={() => {
-          if (toggleLater(entry, project)) notify('Later is available only until you reload this page.')
+          if (toggleLater(entry, project)) notify('This change lasts until you reload the page.')
         }}
       >
         {group === 'later' ? 'Bring back' : 'Later'}
@@ -265,7 +263,7 @@ export function App() {
       return (
         <div className="empty">
           <h2>Can’t reach Coordinator</h2>
-          <p>Check that this device is on your private network, then try again.</p>
+          <p>Connect to your private network and try again.</p>
           <button className="primary" onClick={() => load(true)}>
             Try again
           </button>
@@ -274,14 +272,14 @@ export function App() {
     if (!loaded)
       return (
         <div className="loading" role="status">
-          <span className="sr">Loading</span>
+          <span className="sr">Loading projects</span>
         </div>
       )
     if (!pages.length)
       return (
         <div className="empty">
-          <h2>Waiting for the first program</h2>
-          <p>Start a coordinator in T3. Its decisions, work and reviews will appear here.</p>
+          <h2>No projects yet</h2>
+          <p>Start a project with Coordinator in T3 to see decisions, work and reviews here.</p>
         </div>
       )
     if (lookup)
@@ -331,7 +329,7 @@ export function App() {
             aria-pressed={focused}
             onClick={() => navigate((focused ? '#inbox' : '#confirm') + suffix(project))}
           >
-            {focused ? 'Show all decisions' : 'Needs T3 confirmation · ' + reserved}
+            {focused ? 'Show all decisions' : 'T3 confirmations · ' + reserved}
           </button>
         )}
         <Home key={location.hash} lists={lists} project={project} selected={selected.current} offer={offer} />

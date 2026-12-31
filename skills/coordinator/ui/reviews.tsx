@@ -60,7 +60,7 @@ function ReviewDetails({ p, w, inline }: Row & { inline: boolean }) {
       {w.description && <p className="context">{w.description}</p>}
       <Hold p={p} w={w} />
       <ReviewEvidence key={reviewVersion({ p, w })} work={w} />
-      {!hasEvidence && <p className="meta">No evidence attached yet.</p>}
+      {!hasEvidence && <p className="meta">No previews, links or files yet.</p>}
     </>
   )
 }
@@ -78,21 +78,21 @@ function ReviewActions({
     <>
       {changed && (
         <button className="primary refresh-review" disabled={busy} onClick={refresh}>
-          Review changed · Refresh
+          Refresh to see the latest version
         </button>
       )}
       {!changed && <Gates p={p} w={w} review />}
       <Respond p={p} item={w} submit={submit} stale={changed} />
       <ThreadLink
         source={threadLink(w.activity?.thread) ?? p.thread}
-        label={threadLink(w.activity?.thread) ? 'Open in T3' : 'Open coordinator'}
+        label={threadLink(w.activity?.thread) ? 'Open in T3' : 'Coordinator in T3'}
       />
       {complete(w) && !changed && (
         <>
           <button className="primary review-mark" disabled={busy} onClick={() => submit(p, 'seen', [w])}>
-            Mark reviewed
+            Mark as reviewed
           </button>
-          <small>Dismiss this version only. No merge or approval.</small>
+          <small>This hides only this version. It won’t approve or merge anything.</small>
         </>
       )}
     </>
@@ -176,7 +176,7 @@ export function Reviews({ projects, wide, scope, ...actions }: ReviewProps) {
         setFocused(!focused)
       }}
     >
-      {focused ? 'Show list' : 'One at a time'}
+      {focused ? 'Show list' : 'Single view'}
     </button>
   )
 
@@ -184,7 +184,7 @@ export function Reviews({ projects, wide, scope, ...actions }: ReviewProps) {
     return (
       <>
         <h2>Reviews</h2>
-        <p className="context">No changes waiting for review.</p>
+        <p className="context">No changes to review.</p>
       </>
     )
   if (!wide && (!focused || rows.length === 1)) {
@@ -213,7 +213,7 @@ export function Reviews({ projects, wide, scope, ...actions }: ReviewProps) {
           {switchMode}
         </div>
         {group(
-          'Ready to inspect',
+          'Ready to review',
           rows.filter(({ w }) => !complete(w))
         )}
         {group(

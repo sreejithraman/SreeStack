@@ -223,9 +223,9 @@ function topology(projects: Project[], mode: Mode, interactive: boolean, vertica
         from.next.push(to)
       }
       for (const id of to.w.blockedBy ?? [])
-        link(ids.get(id), 'wait', 'Waiting on ' + (ids.get(id)?.w.title || id))
+        link(ids.get(id), 'wait', 'Waiting for ' + (ids.get(id)?.w.title || id))
       for (const id of to.w.provisionalOn ?? [])
-        link(ids.get(id), 'trial', 'Provisional on ' + (ids.get(id)?.w.title || id))
+        link(ids.get(id), 'trial', 'Built on unmerged work · ' + (ids.get(id)?.w.title || id))
       for (const layer of to.w.layers ?? []) {
         if (layer.stackedOn)
           link(layers.get(layer.stackedOn), 'stack', 'Stacked on ' + layer.stackedOn, layer)
@@ -271,7 +271,7 @@ function Relations({ card, jump, wide }: { card: Card; jump: Jump; wide: boolean
         ))}
       {wide &&
         [...new Set(card.next)].map((target) => (
-          <Fragment key={target.key}>{link(target, 'Leads to ' + target.w.title)}</Fragment>
+          <Fragment key={target.key}>{link(target, 'Needed by ' + target.w.title)}</Fragment>
         ))}
       {w.layers?.map((layer) => {
         const base = card.links.find((l) => l.layer === layer)
@@ -287,14 +287,14 @@ function Relations({ card, jump, wide }: { card: Card; jump: Jump; wide: boolean
       })}
       {wide && agent && (
         <>
-          <small>{peers.length ? 'Also with ' + agent : agent}</small>
+          <small>{peers.length ? 'More from ' + agent : agent}</small>
           {related}
         </>
       )}
       {!wide && peers.length > 0 && (
         <details>
           <summary>
-            Also with {agent} · {peers.length}
+            More from {agent} · {peers.length}
           </summary>
           {related}
         </details>
@@ -488,7 +488,7 @@ function GraphView({
   return (
     <>
       <div className="graph-bar">
-        {!mobile && <h2>Topology</h2>}
+        {!mobile && <h2>Map</h2>}
         <div className="graph-modes" role="group" aria-label="Layout">
           <button
             aria-label="Show dependencies"
@@ -603,7 +603,7 @@ function GraphView({
             +
           </button>
           <button
-            aria-label="Fit graph"
+            aria-label="Fit map to screen"
             onClick={() => behavior.current?.transform(select(viewport.current!), center(fit()))}
           >
             Fit
@@ -673,14 +673,14 @@ export function Topology({
   if (!graph.cards.length)
     return (
       <>
-        <h2>Topology</h2>
-        <p className="context">No work recorded yet.</p>
+        <h2>Map</h2>
+        <p className="context">No work yet.</p>
       </>
     )
   if (!supported)
     return (
       <>
-        <h2>Topology</h2>
+        <h2>Map</h2>
         <CompactTopology groups={graph.groups} />
       </>
     )
@@ -707,12 +707,12 @@ export function Topology({
   return (
     <>
       <div className="row topology-heading">
-        <h2>Topology</h2>
+        <h2>Map</h2>
         <div className="graph-modes" role="group" aria-label="View">
-          <button aria-label="Graph view" aria-pressed={!list} onClick={() => setList(false)}>
+          <button aria-label="Show graph" aria-pressed={!list} onClick={() => setList(false)}>
             Graph
           </button>
-          <button aria-label="List view" aria-pressed={list} onClick={() => setList(true)}>
+          <button aria-label="Show list" aria-pressed={list} onClick={() => setList(true)}>
             List
           </button>
         </div>
@@ -720,7 +720,7 @@ export function Topology({
       {!interactive ? <CompactTopology groups={graph.groups} /> : !expanded && view}
       <dialog
         className="graph-full"
-        aria-label="Full screen topology"
+        aria-label="Full screen map"
         ref={overlay}
         onClose={(e) => {
           if (e.target === e.currentTarget && !e.currentTarget.open) {

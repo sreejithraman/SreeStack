@@ -83,7 +83,7 @@ export function ImageViewer({ children }: { children: ReactNode }) {
   useLayoutEffect(() => {
     if (photo) dialog.current?.showModal()
   }, [photo])
-  const caption = photo?.caption || 'Evidence'
+  const caption = photo?.caption || 'Image'
   return (
     <OpenImage.Provider value={setPhoto}>
       <dialog
@@ -101,7 +101,10 @@ export function ImageViewer({ children }: { children: ReactNode }) {
               <p>{caption}</p>
               <Control label="Close image" symbol="close" onClick={() => dialog.current?.close()} />
             </div>
-            <button aria-label="Toggle original size" onClick={() => setActual((value) => !value)}>
+            <button
+              aria-label={actual ? 'Fit image to screen' : 'Show original size'}
+              onClick={() => setActual((value) => !value)}
+            >
               <img src={mediaUrl(photo)} alt={caption} />
             </button>
           </>
@@ -129,7 +132,7 @@ function MediaFigure({ media, bare = false }: { media: Media; bare?: boolean }) 
         />
       ) : (
         <button aria-label={'Expand ' + (media.caption || 'image')} onClick={() => open(media)}>
-          <img loading="lazy" src={mediaUrl(media)} alt={media.caption || 'Evidence'} />
+          <img loading="lazy" src={mediaUrl(media)} alt={media.caption || 'Image'} />
         </button>
       )}
       {media.caption && !bare && <figcaption>{media.caption}</figcaption>}
@@ -153,7 +156,7 @@ export function ChangeLink({ layer }: { layer: Layer }) {
       target="_blank"
       rel="noreferrer"
     >
-      {github ? 'View diff' : 'Open PR'} · {layer.id} · {layer.status}
+      {github ? 'View changes' : 'Open PR'} · {layer.id} · {layer.status}
       <Icon name="link" />
     </a>
   )
@@ -162,7 +165,7 @@ export function ChangeLink({ layer }: { layer: Layer }) {
 function Patch({ diff }: { diff: string }) {
   return (
     <details className="patch">
-      <summary>Attached diff</summary>
+      <summary>Code changes</summary>
       <pre tabIndex={0}>
         {diff.split('\n').map((line, index) => {
           const style = line.startsWith('+') ? 'add' : line.startsWith('-') ? 'remove' : ''
@@ -229,7 +232,7 @@ export function ReviewEvidence({ work }: { work: Work }) {
       <More item={{ links: links.filter((link) => !previews.includes(link)) }} inline />
       {!!work.layers?.length && (
         <details className="review-code">
-          <summary>Pull requests and diffs</summary>
+          <summary>Pull requests and changes</summary>
           {work.layers.map((layer) => (
             <ChangeLink key={layer.id} layer={layer} />
           ))}
@@ -272,6 +275,7 @@ export function optionMedia(d: Decision, option: Option) {
   return file ? d.media?.find((media) => media.file === file) : undefined
 }
 
+export const deliveryLabel = (sent: boolean) => (sent ? 'Delivered to T3' : 'Saved · waiting for delivery')
 export const answerFor = (d: Decision) => d.replies?.findLast((reply) => reply.action === 'answer')
 export function confirmsInT3(d: Decision) {
   if (d.blocks?.some((b) => b.phase === 'landing')) return true
@@ -360,10 +364,15 @@ export function MessageRow({ p, d, url, onClick, current, scoped }: MessageProps
         {pending ? (
           <>
             <p className="preview">{pending.text}</p>
-            {!pending.sent && <p className="pending">Not delivered yet</p>}
+            {!pending.sent && (
+              <p className="pending">
+                {deliveryLabel(false)}
+                {confirmsInT3(d) && ' · T3 confirmation required'}
+              </p>
+            )}
           </>
         ) : suggestion ? (
-          <p className="preview">Suggested: {suggestion}</p>
+          <p className="preview">Recommended · {suggestion}</p>
         ) : (
           lead && <p className="preview">{lead}</p>
         )}
@@ -378,7 +387,11 @@ export function MessageRow({ p, d, url, onClick, current, scoped }: MessageProps
               </time>
             )
           )}
-          {!!d.blocks?.length && <span className="blocks">Blocks {d.blocks.length}</span>}
+          {!!d.blocks?.length && (
+            <span className="blocks">
+              Affects {d.blocks.length} {d.blocks.length === 1 ? 'task' : 'tasks'}
+            </span>
+          )}
         </div>
       </div>
       {photo ? (
@@ -426,7 +439,10 @@ export function workLabel(p: Project, w: Work) {
   const role = workRole(w)
   if (role === 'decision') return holdLabel(p.decisions.filter((d) => d.blocks?.some((b) => b.id === w.id)))
   if (role === 'waiting' && (w.blockedBy?.length || w.state !== 'unknown')) return roles.waiting.label
-  return ['blocked', 'shared'].includes(role) ? roles[role].label : sentence(w.state)
+  if (role === 'blocked' || role === 'shared') return roles[role].label
+  if (w.state === 'landed') return 'Merged'
+  if (w.state === 'done') return roles.finished.label
+  return sentence(w.state)
 }
 
 export function State({ role, text }: { role: string; text?: string }) {
@@ -449,7 +465,7 @@ export function Hold({ p, w }: { p: Project; w: Work }) {
   return (
     <>
       <Blocker w={w} />
-      {!!titles?.length && <p className="reason">Waiting on {titles.join(', ')}</p>}
+      {!!titles?.length && <p className="reason">Waiting for {titles.join(', ')}</p>}
     </>
   )
 }

@@ -6,46 +6,54 @@ import type { Decision, Project, Submit } from './types'
 const sample = {
   name: 'library',
   title: 'Photo library',
-  next: 'Test a full restore on another phone.',
+  next: 'Test a restore on a second phone.',
   synced: Date.now() / 1000,
   decisions: [
     {
       key: 'access',
-      question: 'Who can open a shared album?',
-      context: ['A single rule applies to iPhone and web.'],
+      question: 'Who can see a shared album?',
+      context: ['This setting applies on iPhone and on the web.'],
       replies: [],
       options: [
         {
-          label: 'Invited people only',
-          effect: 'Guests sign in to view photos.',
+          label: 'Only people I invite',
+          effect: 'Guests need to sign in to see your photos.',
           recommended: true,
           reversible: true,
         },
-        { label: 'Anyone with the link', effect: 'A forwarded link gives others access.', reversible: false },
+        {
+          label: 'Anyone with the link',
+          effect: 'Anyone with a forwarded link can also see your photos.',
+          reversible: false,
+        },
       ],
     },
     {
       key: 'backup',
-      question: 'Delete originals after upload?',
-      context: ['All 12 albums uploaded. The restore is untested.'],
+      question: 'Delete the originals from this phone?',
+      context: ['All 12 albums are backed up. We haven’t tested restoring them yet.'],
       replies: [],
       options: [
         {
-          label: 'Keep both copies',
-          effect: 'Photos remain available offline.',
+          label: 'Keep the originals',
+          effect: 'You can still see full-size photos offline.',
           recommended: true,
           reversible: true,
         },
-        { label: 'Delete local copies', effect: 'Frees 2 GB of space.', reversible: false },
+        {
+          label: 'Delete from phone',
+          effect: 'You’ll free up 2 GB. The backup will be your only copy.',
+          reversible: false,
+        },
       ],
     },
   ],
   work: [
     { title: 'Share albums', state: 'building', held: true, key: 'access' },
-    { title: 'Remove originals', state: 'planned', held: true, key: 'backup' },
-    { title: 'Verify restore', state: 'building' },
-    { title: 'Monthly gallery', state: 'done', description: 'Browse one month at a time.' },
-    { title: 'Full-size previews', state: 'landed', description: 'Expand a photo to view it at full size.' },
+    { title: 'Free up space', state: 'planned', held: true, key: 'backup' },
+    { title: 'Test photo recovery', state: 'building' },
+    { title: 'Browse by month', state: 'done', description: 'Pick a month to see the photos you took then.' },
+    { title: 'Full-size previews', state: 'landed', description: 'Open a photo to see it at full size.' },
     { title: 'Offline thumbnails', state: 'done', seen: true },
     { title: 'Album search', state: 'landed', seen: true },
   ],
@@ -80,7 +88,7 @@ export function Gallery() {
     clearDraft(p, item)
     if (action === 'seen') {
       setProject({ ...p, work: p.work.map((w) => (items.includes(w) ? { ...w, seen: true } : w)) })
-      show('Review')
+      show('Reviews')
     } else if (action === 'answer') {
       setProject({
         ...p,
@@ -91,28 +99,28 @@ export function Gallery() {
       })
       show('Inbox')
     }
-    setNotice('Sample only · ' + (text || 'Reviewed'))
+    setNotice('Sample · ' + (text || 'Reviewed'))
   }
   const roles = {
-    decision: 'Only you can decide',
-    review: 'Feedback on finished work',
-    active: 'Work underway',
-    finished: 'Counts toward completion',
-    waiting: 'Paused or waiting on other work',
+    decision: 'Waiting for your answer',
+    review: 'Feedback is optional',
+    active: 'An agent is working on it',
+    finished: 'Work is complete',
+    waiting: 'Waiting for other work',
     planned: 'Not started yet',
-    blocked: 'An obstacle needs attention',
+    blocked: 'Work can’t continue',
   }
   return (
     <main className="catalog">
       <header>
         <h1>Coordinator</h1>
-        <a href="inbox.html">Back to app</a>
+        <a href="inbox.html">Back to Inbox</a>
       </header>
       <div id="scope">
         <h2>Components</h2>
       </div>
       <div className="row">
-        <small>Sample data · Nothing sent</small>
+        <small>Sample data · Replies stay here</small>
         <button
           id="reset"
           onClick={() => {
@@ -128,7 +136,7 @@ export function Gallery() {
         {(
           [
             ['Inbox', 'decision', t.decisions],
-            ['Review', 'review', t.reviews],
+            ['Reviews', 'review', t.reviews],
             ['Progress', '', 0],
           ] as const
         ).map(([name, role, count]) => (
@@ -179,13 +187,13 @@ export function Gallery() {
           ) : (
             <p>No decisions waiting</p>
           ))}
-        {view === 'Review' &&
+        {view === 'Reviews' &&
           (items.length ? (
             <article>
               <BatchReview p={p} submit={simulate} batch={{ p, id: p.name, title: p.title, items }} />
             </article>
           ) : (
-            <p>All reviewed</p>
+            <p>No changes to review.</p>
           ))}
       </div>
       <section className="palette" aria-labelledby="roles">
@@ -201,10 +209,10 @@ export function Gallery() {
       </section>
       <section className="specimens">
         <h3>Allo</h3>
-        <p className="display">Everything</p>
-        <p className="title">A project title</p>
-        <p>Body text and replies</p>
-        <small>Labels and captions</small>
+        <p className="display">All projects</p>
+        <p className="title">Photo library</p>
+        <p>All 12 albums are backed up.</p>
+        <small>Updated just now</small>
       </section>
       <section className="rhythm">
         <h3>Spacing</h3>

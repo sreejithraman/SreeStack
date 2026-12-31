@@ -2,16 +2,28 @@ import { Fragment, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ModelIcon, ProjectIcon, ThreadLink } from './identity'
 import { messageURL, queueName, suffix } from './routes'
-import { Ago, answerFor, complete, Hold, Icon, More, State, workLabel, workRole } from './shared'
+import {
+  Ago,
+  answerFor,
+  complete,
+  deliveryLabel,
+  Hold,
+  Icon,
+  More,
+  State,
+  workLabel,
+  workRole,
+} from './shared'
 import type { Activity, Project, Work } from './types'
 
 type Row = { p: Project; w: Work }
 
-const gateLabels: Record<string, string> = {
-  open: 'Decide before ',
-  later: 'Decide before ',
-  confirm: 'Confirm in T3 before ',
-  sent: 'Answered · before ',
+const phaseLabels: Record<string, string> = {
+  start: 'work starts',
+  access: 'granting access',
+  proof: 'verification',
+  acceptance: 'acceptance',
+  landing: 'merging',
 }
 
 export function Gates({ p, w, review }: Row & { review?: boolean }) {
@@ -21,8 +33,17 @@ export function Gates({ p, w, review }: Row & { review?: boolean }) {
       {p.decisions.map((d) => {
         const block = d.blocks?.find((b) => b.id === w.id)
         if (!block) return null
-        const approval = review && ['acceptance', 'landing'].includes(block.phase) && !answerFor(d)
+        const answer = answerFor(d)
+        const approval = review && ['acceptance', 'landing'].includes(block.phase) && !answer
         const id = p.name + '/' + (d.id || d.key)
+        const queue = queueName({ id, p, d })
+        const phase = phaseLabels[block.phase] ?? block.phase
+        const label =
+          queue === 'sent'
+            ? answer?.sent
+              ? 'Answer received'
+              : deliveryLabel(false)
+            : (queue === 'confirm' ? 'Confirm in T3 before ' : 'Decide before ') + phase
         return (
           <a
             key={id}
@@ -32,12 +53,10 @@ export function Gates({ p, w, review }: Row & { review?: boolean }) {
           >
             {approval ? (
               <>
-                <strong>Approve {block.phase}…</strong> {d.question}
+                <strong>{label} ·</strong> {d.question}
               </>
-            ) : review ? (
-              'Before ' + block.phase + ': ' + d.question
             ) : (
-              gateLabels[queueName({ id, p, d })] + block.phase + (several ? ': ' + d.question : '')
+              label + (review || several ? ' · ' + d.question : '')
             )}
           </a>
         )
@@ -139,13 +158,13 @@ function Usage({ activity: a, history = false }: { activity: Activity; history?:
   const duration = a.durationMs
   if (a.model) parts.push(a.model)
   if (duration != null && Number.isFinite(duration)) parts.push(elapsed(duration))
-  if (a.stale) parts.push('Last known · refresh unavailable')
+  if (a.stale) parts.push('Showing the last known status')
   if (history && a.approvals) parts.push('Pending approvals · ' + a.approvals)
   if (a.costUsd != null && Number.isFinite(a.costUsd)) parts.push(usd.format(a.costUsd))
   return (
     <>
       {!history && !Number.isFinite(duration) && created <= Date.now() && (
-        <small>Thread age {elapsed(Date.now() - created)}</small>
+        <small>Thread started {elapsed(Date.now() - created)} ago</small>
       )}
       {parts.length > 0 && (
         <p className="meta">
@@ -168,7 +187,7 @@ function ActivityFeed({ projects, selected }: { projects: Project[]; selected: s
   return (
     <>
       <h2>Activity</h2>
-      <small>Latest observations this session</small>
+      <small>Updates since you opened this page</small>
       <div className="observations">
         {entries.map((item) => {
           const p = scope.get(item.name)!
@@ -190,7 +209,7 @@ function ActivityFeed({ projects, selected }: { projects: Project[]; selected: s
             </div>
           )
         })}
-        {!entries.length && <p className="context">No observations yet.</p>}
+        {!entries.length && <p className="context">No updates yet.</p>}
       </div>
     </>
   )
@@ -226,7 +245,7 @@ function WorkCard({ p, w, scoped }: Row & { scoped: boolean }) {
                   <span>
                     <ModelIcon model={a.model} />
                     {a.agent} · {known}
-                    {a.state || 'unobserved'}
+                    {a.state || 'status unknown'}
                   </span>
                 )}
               </p>
@@ -264,9 +283,9 @@ function WorkCard({ p, w, scoped }: Row & { scoped: boolean }) {
 }
 
 const groups: [string, string[]][] = [
-  ['Needs attention', ['decision', 'blocked']],
+  ['On hold or blocked', ['decision', 'blocked']],
   ['In progress', ['active']],
-  ['Previews', ['shared']],
+  ['Ready to try', ['shared']],
   ['Waiting', ['waiting']],
   ['Planned', ['planned']],
   ['Completed', ['finished']],
@@ -327,7 +346,7 @@ export function WorkView({
           <ActivityFeed projects={projects} selected={selected} />,
           document.getElementById('inspector')!
         )}
-      {!visible.length && <p className="context">No work recorded yet.</p>}
+      {!visible.length && <p className="context">No work yet.</p>}
       {groups.map(([title, roles]) => {
         const group = visible.filter(({ w }) => roles.includes(workRole(w)))
         if (!group.length) return null
