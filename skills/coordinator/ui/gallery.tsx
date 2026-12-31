@@ -191,7 +191,7 @@ export function Gallery() {
         {view === 'Reviews' &&
           (items.length ? (
             <article>
-              <BatchReview p={p} submit={simulate} batch={{ p, id: p.name, title: p.title, items }} />
+              <BatchReview submit={simulate} batch={{ p, id: p.name, title: p.title, items }} />
             </article>
           ) : (
             <p>No changes to review.</p>

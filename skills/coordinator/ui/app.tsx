@@ -305,7 +305,6 @@ export function App() {
       return (
         <article className="review">
           <BatchReview
-            p={batch.p}
             batch={batch}
             submit={submit}
             changed={changed}

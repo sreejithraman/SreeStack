@@ -54,7 +54,7 @@ function ReviewDetails({ inline, ...group }: Group & { inline: boolean }) {
       </h3>
       {w.description && <p className="context">{w.description}</p>}
       <Hold p={p} w={w} />
-      <ReviewEvidence key={reviewVersion(group)} p={p} work={w} />
+      <ReviewEvidence p={p} work={w} />
       {!hasEvidence && <p className="meta">No previews, links or files yet.</p>}
       <Covers group={group} />
     </>
@@ -130,7 +130,7 @@ function ReviewQueue({
 }
 
 function Earlier({ groups, ...actions }: { groups: Group[] } & ActionProps) {
-  const { changed, busy, submit } = actions
+  const { changed, busy, submit, refresh } = actions
   if (!groups.length) return null
   return (
     <details className="saved earlier">
@@ -145,16 +145,21 @@ function Earlier({ groups, ...actions }: { groups: Group[] } & ActionProps) {
               <Heading title={p.title} project={p} />
               <button
                 className="secondary"
-                disabled={busy || stale}
-                aria-label={`Mark all ${all.length} as reviewed · ${p.title}`}
-                onClick={() => submit(p, 'seen', all)}
+                disabled={busy}
+                aria-label={(stale ? 'Refresh' : `Mark all ${all.length} as reviewed`) + ' · ' + p.title}
+                onClick={() => (stale ? refresh() : submit(p, 'seen', all))}
               >
-                Mark all {all.length} as reviewed
+                {stale ? 'Refresh' : `Mark all ${all.length} as reviewed`}
               </button>
             </div>
             <div className="list">
               {cards.map((group) => (
-                <ReviewFold key={group.w.id || group.w.key} p={p} w={group.w}>
+                <ReviewFold
+                  key={group.w.id || group.w.key}
+                  p={p}
+                  w={group.w}
+                  version={reviewVersion(group)}
+                >
                   <Covers group={group} />
                   <div className="review-actions">
                     <ReviewActions {...group} {...actions} />

@@ -1502,6 +1502,24 @@ class PrivateInboxTests(CommandCenterCase):
         page.click('.seen')
         self.assertEqual(len(page.run("sent.at(-1).keys")), 3)
 
+    def test_older_bulk_review_holds_while_its_cards_are_closed(self):
+        page = self.pile_page(PHONE)
+        page.run("Object.assign(board[0].work[7],{coveredBy:'P'});Coordinator.load()")
+        page.click('#views a[href="#reviews"]')
+        page.click('.earlier>summary')
+        bulk = "document.querySelector('.earlier section>.row button').innerText"
+        for opened_first in (False, True):
+            page.run(f"document.querySelector('.earlier .fold').open={str(opened_first).lower()}")
+            page.run("board[0].work[7].key+='-new';Coordinator.load()")
+            page.run("document.querySelector('.earlier .fold').open=false")
+            page.run("Coordinator.load()")
+            self.assertEqual(page.run(bulk), 'Refresh')
+            page.click('.earlier section>.row button')
+            self.settle(page, bulk + "==='Mark all 2 as reviewed'")
+            self.assertEqual(page.run('sent'), [])
+        page.click('.earlier section>.row button')
+        self.assertEqual(sorted(page.run("sent.at(-1).keys")), ['o-new-new', 'p'])
+
     def test_recent_work_never_hides_under_an_old_cover(self):
         page = self.pile_page(PHONE)
         page.run("board[0].work.push({id:'N',key:'n',title:'Late fix',state:'landed',checkedAt:new Date().toISOString(),coveredBy:'O'});Coordinator.load()")

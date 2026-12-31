@@ -319,9 +319,11 @@ export function DecisionView({ p, d, submit, later }: Context & { d: Decision; l
   )
 }
 
-export function ReviewFold({ p, w, children }: { p: Project; w: Work; children?: ReactNode }) {
+type FoldProps = { p: Project; w: Work; version?: string; children?: ReactNode }
+
+export function ReviewFold({ p, w, version, children }: FoldProps) {
   return (
-    <details className="fold">
+    <details className="fold" data-version={version}>
       <summary>
         <div>
           <h3>{w.title}</h3>
@@ -393,7 +395,8 @@ function WorkDetails({ p, w, submit, group, changed, refresh }: Context & Stale 
   )
 }
 
-export function BatchReview({ p, batch, submit, ...stale }: Context & Stale & { batch: Batch }) {
+export function BatchReview({ batch, submit, ...stale }: { batch: Batch; submit: Submit } & Stale) {
+  const { p } = batch
   const repo = batch.items[0]?.w.repo
   const all = groupWork(batch.items)
   return (
