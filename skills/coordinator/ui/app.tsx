@@ -176,7 +176,7 @@ function Stamp() {
 }
 
 export function App() {
-  const { pages, loaded, offline, busy, notice, error, wide, changed, visit } = useBoard()
+  const { pages, loaded, offline, deferred, busy, notice, error, wide, changed, visit } = useBoard()
   const project = currentProject(pages)
   const [path] = location.hash.split('?')
   const projects = project ? [project] : pages
@@ -210,7 +210,8 @@ export function App() {
   const entry = detail ? lists.Inbox.find(matches) : undefined
   const batch = review ? (path === '#review' ? lists.Review[0] : lists.Review.find(matches)) : undefined
   const group = entry && queueName(entry)
-  const reserved = lists.Inbox.filter(({ d }) => confirmsInT3(d)).length
+  const reserved = lists.Inbox.filter(({ d }) => confirmsInT3(d))
+  const ready = reserved.every(({ d }) => answerFor(d)?.sent)
   const focused = path === '#confirm'
   const missing = pages.length > 0 && ((detail && !entry) || (review && !batch))
   useLayoutEffect(() => {
@@ -323,16 +324,25 @@ export function App() {
       )
     return (
       <>
-        {(reserved > 0 || focused) && (
+        {(reserved.length > 0 || focused) && (
           <button
             id="focus-confirm"
             aria-pressed={focused}
             onClick={() => navigate((focused ? '#inbox' : '#confirm') + suffix(project))}
           >
-            {focused ? 'Show all decisions' : 'T3 confirmations · ' + reserved}
+            {focused
+              ? 'Show all decisions'
+              : (ready ? 'Confirm in T3 · ' : 'Show T3 decisions · ') + reserved.length}
           </button>
         )}
-        <Home key={location.hash} lists={lists} project={project} selected={selected.current} offer={offer} />
+        <Home
+          key={location.hash}
+          current={!offline && !deferred && !(error && notice)}
+          lists={lists}
+          project={project}
+          selected={selected.current}
+          offer={offer}
+        />
       </>
     )
   }

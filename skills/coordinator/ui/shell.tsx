@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Ago, Control, Icon, needsUser, workRole } from './shared'
 import { ProjectIcon, ThreadLink } from './identity'
-import { activeAgents, runningCount, usd } from './work'
+import { activeAgents, heldWorkTitle, runningCount, usd } from './work'
 import { reviewRows, stepReview } from './reviews'
 import { currentProject, navigate, suffix } from './routes'
 import { useBoard } from './board'
@@ -22,7 +22,7 @@ function Picker({ project, active }: Scope) {
   const label = (
     <>
       {project && <ProjectIcon project={project} />}
-      <span className="name">{project?.title || 'Projects'}</span>
+      <span className="name">{name}</span>
     </>
   )
   return (
@@ -115,7 +115,7 @@ function Metrics({ projects, project }: { projects: Project[]; project?: Project
     ['running', 'Agents running', runningCount(projects), '#work'],
     [
       'blocked',
-      'On hold or blocked',
+      heldWorkTitle,
       work.filter((w) => ['decision', 'blocked'].includes(workRole(w))).length,
       '#topology',
     ],

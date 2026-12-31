@@ -61,7 +61,7 @@ async function save(payload: object, label: string) {
     if (!response.ok) {
       notify(
         (response.status === 409
-          ? 'Nothing saved. Copy your draft before refreshing.'
+          ? 'Nothing saved. Copy any draft, then refresh and try again.'
           : 'Couldn’t save. Try again.') +
           ' · ' +
           label,

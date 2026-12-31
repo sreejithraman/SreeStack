@@ -158,7 +158,7 @@ function Usage({ activity: a, history = false }: { activity: Activity; history?:
   const duration = a.durationMs
   if (a.model) parts.push(a.model)
   if (duration != null && Number.isFinite(duration)) parts.push(elapsed(duration))
-  if (a.stale) parts.push('Showing the last known status')
+  if (a.stale) parts.push('Status may be out of date')
   if (history && a.approvals) parts.push('Pending approvals · ' + a.approvals)
   if (a.costUsd != null && Number.isFinite(a.costUsd)) parts.push(usd.format(a.costUsd))
   return (
@@ -218,7 +218,6 @@ const observed = (w: Work) => Date.parse(w.activity?.at || '') || 0
 
 function WorkCard({ p, w, scoped }: Row & { scoped: boolean }) {
   const a = complete(w) ? undefined : w.activity
-  const known = a?.stale ? 'last known ' : ''
   return (
     <section className="outcome" tabIndex={-1}>
       <details className="fold">
@@ -228,8 +227,7 @@ function WorkCard({ p, w, scoped }: Row & { scoped: boolean }) {
             <Hold p={p} w={w} />
             {!!a?.approvals && (
               <p className="reason decision">
-                Pending approvals · {known}
-                {a.approvals}
+                {a.stale ? 'Pending approvals at last update' : 'Pending approvals'} · {a.approvals}
               </p>
             )}
             {(a || !scoped) && (
@@ -243,8 +241,8 @@ function WorkCard({ p, w, scoped }: Row & { scoped: boolean }) {
                 {a && (
                   <span>
                     <ModelIcon model={a.model} />
-                    {a.agent} · {known}
-                    {a.state || 'status unknown'}
+                    {a.agent} ·{' '}
+                    {a.state && a.state !== 'unknown' ? (a.stale ? 'was ' : '') + a.state : 'status unknown'}
                   </span>
                 )}
               </p>
@@ -281,8 +279,10 @@ function WorkCard({ p, w, scoped }: Row & { scoped: boolean }) {
   )
 }
 
+export const heldWorkTitle = 'Decisions and blockers'
+
 const groups: [string, string[]][] = [
-  ['On hold or blocked', ['decision', 'blocked']],
+  [heldWorkTitle, ['decision', 'blocked']],
   ['In progress', ['active']],
   ['Ready to try', ['shared']],
   ['Waiting', ['waiting']],

@@ -277,13 +277,13 @@ export function optionMedia(d: Decision, option: Option) {
 
 export const deliveryLabel = (sent: boolean) => (sent ? 'Delivered to T3' : 'Saved · waiting for delivery')
 export const answerFor = (d: Decision) => d.replies?.findLast((reply) => reply.action === 'answer')
-export function confirmationFor(d: Decision) {
+export function confirmationFor(d: Decision, choice?: string) {
   if (d.blocks?.some((b) => b.phase === 'landing')) return 'required'
   if (!d.escalation) return 'none'
   if (d.escalation.class !== 'product' || !d.options?.length) return 'required'
   const answer = answerFor(d)
-  if (answer) {
-    const picks = d.options.filter((o) => o.label === answer.text)
+  if (answer || choice !== undefined) {
+    const picks = d.options.filter((o) => o.label === (answer ? answer.text : choice))
     return picks.length === 1 && picks[0].reversible ? 'none' : 'required'
   }
   if (d.options.every((o) => o.reversible)) return 'none'
@@ -444,7 +444,10 @@ export function workLabel(p: Project, w: Work) {
   if (w.state === 'landed') return 'Merged'
   const role = workRole(w)
   if (role === 'decision') return holdLabel(p.decisions.filter((d) => d.blocks?.some((b) => b.id === w.id)))
-  if (role === 'active' || (role === 'waiting' && w.state === 'unknown' && !w.blockedBy?.length))
+  if (
+    (role === 'active' && w.state !== 'building') ||
+    (role === 'waiting' && w.state === 'unknown' && !w.blockedBy?.length)
+  )
     return sentence(w.state)
   return roles[role].label
 }
@@ -549,6 +552,12 @@ export function ProjectRow({ p, open }: { p: Project; open: () => void }) {
             : counts.planned && !counts.waiting
               ? 'planned'
               : 'waiting'
+  const label =
+    role === 'decision'
+      ? holdLabel(p.decisions)
+      : role === 'planned' && counts.done
+        ? counts.planned + ' planned'
+        : undefined
   const problem = p.work.find(stuck)
   const reason = problem && obstacle(problem)
   return (
@@ -559,7 +568,7 @@ export function ProjectRow({ p, open }: { p: Project; open: () => void }) {
             <ProjectIcon project={p} />
             <span>{p.title}</span>
           </b>
-          <State role={role} text={role === 'decision' ? holdLabel(p.decisions) : undefined} />
+          <State role={role} text={label} />
         </span>
         {!!counts.total && <Breakdown p={p} counts={counts} />}
         <span className={reason ? 'summary blocked' : 'summary'}>{reason || p.next || p.goal}</span>

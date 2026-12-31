@@ -38,6 +38,18 @@ export function hasOverride(p: Project, d: Decision) {
   return Boolean(draft?.text) || (draft?.choice != null && draft.choice !== d.batchChoice)
 }
 
+const undoWarning = 'You may not be able to undo this.'
+
+function confirmationNote(d: Decision, choice?: string) {
+  const rule = confirmationFor(d)
+  if (rule === 'none') return null
+  if (rule === 'required') return 'Your answer takes effect only after you confirm it in the T3 conversation.'
+  if (!choice) return 'Some choices need confirmation in T3.'
+  return confirmationFor(d, choice) === 'none'
+    ? '“' + choice + '” can take effect without confirmation in T3.'
+    : '“' + choice + '” won’t take effect until you confirm it in T3.'
+}
+
 function Choices({ d, index, select }: { d: Decision; index: number; select: (index: number) => void }) {
   const saved = answerFor(d)
   return (
@@ -61,7 +73,7 @@ function Choices({ d, index, select }: { d: Decision; index: number; select: (in
             </label>
             {photo && <Evidence item={{ media: [{ ...photo, caption: photo.caption || option.label }] }} />}
             <small>{option.effect}</small>
-            {!option.reversible && <em>May be impossible to undo</em>}
+            {!option.reversible && <em>{undoWarning}</em>}
           </div>
         )
       })}
@@ -93,6 +105,7 @@ function Response({ p, item, submit, later }: ResponseProps) {
     () => draft?.choice ?? d?.options?.findIndex((o) => o.recommended && o.reversible) ?? -1
   )
   const pick = d?.options?.[index]
+  const note = d && confirmationNote(d, pick?.label)
   const field = useRef<HTMLTextAreaElement>(null)
   const [expanded, setExpanded] = useState(() => Boolean(draft?.text))
   const [editing, setEditing] = useState(false)
@@ -114,7 +127,7 @@ function Response({ p, item, submit, later }: ResponseProps) {
     if (!d || !pick || saved) return
     if (
       pick.reversible ||
-      confirm(pick.label + '\n' + pick.effect + '\n\nYou may not be able to undo this. Send this answer?')
+      confirm(pick.label + '\n' + pick.effect + '\n\n' + undoWarning + ' Send this answer?')
     )
       void submit(p, 'answer', [d], pick.label)
   }
@@ -171,6 +184,11 @@ function Response({ p, item, submit, later }: ResponseProps) {
     <>
       {d && (
         <>
+          {note && (
+            <p className="pending" role="status">
+              {note}
+            </p>
+          )}
           <Choices d={d} index={index} select={select} />
           {!saved && (
             <div className="actions">
@@ -254,13 +272,6 @@ export function DecisionView({ p, d, submit, later }: Context & { d: Decision; l
       <Evidence item={{ ...d, media: d.media?.filter((m) => !attached.has(m)) }} />
       <More item={d} notes={notes} inline />
       <Callout title="Recommendation" text={d.recommendation} />
-      {confirmation !== 'none' && (
-        <p className="pending">
-          {confirmation === 'some'
-            ? 'Some choices need confirmation in T3. Others can take effect without it.'
-            : 'Your answer takes effect only after you confirm it in the T3 conversation.'}
-        </p>
-      )}
       <Respond p={p} item={d} submit={submit} later={later} />
       <div className="background">
         <Callout title="What depends on this" text={gates?.join('\n')} />

@@ -473,6 +473,9 @@ section h3{flex:1;min-width:0}
   .choice:has(.gallery) .recommended{width:100%}
   .actions .primary{flex:1 0 100%}
 }
+@media(max-width:384px){
+  #scope>button{padding-inline:2px;gap:4px}
+}
 @media(max-width:360px){
   h1 a>span{display:none}
   #tools :is(button,a){min-width:36px;padding:0 8px}

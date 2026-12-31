@@ -942,6 +942,8 @@ class PrivateInboxTests(CommandCenterCase):
             work:[{id:'w',title:'Release',state:'landed'},{id:'next',title:'Next',state:'planned'}],
             history:[{date:'2025-01-01',question:'Ship?',answer:'Yes',applied:true,blocks:[{id:'w'}]}]}]})
         """)
+        self.assertEqual(page.run("[...document.querySelectorAll('[data-queue]')].map(b=>b.innerText)"),
+                         ['All', 'Needs you', 'Finished', 'In progress', 'Applied'])
         page.click('[data-queue="To decide"]')
         self.assertEqual(page.run("[...document.querySelectorAll('.message h3')].map(h=>h.textContent)"),['Urgent','Blocking','Other'])
         page.click('.message')
@@ -964,6 +966,21 @@ class PrivateInboxTests(CommandCenterCase):
         """)
         page.click('[aria-label="History"]')
         self.assertEqual(page.run("document.querySelector('.decision-result strong').innerText"), 'Card · Scrapped')
+
+    def test_all_projects_and_inbox_filters_fit_or_scroll_on_phones(self):
+        page = self.recommendation_page()
+        for width in (320, 371, 1440):
+            page.set_viewport((width, 640))
+            self.assertTrue(page.run("""
+              document.fonts.ready.then(()=>{
+                const name=document.querySelector('#scope .name')
+                const row=document.querySelector('.triage')
+                row.scrollLeft=row.scrollWidth
+                return name.innerText==='All projects' && name.scrollWidth<=name.clientWidth &&
+                  row.lastElementChild.getBoundingClientRect().right<=document.documentElement.clientWidth &&
+                  row.scrollHeight===row.clientHeight && document.body.scrollWidth<=innerWidth
+              })
+            """), width)
 
     def test_long_project_name_keeps_the_app_bar_on_one_line(self):
         page = self.open_page((371, 760), """
@@ -1039,7 +1056,7 @@ class PrivateInboxTests(CommandCenterCase):
         """)
         page.click('#views a[href="#work"]')
         row = page.run("[...document.querySelectorAll('.outcome')].find(o=>o.innerText.includes('Sync')).innerText")
-        for text in ('No device', 'Waiting for Keys', 'Pending approvals · last known 2', 'claude-opus · last known running'):
+        for text in ('No device', 'Waiting for Keys', 'Pending approvals at last update · 2', 'claude-opus · was running'):
             self.assertIn(text, row)
         page.run("location.hash='#progress?project=one'")
         page.run("new Promise(done=>setTimeout(done,200))")
@@ -1131,7 +1148,7 @@ class PrivateInboxTests(CommandCenterCase):
         page.click('[data-queue="To decide"]')
         page.click('.message')
         page.click('.back')
-        self.assertEqual(page.run("document.querySelector('[data-queue][aria-pressed=true]').textContent"), 'Open')
+        self.assertEqual(page.run("document.querySelector('[data-queue][aria-pressed=true]').textContent"), 'Needs you')
 
     def test_thread_links_and_observed_lineage(self):
         page = self.open_page(DESKTOP, """
@@ -1794,7 +1811,7 @@ class PrivateInboxTests(CommandCenterCase):
         page.click('.accept-all')
         page.click('#recommendations .primary')
         self.assertEqual(page.run("picks[0].picks"), [['book','c']])
-        self.assertIn('Nothing saved. Copy your draft before refreshing.', page.text())
+        self.assertIn('Nothing saved. Copy any draft, then refresh and try again.', page.text())
         self.assertNotIn('Answered', page.text())
         self.assertNotIn('Answer received', page.text())
         self.assertNotIn('Answers received', page.text())
@@ -1914,7 +1931,7 @@ class PrivateInboxTests(CommandCenterCase):
               replies:[{action:'answer',sent:true,text:'No'}]}]}]})
         """)
         self.assertNotIn('No decisions waiting', page.text())
-        self.assertIn('Nothing else to do. The coordinator will ask if needed.', page.text())
+        self.assertIn('The coordinator will ask if anything else comes up.', page.text())
         self.assertIn('Answer received', page.text())
         self.assertNotIn('Confirm your answer', page.text())
         self.assertNotIn('Confirm in T3', page.text())
@@ -2119,6 +2136,39 @@ class PrivateInboxTests(CommandCenterCase):
         self.assertIn('Later · 1', b.text())
         self.assertIn('First', b.text())
 
+    def test_inbox_only_says_caught_up_after_delivery_and_without_other_decisions(self):
+        page = self.open_page((320, 760), """
+          window.card={id:'a',key:'a',question:'Publish?',escalation:{class:'outward'},
+            replies:[{action:'answer',sent:false,text:'Yes'}]}
+          window.project={name:'one',title:'Notes',work:[],decisions:[card]}
+          window.fetch=async()=>({ok:true,json:async()=>[structuredClone(project)]})
+        """)
+        heading = "document.querySelector('.hero h2').innerText"
+        self.assertEqual(page.run(heading), 'Waiting for delivery')
+        self.assertIn('Confirm marked answers in T3 after delivery.', page.text())
+        self.assertEqual(page.run("document.querySelector('#focus-confirm').innerText"), 'Show T3 decisions · 1')
+        self.assertNotIn('Confirm in T3 ·', page.text())
+        page.click('[data-queue="To decide"]')
+        self.assertEqual(page.run(heading), 'Waiting for delivery')
+        page.click('[data-queue="All"]')
+        page.run("card.replies[0].sent=true;Coordinator.load()")
+        self.assertEqual(page.run(heading), 'Confirm your answer')
+        self.assertIn('Confirm in T3 · 1', page.text())
+        page.run("delete card.escalation;card.replies[0].sent=false;Coordinator.load()")
+        self.assertEqual(page.run(heading), 'Waiting for delivery')
+        page.run("card.replies[0].sent=true;Coordinator.load()")
+        self.assertEqual(page.run(heading), 'You’re caught up')
+        page.run("project.work=[{id:'w',title:'Card',state:'done',replies:[{action:'feedback',text:'Fix',sent:false}]}];Coordinator.load()")
+        self.assertEqual(page.run(heading), 'Waiting for delivery')
+        page.run("project.work=[];project.decisions.push({id:'b',key:'b',question:'Ship?'});Coordinator.load()")
+        self.assertEqual(page.run(heading), 'Needs you')
+        page.click('.message')
+        page.click('.later')
+        self.assertEqual(page.run(heading), 'No new decisions')
+        page.run("project.undelivered=[{action:'answer',item:'c',text:'Wait'}];Coordinator.load()")
+        self.assertEqual(page.run(heading), 'Check undelivered replies')
+        self.assertIn('Not delivered · 1', page.text())
+
     def test_sent_reserved_choice_still_needs_confirmation_in_t3(self):
         page = self.open_page(PHONE, """
           window.fetch=async()=>({ok:true,json:async()=>[{name:'One',title:'Notes',work:[],synced:1000,
@@ -2147,13 +2197,15 @@ class PrivateInboxTests(CommandCenterCase):
                 if pick == 'Replace':
                     page.click('.choice:last-child label')
                 self.assertEqual(page.run("document.querySelector('.actions .primary').innerText"), pick)
-                self.assertIn('Some choices need confirmation in T3. Others can take effect without it.', page.text())
+                expected = ('“Replace” won’t take effect until you confirm it in T3.' if needs_confirmation
+                            else '“Keep” can take effect without confirmation in T3.')
+                self.assertEqual(page.run("document.querySelector('.pending').innerText"), expected)
                 self.assertNotIn('only after you confirm', page.text())
                 page.click('.actions .primary')
                 self.assertEqual(page.run("document.querySelector('.hero h2').innerText"),
-                                 'Confirm your answer' if needs_confirmation else 'Answer received')
+                                 'Confirm your answer' if needs_confirmation else 'You’re caught up')
                 page.click('.message')
-                self.assertNotIn('Some choices', page.text())
+                self.assertNotIn(expected, page.text())
                 self.assertEqual('only after you confirm' in page.text(), needs_confirmation)
 
     def test_two_delivered_design_answers_require_no_follow_up(self):
@@ -2164,9 +2216,10 @@ class PrivateInboxTests(CommandCenterCase):
           const work=decisions.map(({id})=>({id,title:id,state:'planned',held:true}))
           window.fetch=async()=>({ok:true,json:async()=>[{name:'one',title:'Photos',work,decisions}]})
         """)
-        self.assertEqual(page.run("document.querySelector('.hero h2').innerText"), 'Answers received')
-        self.assertIn('Nothing else to do. The coordinator will ask if needed.', page.text())
-        self.assertTrue(page.run("document.fonts.ready.then(()=>{const p=document.querySelector('.hero + .summary');"
+        self.assertEqual(page.run("document.querySelector('.hero h2').innerText"), 'You’re caught up')
+        self.assertEqual(page.run("document.querySelector('.hero + .group').innerText"), 'Answers received')
+        self.assertIn('The coordinator will ask if anything else comes up.', page.text())
+        self.assertTrue(page.run("document.fonts.ready.then(()=>{const p=document.querySelector('.hero + .group + .summary');"
                                  "return p.scrollHeight<=p.clientHeight+1})"))
         self.assertNotIn('confirm', page.text().lower())
         self.assertFalse(page.run("!!document.querySelector('#views .decision, .hero button, #focus-confirm')"))
@@ -2192,15 +2245,24 @@ class PrivateInboxTests(CommandCenterCase):
         """)
         rows = "[...document.querySelectorAll('.message h3')].map(h=>h.innerText)"
         self.assertEqual(page.run("document.querySelector('#views .badge').firstChild.textContent"), '6')
-        self.assertIn('T3 confirmations · 6', page.text())
+        self.assertIn('Confirm in T3 · 6', page.text())
         self.assertEqual(page.run(rows), ['Merge?', 'Unclassed?', 'Final?', 'Typed?', 'Twins?', 'Access?', 'Start?', 'Look?'])
         self.assertIn('These answers won’t take effect until you confirm them in T3.', page.text())
         self.assertIn('Answers received', page.text())
-        self.assertIn('Nothing else to do', page.text())
+        self.assertIn('The coordinator will ask if anything else comes up.', page.text())
+        self.assertNotIn('You’re caught up', page.text())
         page.click('#focus-confirm')
         self.assertEqual(page.run(rows), ['Merge?', 'Unclassed?', 'Final?', 'Typed?', 'Twins?', 'Access?'])
         page.run("[...document.querySelectorAll('.message')].find(m=>m.innerText.includes('Unclassed')).click()")
         self.assertIn('Your answer takes effect only after you confirm it in the T3 conversation.', page.text())
+
+    def test_project_row_counts_planned_work_left_after_completed_work(self):
+        page = self.open_page(PHONE, """
+          window.fetch=async()=>({ok:true,json:async()=>[{name:'one',title:'Atlas',decisions:[],
+            work:Array.from({length:29},(_,i)=>({id:String(i),title:'Task '+i,state:i?'done':'planned'}))}]})
+        """)
+        self.assertEqual(page.run("document.querySelector('.drill .state').innerText"), '1 planned')
+        self.assertIn('28 of 29 completed', page.text())
 
     def test_planned_work_stays_calm_and_real_blockers_stay_loud(self):
         page = self.open_page((371, 760), """
@@ -2214,7 +2276,7 @@ class PrivateInboxTests(CommandCenterCase):
                          [['Planned', 'Ship it.'], ['Blocked', 'No device']])
         page.click('#views a[href="#work"]')
         self.assertEqual(page.run("[...document.querySelectorAll('.eyebrow')].map(e=>e.innerText)"),
-                         ['On hold or blocked · 2', 'Planned · 2'])
+                         ['Decisions and blockers · 2', 'Planned · 2'])
         self.assertEqual(page.run("[...document.querySelectorAll('.reason.blocked')].map(e=>e.innerText)"), ['No device'])
         self.assertEqual(page.text().count('Planned for Beta 2.'), 2)
 
@@ -2235,10 +2297,10 @@ class PrivateInboxTests(CommandCenterCase):
         self.assertEqual(page.run("[...document.querySelectorAll('.drill')].map(r=>[r.querySelector('.state').innerText,r.querySelector('.summary').innerText])"),
                          [['In progress', 'Ship it.'], ['Blocked', 'Start failed · Could not start.'],
                           ['On hold', 'No device'], ['On hold', 'Start failed']])
-        self.assertEqual(page.run("document.querySelector('[data-metric=blocked] span').innerText"), 'On hold or blocked')
+        self.assertEqual(page.run("document.querySelector('[data-metric=blocked] span').innerText"), 'Decisions and blockers')
         self.assertEqual(page.run("document.querySelector('[data-metric=blocked] b').innerText"), '3')
         page.click('#views a[href="#work"]')
-        self.assertIn('On hold or blocked · 3', page.text())
+        self.assertIn('Decisions and blockers · 3', page.text())
         self.assertIn('Waiting · 2', page.text())
         self.assertEqual(page.run("[...document.querySelectorAll('.reason.blocked')].map(e=>e.innerText).sort()"),
                          ['No device', 'Start failed', 'Start failed · Could not start.'])
@@ -2352,7 +2414,7 @@ class PrivateInboxTests(CommandCenterCase):
         self.assertFalse(page.run("!!document.querySelector('article,select,details[open]')"))
         page.click('.message')
         visible = page.run("document.querySelector('article').innerText").lower()
-        for text in ('restore untested', 'may be impossible to undo', 'removes local copies',
+        for text in ('restore untested', 'you may not be able to undo this.', 'removes local copies',
                      'save space', 'all uploads finished', 'verify the backup first'):
             self.assertIn(text, visible)
         self.assertFalse(page.run("[...document.querySelectorAll('aside,select:not(.snooze),details[open]')].some(e=>e.offsetWidth)"))
@@ -2398,7 +2460,8 @@ class PrivateInboxTests(CommandCenterCase):
         self.assertIn('Which font?', page.text())
         page.click('.back')
         self.assertIn('Answered', page.text())
-        self.assertNotIn('Applied', page.text())
+        self.assertEqual(page.run("document.querySelector('[data-queue=Handled]').innerText"), 'Applied')
+        self.assertEqual(page.text().count('Applied'), 1, 'Only the filter should say Applied')
 
     def test_allo_throughout_on_small_phones(self):
         page = self.open_page((320, 720), """

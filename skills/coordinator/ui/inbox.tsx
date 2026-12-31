@@ -77,15 +77,21 @@ function Projects({ projects }: { projects: Project[] }) {
 
 const filterLabels = {
   All: 'All',
-  'To decide': 'Open',
-  'To read': 'Review',
-  Working: 'Active',
-  Handled: 'Done',
+  'To decide': 'Needs you',
+  'To read': 'Finished',
+  Working: 'In progress',
+  Handled: 'Applied',
 }
 type InboxFilter = keyof typeof filterLabels
 const inboxFilters = new Map<string, InboxFilter>()
 
-export function Home({ lists, project, selected, offer }: Scope & { lists: Lists; offer: ReactNode }) {
+export function Home({
+  lists,
+  project,
+  selected,
+  offer,
+  current,
+}: Scope & { lists: Lists; offer: ReactNode; current: boolean }) {
   const scope = location.hash || '#inbox'
   const [filter, setFilter] = useState(inboxFilters.get(scope) ?? 'All')
   const missed = lists.Progress.flatMap((p) => (p.undelivered || []).map((r) => ({ p, r })))
@@ -102,18 +108,23 @@ export function Home({ lists, project, selected, offer }: Scope & { lists: Lists
   const receipt = queued.some(({ d }) => confirmsInT3(d))
     ? 'No action yet. Confirm marked answers in T3 after delivery.'
     : queued.length
-      ? 'Nothing to do now. Delivery to T3 is pending.'
-      : 'Nothing else to do. The coordinator will ask if needed.'
+      ? 'No need to resend. Delivery to T3 is pending.'
+      : 'The coordinator will ask if anything else comes up.'
   const confirmTitle = confirm.length === 1 ? 'Confirm your answer' : 'Confirm your answers'
-  const heading = open.length
-    ? 'Needs you'
-    : confirm.length
-      ? confirmTitle
-      : sent.length && filter === 'All'
-        ? answeredTitle
-        : later.length
-          ? 'No new decisions'
-          : 'No decisions waiting'
+  function heading() {
+    if (open.length) return 'Needs you'
+    if (confirm.length) return confirmTitle
+    if (missed.length) return 'Check undelivered replies'
+    if (
+      lists.Progress.some((p) =>
+        [...p.decisions, ...p.work].some((item) => item.replies?.some((r) => !r.sent))
+      )
+    )
+      return 'Waiting for delivery'
+    if (later.length) return 'No new decisions'
+    if (!current) return 'Inbox'
+    return sent.length ? 'You’re caught up' : 'No decisions waiting'
+  }
   const projects: Project[] = []
   const other: Project[] = []
   for (const p of lists.Progress) {
@@ -198,7 +209,7 @@ export function Home({ lists, project, selected, offer }: Scope & { lists: Lists
         </details>
       )}
       <div className="row hero">
-        <h2>{heading}</h2>
+        <h2>{heading()}</h2>
         {open.length > 0 && (
           <button className="primary" onClick={() => navigate(messageURL(open[0].id, project))}>
             Answer {open.length}
@@ -233,7 +244,7 @@ export function Home({ lists, project, selected, offer }: Scope & { lists: Lists
         <>
           {sent.length > 0 && (
             <>
-              {(open.length > 0 || confirm.length > 0) && <h2 className="group">{answeredTitle}</h2>}
+              <h2 className="group">{answeredTitle}</h2>
               <p className="summary">{receipt}</p>
               {messages(sent)}
             </>
