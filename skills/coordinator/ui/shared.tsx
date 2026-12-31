@@ -404,6 +404,8 @@ const roles: Record<string, { icon: string; label: string }> = {
 export const complete = (w: Work) => w.state === 'done' || w.state === 'landed'
 
 const stuck = (w: Work) => (w.state === 'planned' ? !!w.failing : !complete(w) && !!w.blocked)
+const obstacle = (w: Work) =>
+  w.failing && w.state === 'planned' ? ['Start failed', w.blocked].filter(Boolean).join(' · ') : w.blocked
 
 export function workRole(w: Work) {
   if (complete(w)) return 'finished'
@@ -437,8 +439,9 @@ export function State({ role, text }: { role: string; text?: string }) {
 }
 
 export function Blocker({ w }: { w: Work }) {
-  if (!w.blocked) return null
-  return <p className={stuck(w) ? 'reason blocked' : 'reason'}>{w.blocked}</p>
+  const text = obstacle(w)
+  if (!text) return null
+  return <p className={stuck(w) ? 'reason blocked' : 'reason'}>{text}</p>
 }
 
 export function Hold({ p, w }: { p: Project; w: Work }) {
@@ -526,7 +529,8 @@ export function ProjectRow({ p, open }: { p: Project; open: () => void }) {
             : counts.planned && !counts.waiting
               ? 'planned'
               : 'waiting'
-  const reason = p.work.find((w) => stuck(w) && w.blocked)?.blocked
+  const problem = p.work.find(stuck)
+  const reason = problem && obstacle(problem)
   return (
     <button className="drill" onClick={open}>
       <span>

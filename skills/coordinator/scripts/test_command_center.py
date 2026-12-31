@@ -2150,11 +2150,17 @@ class PrivateInboxTests(CommandCenterCase):
             {name:'two',title:'Books',next:'Ship it.',decisions:[],work:[
               {id:'c',title:'Launch',state:'planned',blocked:'Could not start.',failing:true}]},
             {name:'three',title:'Cards',next:'Ship it.',decisions:[],work:[
-              {id:'d',title:'Device',state:'building',blocked:'No device',held:true}]}]})
+              {id:'d',title:'Device',state:'building',blocked:'No device',held:true}]},
+            {name:'four',title:'Drafts',next:'Ship it.',decisions:[],work:[
+              {id:'e',title:'Asked',state:'planned',failing:true,held:true}]}]})
         """)
         self.assertEqual(page.run("[...document.querySelectorAll('.drill')].map(r=>[r.querySelector('.state').innerText,r.querySelector('.summary').innerText])"),
-                         [['In progress', 'Ship it.'], ['Blocked', 'Could not start.'], ['On hold', 'No device']])
-        self.assertEqual(page.run("document.querySelector('[data-metric=blocked] b').innerText"), '2')
+                         [['In progress', 'Ship it.'], ['Blocked', 'Start failed · Could not start.'],
+                          ['On hold', 'No device'], ['On hold', 'Start failed']])
+        self.assertEqual(page.run("document.querySelector('[data-metric=blocked] b').innerText"), '3')
+        page.click('#views a[href="#work"]')
+        self.assertEqual(page.run("[...document.querySelectorAll('.reason.blocked')].map(e=>e.innerText).sort()"),
+                         ['No device', 'Start failed', 'Start failed · Could not start.'])
 
     def test_same_choice_in_two_projects_can_be_deferred_and_drafted_independently(self):
         page = self.open_page(PHONE, """
