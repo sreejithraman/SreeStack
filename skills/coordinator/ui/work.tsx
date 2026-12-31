@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { ModelIcon, ProjectIcon, ThreadLink, threadLink } from './identity'
+import { ModelIcon, ProjectIcon, ThreadLink } from './identity'
 import { messageURL, suffix } from './routes'
-import { answerFor, complete, More, State, workRole } from './shared'
+import { Ago, answerFor, complete, Icon, More, State, workLabel, workRole } from './shared'
 import type { Activity, Project, Work } from './types'
 
 type Row = { p: Project; w: Work }
@@ -12,13 +12,25 @@ export function Gates({ p, w, review }: Row & { review?: boolean }) {
     <>
       {p.decisions.map((d) => {
         const block = d.blocks?.find((b) => b.id === w.id)
-        if (!block) return null
+        if (!block || (!review && answerFor(d))) return null
         const approval = review && ['acceptance', 'landing'].includes(block.phase) && !answerFor(d)
         const id = p.name + '/' + (d.id || d.key)
         return (
-          <a key={id} className={approval ? 'gate approve' : 'gate'} href={messageURL(id, p)}>
-            {approval && <strong>Approve… </strong>}
-            {block.phase} · {d.question}
+          <a
+            key={id}
+            className={approval ? 'gate approve' : 'gate'}
+            href={messageURL(id, p)}
+            title={d.question}
+          >
+            {approval ? (
+              <>
+                <strong>Approve {block.phase}…</strong> {d.question}
+              </>
+            ) : review ? (
+              'Before ' + block.phase + ': ' + d.question
+            ) : (
+              'Decide before ' + block.phase
+            )}
           </a>
         )
       })}
@@ -128,14 +140,7 @@ function Usage({ activity: a, history = false }: { activity: Activity; history?:
       )}
       {parts.length > 0 && (
         <p className="meta">
-          {a.model &&
-            (threadLink(a.thread) && !history ? (
-              <a href={threadLink(a.thread)} aria-label={'Open ' + a.agent + ' in T3'} rel="noreferrer">
-                <ModelIcon model={a.model} />
-              </a>
-            ) : (
-              <ModelIcon model={a.model} />
-            ))}
+          {history && <ModelIcon model={a.model} />}
           {parts.join(' · ')}
         </p>
       )}
@@ -171,7 +176,7 @@ function ActivityFeed({ projects, selected }: { projects: Project[]; selected: s
               <span>{item.work}</span>
               <small>
                 <ProjectIcon project={p} />
-                {item.title} · {new Date(item.at).toLocaleString()}
+                <span>{item.title}</span> · <Ago at={item.at} />
               </small>
             </div>
           )
@@ -184,35 +189,62 @@ function ActivityFeed({ projects, selected }: { projects: Project[]; selected: s
 
 const observed = (w: Work) => Date.parse(w.activity?.at || '') || 0
 
-function WorkCard({ p, w }: Row) {
-  const a = w.activity
+function WorkCard({ p, w, scoped }: Row & { scoped: boolean }) {
+  const a = complete(w) ? undefined : w.activity
+  const waiting = w.blockedBy?.map((id) => p.work.find((x) => x.id === id)?.title || id).join(', ')
+  const reason = w.blocked || (waiting && 'Waiting on ' + waiting)
   return (
     <section className="outcome" tabIndex={-1}>
-      <div className="row">
-        <a href={'#progress' + suffix(p)}>
-          <ProjectIcon project={p} />
-          {p.title}
-        </a>
-        <State role={workRole(w)} text={w.state} />
-      </div>
-      <h3>{w.title}</h3>
-      {a && !complete(w) && (
-        <>
-          <Usage activity={a} />
-          <p className="meta">
-            {a.agent} · {a.state || 'unobserved'}
-            {!!observed(w) && <time dateTime={a.at}> · {new Date(observed(w)).toLocaleString()}</time>}
-          </p>
-          {!!a.approvals && <p className="reply">Pending approvals · {a.approvals}</p>}
-        </>
-      )}
-      {w.blocked && <p className="reply">{w.blocked}</p>}
-      {!!w.blockedBy?.length && (
-        <p>Waiting on {w.blockedBy.map((id) => p.work.find((x) => x.id === id)?.title || id).join(', ')}</p>
-      )}
-      <ThreadLink source={w.activity?.thread} />
+      <details>
+        <summary>
+          <div>
+            <h3>{w.title}</h3>
+            {reason && <p className={w.blocked ? 'reason blocked' : 'reason'}>{reason}</p>}
+            {!!a?.approvals && <p className="reason decision">Pending approvals · {a.approvals}</p>}
+            {(a || !scoped) && (
+              <p className="facts">
+                {!scoped && (
+                  <span className="kicker">
+                    <ProjectIcon project={p} />
+                    <span>{p.title}</span>
+                  </span>
+                )}
+                {a && (
+                  <span>
+                    <ModelIcon model={a.model} />
+                    {a.agent} · {a.state || 'unobserved'}
+                  </span>
+                )}
+              </p>
+            )}
+          </div>
+          <State role={workRole(w)} text={workLabel(w)} />
+          <Icon name="right" />
+        </summary>
+        <div className="outcome-details">
+          {w.description && <p>{w.description}</p>}
+          {a && (
+            <>
+              <Usage activity={a} />
+              {!!observed(w) && (
+                <small>
+                  Last update <Ago at={observed(w)} />
+                </small>
+              )}
+            </>
+          )}
+          <More item={w} inline />
+          <div className="tools">
+            <ThreadLink source={w.activity?.thread} />
+            {!scoped && (
+              <a className="quiet-link" href={'#progress' + suffix(p)}>
+                Project overview
+              </a>
+            )}
+          </div>
+        </div>
+      </details>
       <Gates p={p} w={w} />
-      <More item={w} notes={[w.description]} />
     </section>
   )
 }
@@ -227,7 +259,15 @@ const groups: [string, string[]][] = [
 
 let lastAgent = ''
 
-export function WorkView({ projects, wide }: { projects: Project[]; wide: boolean }) {
+export function WorkView({
+  projects,
+  project,
+  wide,
+}: {
+  projects: Project[]
+  project?: Project
+  wide: boolean
+}) {
   const [filter, setFilter] = useState(lastAgent)
   const rows = projects.flatMap((p) => p.work.filter((w) => w.state !== 'scrapped').map((w) => ({ p, w })))
   const agents = new Map<string, string>()
@@ -244,7 +284,14 @@ export function WorkView({ projects, wide }: { projects: Project[]; wide: boolea
     .sort((a, b) => observed(b.w) - observed(a.w))
   return (
     <>
-      <h2>Work</h2>
+      <div className="row page-title">
+        <h2>Work</h2>
+        {project && (
+          <a className="quiet-link" href={'#progress' + suffix(project)}>
+            Project overview
+          </a>
+        )}
+      </div>
       {agents.size > 0 && (
         <select
           className="agent-picker"
@@ -266,15 +313,31 @@ export function WorkView({ projects, wide }: { projects: Project[]; wide: boolea
           document.getElementById('inspector')!
         )}
       {!visible.length && <p className="context">No work recorded yet.</p>}
-      {groups.flatMap(([title, roles]) => {
+      {groups.map(([title, roles]) => {
         const group = visible.filter(({ w }) => roles.includes(workRole(w)))
-        if (!group.length) return []
-        return [
-          <p className="eyebrow" key={title}>
-            {title} · {group.length}
-          </p>,
-          ...group.map(({ p, w }) => <WorkCard key={JSON.stringify([p.name, w.id])} p={p} w={w} />),
-        ]
+        if (!group.length) return null
+        const list = (
+          <div className="list">
+            {group.map(({ p, w }) => (
+              <WorkCard key={JSON.stringify([p.name, w.id])} p={p} w={w} scoped={!!project} />
+            ))}
+          </div>
+        )
+        return title === 'Completed' ? (
+          <details className="saved" key={title}>
+            <summary>
+              {title} · {group.length}
+            </summary>
+            {list}
+          </details>
+        ) : (
+          <Fragment key={title}>
+            <p className="eyebrow">
+              {title} · {group.length}
+            </p>
+            {list}
+          </Fragment>
+        )
       })}
     </>
   )

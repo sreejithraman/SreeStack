@@ -2,6 +2,7 @@ import { useId, useState } from 'react'
 import claude from '@lobehub/icons-static-svg/icons/claude-color.svg'
 import codex from '@lobehub/icons-static-svg/icons/codex-color.svg'
 import gemini from '@lobehub/icons-static-svg/icons/gemini-color.svg'
+import { Icon } from './shared'
 import type { Project } from './types'
 
 const marks = { claude, codex, gemini }
@@ -54,7 +55,20 @@ export function threadLink(source?: string) {
   return `https://app.t3.codes/threads/${environment}/${id}`
 }
 
-export function ThreadLink({ source, label = 'Open in T3' }: { source?: string; label?: string }) {
+export function ThreadLink({
+  source,
+  label = 'Open in T3',
+  symbol = 'link',
+}: {
+  source?: string
+  label?: string
+  symbol?: string
+}) {
   const href = threadLink(source)
-  return href ? <a className="thread-link" href={href} rel="noreferrer">{label} ↗</a> : null
+  return href ? (
+    <a className="thread-link" href={href} rel="noreferrer" aria-label={label}>
+      <Icon name={symbol} />
+      <span>{label}</span>
+    </a>
+  ) : null
 }

@@ -1,10 +1,10 @@
 import { Fragment, useLayoutEffect, useState, type ReactNode } from 'react'
-import { ProjectIcon } from './identity'
 import { messageURL, navigate, queueName, suffix } from './routes'
 import {
   workRole,
   complete,
   Evidence,
+  Heading,
   More,
   decisionTime,
   Icon,
@@ -18,13 +18,14 @@ type Scope = { project?: Project; selected?: string }
 
 export function Messages({ list, project, selected }: Scope & { list: Entry[] }) {
   return (
-    <div className="messages">
+    <div className="messages list">
       {list.map(({ id, p, d }) => (
         <MessageRow
           key={id}
           p={p}
           d={d}
           current={id === selected}
+          scoped={!!project}
           url={messageURL(id, project)}
           onClick={(event) => {
             if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
@@ -38,7 +39,8 @@ export function Messages({ list, project, selected }: Scope & { list: Entry[] })
 }
 
 function Batches({ batches, project }: { batches: Batch[]; project?: Project }) {
-  return batches.map(({ id, p, items, title }) => {
+  if (!batches.length) return null
+  const rows = batches.map(({ id, p, items, title }) => {
     const photo = items.flatMap((w) => w.media || []).find((m) => !recording(m.file))
     return (
       <button
@@ -47,10 +49,7 @@ function Batches({ batches, project }: { batches: Batch[]; project?: Project }) 
         onClick={() => navigate('#review/' + encodeURIComponent(id) + suffix(project))}
       >
         <span>
-          <small>
-            <ProjectIcon project={p} />
-            {p.title}
-          </small>
+          <Heading title={p.title} project={p} />
           <b>{items.length === 1 ? items[0].title : title}</b>
           {items.length > 1 && <span className="summary">{items.map((w) => w.title).join(' · ')}</span>}
         </span>
@@ -59,10 +58,18 @@ function Batches({ batches, project }: { batches: Batch[]; project?: Project }) 
       </button>
     )
   })
+  return <div className="list">{rows}</div>
 }
 
 function Projects({ projects }: { projects: Project[] }) {
-  return projects.map((p) => <ProjectRow key={p.name} p={p} open={() => navigate('#progress' + suffix(p))} />)
+  if (!projects.length) return null
+  return (
+    <div className="list">
+      {projects.map((p) => (
+        <ProjectRow key={p.name} p={p} open={() => navigate('#progress' + suffix(p))} />
+      ))}
+    </div>
+  )
 }
 
 const inboxFilters = new Map<string, string>()
@@ -122,7 +129,7 @@ export function Home({ lists, project, selected, offer }: Scope & { lists: Lists
         {lists.Review.length ? (
           <Batches batches={lists.Review} project={project} />
         ) : (
-          <p>No unread changes.</p>
+          <p className="context">No unread changes.</p>
         )}
       </>
     )
@@ -145,7 +152,7 @@ export function Home({ lists, project, selected, offer }: Scope & { lists: Lists
           <HistoryRow key={JSON.stringify([p.name, d.date, d.question, i])} p={p} d={d} />
         ))}
         {!visible.length && (filter === 'Handled' || !(sent.length + active.length)) && (
-          <p>No items here yet.</p>
+          <p className="context">No items here yet.</p>
         )}
       </>
     )
@@ -176,8 +183,8 @@ export function Home({ lists, project, selected, offer }: Scope & { lists: Lists
       </div>
       {open.length > 0 && (
         <>
-          {offer}
           {messages(open)}
+          {offer}
         </>
       )}
       {confirm.length > 0 && (
@@ -247,10 +254,7 @@ function HistoryRow({ p, d }: { p: Project; d: RecordItem }) {
   }
   return (
     <div className="receipt">
-      <small>
-        <ProjectIcon project={p} />
-        {p.title} · {authorOf(d)} · {d.applied ? 'Applied' : 'Awaiting application'}
-      </small>
+      <Heading title={p.title} project={p} />
       <h3>{d.question}</h3>
       <p>{d.answer}</p>
       {d.blocks?.map(({ id }) => {
@@ -271,7 +275,14 @@ function HistoryRow({ p, d }: { p: Project; d: RecordItem }) {
           )
         )
       })}
-      <small>Asked {decisionTime(d.date).toLocaleDateString()}</small>
+      <small>
+        {authorOf(d)} · {d.applied ? 'Applied' : 'Awaiting application'} · Asked{' '}
+        {decisionTime(d.date).toLocaleDateString(undefined, {
+          month: 'short',
+          day: 'numeric',
+          year: 'numeric',
+        })}
+      </small>
       {d.reopen &&
         (copy === 'manual' ? (
           <textarea

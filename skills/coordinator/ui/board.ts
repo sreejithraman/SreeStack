@@ -19,6 +19,7 @@ import type { Entry, Project, Submit } from './types'
 const desktop = matchMedia('(min-width:1080px)')
 let state = {
   pages: [] as Project[],
+  loaded: false,
   busy: false,
   notice: '',
   error: false,
@@ -171,7 +172,7 @@ export async function load(force = false) {
       }
     }
     recordActivity(state.pages, next)
-    update({ pages: next, offline: false, deferred: false, changed: new Set<string>() })
+    update({ pages: next, loaded: true, offline: false, deferred: false, changed: new Set<string>() })
   } catch {
     if (request === current && !state.busy) update({ offline: true })
   } finally {

@@ -952,6 +952,51 @@ class PrivateInboxTests(CommandCenterCase):
         self.assertIn('Ship?',page.text())
         self.assertIn('Release',page.text())
 
+    def test_long_project_name_keeps_the_app_bar_on_one_line(self):
+        page = self.open_page((371, 760), """
+          window.fetch=async()=>({ok:true,json:async()=>['one','two'].map(name=>({name,decisions:[],work:[],
+            title:'Reader 1.3.0 design implementation',thread:'t3-thread://v2/env/chief'}))})
+        """)
+        page.run("location.hash='#work?project=one'")
+        for width in (371, 320):
+            page.set_viewport((width, 760))
+            self.assertLessEqual(page.run("document.querySelector('header').offsetHeight"), 60)
+            self.assertTrue(page.run("document.body.scrollWidth<=innerWidth"))
+            self.assertTrue(page.run("""[...document.querySelectorAll('#scope>button,#tools button,#tools a')]
+              .every(e=>{const r=e.getBoundingClientRect();return r.left>=0 && r.right<=innerWidth && r.height>=44 && r.height<=60})"""))
+        self.assertEqual(page.run("document.querySelector('#tools .thread-link').getAttribute('aria-label')"), 'Open coordinator')
+
+    def test_work_names_what_holds_an_item_instead_of_its_stage(self):
+        page = self.open_page((371, 760), """
+          window.fetch=async()=>({ok:true,json:async()=>[{name:'one',title:'Atlas',decisions:[],work:[
+            {id:'a',title:'Keys',state:'building',blocked:'No device'},
+            {id:'b',title:'Sync',state:'building',blockedBy:['a']},
+            {id:'c',title:'Map',state:'in-review'}]}]})
+        """)
+        page.click('#views a[href="#work"]')
+        self.assertEqual(page.run("""Object.fromEntries([...document.querySelectorAll('.outcome')]
+          .map(o=>[o.querySelector('h3').innerText,o.querySelector('.state').innerText]))"""),
+                         {'Keys': 'Blocked', 'Sync': 'Waiting', 'Map': 'In review'})
+
+    def test_long_next_step_opens_from_two_lines(self):
+        page = self.open_page((371, 760), """
+          const next='The faster tests go in first, then remote sync. '.repeat(6)
+          window.fetch=async()=>({ok:true,json:async()=>[
+            {name:'one',title:'Atlas',decisions:[],work:[],next},
+            {name:'two',title:'Short',decisions:[],work:[],next:'Ship it.'}]})
+        """)
+        until = "new Promise((ok,no)=>{const t=Date.now();(function f(){%s?ok():Date.now()-t>3000?no(Error('timeout')):setTimeout(f,20)})()})"
+        page.run("location.hash='#progress?project=one'")
+        page.run(until % "document.querySelector('.next button')")
+        height = "document.querySelector('.next p').clientHeight"
+        closed = page.run(height)
+        page.click('.next button')
+        page.run(until % "document.querySelector('.next button').getAttribute('aria-expanded')==='true'")
+        self.assertGreater(page.run(height), closed * 2)
+        page.run("location.hash='#progress?project=two'")
+        page.run(until % "document.querySelector('.next p')?.textContent==='Ship it.'")
+        self.assertFalse(page.run("!!document.querySelector('.next button')"))
+
     def test_working_excludes_held_and_blocked_work(self):
         page = self.open_page(DESKTOP, """
           const work=[{active:true},{held:true},{blocked:'Missing input'},{active:false}].map((flags,i)=>
@@ -2053,7 +2098,7 @@ class PrivateInboxTests(CommandCenterCase):
               options:[{label:'Delete',effect:'Removes local copies',reversible:false}],
               recommendation:'Verify the backup first',replies:[]}]}]})
         """)
-        self.assertIn('Restore untested', page.text())
+        self.assertNotIn('Restore untested', page.text())
         self.assertIn('Verify the backup first', page.text())
         self.assertFalse(page.run("!!document.querySelector('article,select,details[open]')"))
         page.click('.message')

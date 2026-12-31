@@ -1,10 +1,11 @@
 import { ThreadLink, threadLink } from './identity'
-import { Fragment, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { Batch, Decision, Item, Project, Submit, Work } from './types'
 import {
   answerFor,
   Breakdown,
   Callout,
+  Due,
   complete,
   Control,
   Evidence,
@@ -15,6 +16,7 @@ import {
   optionMedia,
   State,
   syncTime,
+  workLabel,
   workRole,
 } from './shared'
 
@@ -222,7 +224,7 @@ export function DecisionView({ p, d, submit, later }: Context & { d: Decision; l
   const [lead, ...background] = d.context ?? []
   const summary = lead || (!d.media?.length && p.goal)
   const attached = new Set(d.options?.map((option) => optionMedia(d, option)))
-  const notes = [...new Set([...background, p.goal])].filter((text) => text !== summary)
+  const notes = [...new Set(background)].filter((text) => text !== summary)
   const gates = d.blocks?.map((b) =>
     [p.work.find((w) => w.id === b.id)?.title || b.id, b.phase].filter(Boolean).join(' · ')
   )
@@ -230,25 +232,32 @@ export function DecisionView({ p, d, submit, later }: Context & { d: Decision; l
     <>
       <Heading title={p.title} project={p} />
       <h2>{d.question}</h2>
-      {d.dueAt && <p className="meta">Due {new Date(d.dueAt).toLocaleString()}</p>}
-      {threadLink(d.sourceThread ?? d.source) ? (
-        <ThreadLink source={d.sourceThread ?? d.source} label="Open original conversation" />
-      ) : (
-        <ThreadLink source={p.thread} label="Open coordinator" />
-      )}
+      <div className="facts">
+        {d.dueAt && <Due at={d.dueAt} />}
+        {threadLink(d.sourceThread ?? d.source) ? (
+          <ThreadLink source={d.sourceThread ?? d.source} label="Open original conversation" />
+        ) : (
+          <ThreadLink source={p.thread} label="Open coordinator" />
+        )}
+      </div>
       {summary && <p className="context">{summary}</p>}
       <Evidence item={{ ...d, media: d.media?.filter((m) => !attached.has(m)) }} />
       <More item={d} notes={notes} inline />
-      <Callout title="What this blocks" text={gates?.join('\n')} />
       <Callout title="Recommendation" text={d.recommendation} />
-      <Callout title="While you decide" text={d.meanwhile} />
-      <p className="pending">
-        {d.escalation ? 'Confirm this action in T3.' : 'Confirm reserved actions in T3.'}
-      </p>
+      {d.escalation && <p className="pending">Confirm this action in T3.</p>}
       <Respond p={p} item={d} submit={submit} later={later} />
+      <div className="background">
+        <Callout title="What this blocks" text={gates?.join('\n')} />
+        <Callout title="While you decide" text={d.meanwhile} />
+        <Callout title="Project goal" text={p.goal !== summary && p.goal} />
+        {!d.escalation && <small>Confirm reserved actions in T3.</small>}
+      </div>
     </>
   )
 }
+
+const waitingOn = (p: Project, w: Work) =>
+  'Waiting on ' + w.blockedBy?.map((id) => p.work.find((x) => x.id === id)?.title || id).join(', ')
 
 function WorkDetails({ p, w, submit, review = false }: Context & { w: Work; review?: boolean }) {
   return (
@@ -267,7 +276,7 @@ function WorkDetails({ p, w, submit, review = false }: Context & { w: Work; revi
       )}
       {w.description && <p className="context">{w.description}</p>}
       {(w.blocked || !!w.blockedBy?.length) && (
-        <p className="reply">{w.blocked || 'Waiting on ' + w.blockedBy?.join(', ')}</p>
+        <p className={w.blocked ? 'reason blocked' : 'reason'}>{w.blocked || waitingOn(p, w)}</p>
       )}
       <ReviewEvidence work={w} />
       <ThreadLink source={w.activity?.thread} />
@@ -281,12 +290,17 @@ export function BatchReview({ p, batch, submit }: Context & { batch: Batch }) {
   return (
     <>
       {repo && repo !== p.title && <Heading title={p.title} project={p} />}
-      <h2>{batch.title}</h2>
-      {batch.items.length > 1 && (
-        <button className="primary" data-batch="" onClick={() => submit(p, 'seen', batch.items)}>
-          Mark all reviewed
-        </button>
-      )}
+      <h2>{repo || p.title}</h2>
+      <div className="row">
+        <p className="context">
+          {batch.items.length} finished {batch.items.length === 1 ? 'change' : 'changes'}
+        </p>
+        {batch.items.length > 1 && (
+          <button className="secondary" data-batch="" onClick={() => submit(p, 'seen', batch.items)}>
+            Mark all reviewed
+          </button>
+        )}
+      </div>
       {batch.items.map((w) => (
         <WorkDetails key={w.key} p={p} w={w} submit={submit} review />
       ))}
@@ -294,52 +308,78 @@ export function BatchReview({ p, batch, submit }: Context & { batch: Batch }) {
   )
 }
 
-const groups = {
-  decision: 'Needs you',
-  blocked: 'Blocked',
-  active: 'In progress',
-  waiting: 'Waiting',
-  shared: 'Previews',
-  finished: 'Completed',
+const order = ['decision', 'blocked', 'active', 'shared', 'waiting']
+
+function Outcomes({ rows, ...context }: Context & { rows: Work[] }) {
+  return (
+    <div className="list">
+      {rows.map((w) => {
+        const reason = w.blocked || (w.blockedBy?.length ? waitingOn(context.p, w) : '')
+        return (
+          <details key={w.key ?? w.id}>
+            <summary>
+              <span>
+                <b>{w.title}</b>
+                {reason && <small>{reason}</small>}
+              </span>
+              {!complete(w) && <State role={workRole(w)} text={workLabel(w)} />}
+              <Icon name="right" />
+            </summary>
+            <WorkDetails {...context} w={w} />
+          </details>
+        )
+      })}
+    </div>
+  )
+}
+
+function Next({ text }: { text?: string }) {
+  const body = useRef<HTMLParagraphElement>(null)
+  const [open, setOpen] = useState(false)
+  const [long, setLong] = useState(false)
+  useLayoutEffect(() => {
+    const p = body.current
+    if (!p || open) return
+    const measure = () => setLong(p.scrollHeight > p.clientHeight + 1)
+    const observer = new ResizeObserver(measure)
+    measure()
+    observer.observe(p)
+    return () => observer.disconnect()
+  }, [text, open])
+  if (!text) return null
+  return (
+    <div className="callout next">
+      <strong>Next</strong>
+      <p ref={body} className={open ? undefined : 'preview'}>
+        {text}
+      </p>
+      {long && (
+        <button className="quiet-link" aria-expanded={open} onClick={() => setOpen(!open)}>
+          {open ? 'Show less' : 'Read more'}
+        </button>
+      )}
+    </div>
+  )
 }
 
 export function Progress({ p, submit }: Context) {
   const included = p.work.filter((w) => w.state !== 'scrapped')
-  const synced = <time key="synced">{syncTime(p)}</time>
+  const open = order.flatMap((role) => included.filter((w) => workRole(w) === role))
+  const finished = included.filter(complete)
   return (
     <>
       <div className="overview">
         {included.length ? <Breakdown p={p} /> : <p className="context">No work items yet</p>}
       </div>
-      <Callout title="Next" text={p.next} />
-      {Object.entries(groups).map(([role, group]) => {
-        const rows = included.filter((w) => workRole(w) === role)
-        if (!rows.length) return null
-        return (
-          <Fragment key={role}>
-            <p className="eyebrow">{group}</p>
-            {rows.map((w) => {
-              const showState =
-                role === 'active' ||
-                (role === 'waiting' && !w.blockedBy?.length && ['planned', 'unknown'].includes(w.state))
-              const label = showState
-                ? w.state.charAt(0).toUpperCase() + w.state.slice(1).replaceAll('-', ' ')
-                : undefined
-              return (
-                <details key={w.key ?? w.id}>
-                  <summary>
-                    <State role={workRole(w)} text={label} />
-                    <span>{w.title}</span>
-                    <Icon name="right" />
-                  </summary>
-                  <WorkDetails p={p} w={w} submit={submit} />
-                </details>
-              )
-            })}
-          </Fragment>
-        )
-      })}
-      <More item={p} notes={[p.goal, synced]} />
+      <Next key={p.name} text={p.next} />
+      {open.length > 0 && <Outcomes p={p} rows={open} submit={submit} />}
+      {finished.length > 0 && (
+        <details className="saved">
+          <summary>Completed · {finished.length}</summary>
+          <Outcomes p={p} rows={finished} submit={submit} />
+        </details>
+      )}
+      <More item={p} notes={[p.goal, <time key="synced">{syncTime(p)}</time>]} />
     </>
   )
 }
