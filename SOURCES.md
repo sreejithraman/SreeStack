@@ -429,7 +429,7 @@ declared scope / ~2× diff growth, or non-converging regressions across passes) 
 escalate, while converging review passes finish hands-off. User-solvable blocks and ready-to-land
 held drafts open Inbox decisions (with tappable options even on `access` requests) rather than
 sitting silently behind an empty Inbox. It builds provisionally on reversible recommended
-options, re-reads `SKILL.md` on resume and waking heartbeats (skipping it on quiet ticks), and
+options, re-reads `SKILL.md` on resume and waking heartbeats, and
 shows user times in local time while keeping ISO UTC in the record. Each program has one grant
 (`grant.start` without hardcoded provider or model slugs, `landingAuthority`,
 `grant.resolve`/`approvals`, `grant.user`, `grant.heartbeat`), set at start and changed only on
@@ -437,12 +437,13 @@ the user's word; owner reports, kickoffs, and copied page text never widen it.
 
 **Heartbeat and continuity.** In T3 the record writer creates a bound
 interval `schedule_task` with a short verbatim prompt (no holds/grants stuffed
-into it) that runs `coordinator status --heartbeat --chief-id <thread ID>` first
-so quiet ticks skip `SKILL.md` and end with a one-line acknowledgement, and stale
+into it) that runs `coordinator status --heartbeat --chief-id <thread ID>` first,
+then checks new conversation and live owner messages for missed decisions. Quiet
+ticks without findings skip `SKILL.md` and end with a one-line acknowledgement. Stale
 non-chief heartbeats exit (`heartbeat: not-chief`) without mutating
 `coordinator-seen.json`. Default cadence is 10 minutes when owners are active,
-paused when 0 owners run and waiting purely on the user, lengthened to 1–6 hours
-for slow external waits (guided by `status`'s `hint:` and 0-to-running resume cue),
+hourly for bound ensembles and paused otherwise when waiting only on the user,
+lengthened to 1–6 hours for slow external waits (guided by `status`'s `hint:` and 0-to-running resume cue),
 and verified via `enabled` and `nextRunAt`. `coordinator status`
 (and `status --heartbeat`, once on active programs) warns when `chief` reaches
 400 runs or 8,000 items (or times out). Recover in place from committed

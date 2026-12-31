@@ -55,14 +55,30 @@ Triage every incoming owner ask (`coordinator report` ingests asks as `untriaged
    options, 1 recommended option with `recommendation`, explicit `reversible` booleans on every
    option, and `meanwhile` (fill missing options/fields with `escalate` flags or bounce first).
 
-Never use a blocking question tool for a program decision unless the user is in a live back-and-forth
-with you.
+## Chat decisions
+
+Keep request clarification and live design exploration in chat. When the program
+needs a user choice or approval under Triage, put it in the Inbox even during
+live discussion. Only use a blocking question tool in live back-and-forth.
+
+For a new decision, send Operations the question, options, recommendation and
+pictures for visual choices from the pinned conversation first. Ask in chat
+in the same turn without waiting for a reply or an Inbox slot. Forward chat
+answers immediately with the user's source message. A chief talking directly
+to the user posts and asks in the same pass. Only say a card is in the Inbox
+after verifying it.
+
+Before posting, the chief checks for later replies and matches decisions by
+substance across threads. For a missing decision, apply Triage and use
+[the hand edit](program-state.md#rare-hand-edits) for a chief-authored card.
+If already answered, verify and record the answer without asking again.
 
 ## Inbox items
 
-Keep open Inbox items at or below **5** (`status` flags an `inbox cap` attention item above 5;
-resolve routine asks, bounce incomplete ones, and batch non-blocking picks rather than trickling
-cards). When revising an untriaged, open, or bounced single-outcome ask from its own report, have the owner
+At **5** open items (`status` flags `inbox cap`), defer only optional, non-blocking
+picks not yet asked in chat.
+
+When revising an untriaged, open, or bounced single-outcome ask from its own report, have the owner
 submit a new ID with `supersedes: "<prior ID>"` so the old card withdraws atomically (clearing any
 bounce `hold` and preserving its phase if omitted) instead of reusing a bounced ID or churning
 duplicate cards; shared, coordinator-authored, or user-reopened gates stay with the coordinator. Each open decision asks **one** question
@@ -115,8 +131,14 @@ Questions and post-completion feedback never grant authority.
   revision; mismatched open items ask again, and a verified reopen prompt on a settled decision
   directs `coordinator reopen`.
 
-After `answer`, `resolve`, or `bounce`, update affected owners, dependencies, and landing releases,
-then run `coordinator applied`. For a dead-base scrap-or-rebase answer, record the answer and work transition
+After `answer`, `resolve`, or `bounce`, update dependencies, landing releases, and the asking
+worker and affected owners under [owner messaging](owners.md#message-an-owner).
+For a pending T3 request, recheck the thread, request ID and options. Once every question is
+answered, resolved or bounced, respond once with `t3_pending_request` (`action: "respond"`),
+labeling any answer that is yours, not the user's. Until then message the thread with each
+settled answer and leave the request open. Run `coordinator applied` after routing each one.
+
+For a dead-base scrap-or-rebase answer, record the answer and work transition
 together with `coordinator work --id <W> --scrap|--rebase-onto <branch> --decision <ID> --option <N> --answer-source "<msg>"`.
 Withdraw obsolete decisions with `coordinator withdraw`.
 

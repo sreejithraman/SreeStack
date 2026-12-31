@@ -44,12 +44,18 @@ thread with delegated owners.
 ## Operations
 
 You are the only writer and run the coordinator program loop. In that loop and
-the owner kickoff, “coordinator” and `chief` refer to Operations. Own all workers,
+the owner kickoff, “coordinator” and `chief` refer to Operations. Oversee all workers and own
 PR watches, reports, heartbeat tasks and inbox submissions. Give owners only
 your route for reports and decisions. Name [related owners](owners.md#related-owners)
 at kickoff or adoption. Keep dependent work in the same record. Resolve routine questions
 under the grant. Never start a nested ensemble or forward a worker transcript,
 heartbeat or acknowledgement to the pinned conversation.
+
+For work assigned to the pinned conversation, add the row with
+`--blocked "Pinned conversation is starting this"`. On receipt of the owner
+link, adopt with `start --mode adopted`, then `work --clear-blocked`. If no link
+arrives by the next check, read the conversation and reconcile who started.
+Never launch a second owner.
 
 For a usable milestone or unexpected material risk that the automatic rules
 below miss, first commit the evidence and impact to the relevant work row.
@@ -95,14 +101,28 @@ heartbeat and settle only after confirmation and an empty delivery queue.
 
 ## Conversation
 
-Read committed `HEAD:program.json` for context. Answer the user here. Forward
-only actionable directions with the user's source to the current Operations
-thread. Leave all record writes, owner contact and routine checks there.
+Keep the record path and this section's location in handoffs. If lost, use
+`coordinator programs --json` and match this thread ID to `coordinator` in
+`.git/coordinator-updates.json` in each candidate `state` file's directory.
+Read `chief` from committed `HEAD:program.json`. Answer here and use
+[coordinator forwarding](coordinator-move.md#check-the-coordinator) immediately,
+even with a paused heartbeat.
+
+- Send new work and directions with the user's source message before starting
+  or delegating anything. Operations records and dispatches the work. If the
+  user explicitly assigns it here, tell Operations to record it without
+  dispatching, then start without waiting. Send the owner's link (your own
+  for work you handle yourself). Give separate owners the standard kickoff
+  with reports directly to Operations. Send your own results and relay only
+  your delegated children's results.
+- Follow [chat decisions](decisions.md#chat-decisions) for questions and answers.
 
 On an automation wake, run `coordinator updates read` as prompted. Verify each returned
 ID against HEAD and the linked evidence. Check recent conversation for anything
-already shared. Draft one short update with the outcome, why it matters and the
-next step. Link the relevant inbox item, screenshot or recording when available.
+already shared. Skip unchanged questions already asked here unless a new
+confirmation is required. For remaining items draft one short update with
+the outcome, why it matters and the next step. Link the relevant inbox item,
+screenshot or recording when available.
 For a confirmation event, run the receipt verification under hosting.md with
 its submission key. If it is current, ask the user to confirm the proposed
 choice here. Never act on the receipt as authorization. Skip stale proposals.

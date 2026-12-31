@@ -140,6 +140,12 @@ class Updates(unittest.TestCase):
         self.assertEqual(self.confirm(batch), "claim")
         self.assertEqual([e["kind"] for e in self.action("claim")["events"]], ["milestone"])
 
+    def test_bound_user_wait_keeps_hourly_heartbeat_after_delivery(self):
+        self.bind()
+        self.state["decisions"] = [question()]
+        self.commit()
+        self.assertIn("Check missed decisions before slowing to hourly", self.cli("status"))
+
     def test_stale_decision_is_filtered_and_chief_change_fails_closed(self):
         self.bind()
         self.state["decisions"] = [question()]

@@ -5,7 +5,9 @@
 Read the committed route and recent direction. Contact only the current owner when
 it needs to act and shared state alone is insufficient. Resolve unclear ownership
 before assigning overlapping work or using a shared resource. In an ensemble, send
-reports to Operations. Only the update automation wakes the pinned conversation.
+reports to Operations. Only the update automation wakes the pinned conversation,
+except for messages it must act on for work it owns. Leave its other prose
+answers in the record.
 
 For a persistent T3 thread use `t3_thread_send` with `mode: "auto"` for work needed
 now. Omit `freshContext` and `outputSchema` so a running turn can receive it. Check

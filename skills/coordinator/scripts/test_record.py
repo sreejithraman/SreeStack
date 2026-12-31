@@ -931,7 +931,7 @@ class VerdictCommandTests(RecordCase):
         self.assertEqual(self.heartbeat()[0], "wake", "the first tick has no digest to compare")
         tick, output = self.heartbeat()
         self.assertEqual(tick, "quiet")
-        self.assertIn("Skip SKILL.md and end the turn with a one-line acknowledgement (never empty text)", output)
+        self.assertIn("/references/lifecycle.md#missed-decisions first. Only with no findings, skip SKILL.md and end with a one-line acknowledgement.", output)
         self.serve(threads={"thread:A": {"status": "idle"}})
         tick, output = self.heartbeat()
         self.assertEqual(tick, "wake", "an owner that went idle while owing work")
@@ -944,7 +944,7 @@ class VerdictCommandTests(RecordCase):
         self.program.write(program([outcome("A", "planned")], [need("A-D1", "A", "start")]), "2026-11-15T13:00:00Z")
         self.serve(threads={})
         inbox_only = self.run_record("status", "--stale-hours", "1000000").stdout
-        self.assertIn("hint: 0 owners running (waiting purely on open Inbox); pause the heartbeat (enabled: false)", inbox_only)
+        self.assertIn("hint: 0 owners running (waiting purely on open Inbox); check missed decisions before pausing the heartbeat (enabled: false)", inbox_only)
 
         # Multi-outcome Inbox-only wait (B blockedBy A, A held by Inbox need) -> still pause.
         self.program.write(
@@ -952,7 +952,7 @@ class VerdictCommandTests(RecordCase):
             "2026-11-15T13:00:00Z",
         )
         chain_out = self.run_record("status", "--stale-hours", "1000000").stdout
-        self.assertIn("hint: 0 owners running (waiting purely on open Inbox); pause the heartbeat (enabled: false)", chain_out)
+        self.assertIn("hint: 0 owners running (waiting purely on open Inbox); check missed decisions before pausing the heartbeat (enabled: false)", chain_out)
 
         # Dependency on a stopped non-land PR (even alongside an Inbox need) -> adjust cadence, not Inbox-only pause.
         self.program.write(
