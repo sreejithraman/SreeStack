@@ -277,15 +277,19 @@ export function optionMedia(d: Decision, option: Option) {
 
 export const deliveryLabel = (sent: boolean) => (sent ? 'Delivered to T3' : 'Saved · waiting for delivery')
 export const answerFor = (d: Decision) => d.replies?.findLast((reply) => reply.action === 'answer')
-export function confirmsInT3(d: Decision) {
-  if (d.blocks?.some((b) => b.phase === 'landing')) return true
-  if (!d.escalation) return false
-  if (d.escalation.class !== 'product') return true
+export function confirmationFor(d: Decision) {
+  if (d.blocks?.some((b) => b.phase === 'landing')) return 'required'
+  if (!d.escalation) return 'none'
+  if (d.escalation.class !== 'product' || !d.options?.length) return 'required'
   const answer = answerFor(d)
-  if (!answer) return !d.options?.length || !d.options.every((o) => o.reversible)
-  const picks = d.options?.filter((o) => o.label === answer.text) ?? []
-  return picks.length !== 1 || !picks[0].reversible
+  if (answer) {
+    const picks = d.options.filter((o) => o.label === answer.text)
+    return picks.length === 1 && picks[0].reversible ? 'none' : 'required'
+  }
+  if (d.options.every((o) => o.reversible)) return 'none'
+  return d.options.some((o) => o.reversible) ? 'some' : 'required'
 }
+export const confirmsInT3 = (d: Decision) => confirmationFor(d) !== 'none'
 export const needsUser = (d: Decision) => {
   const answer = answerFor(d)
   return !answer || !!(answer.sent && confirmsInT3(d))
@@ -436,13 +440,13 @@ const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1).
 const holdLabel = (decisions: Decision[]) => (decisions.some(needsUser) ? roles.decision.label : 'On hold')
 
 export function workLabel(p: Project, w: Work) {
+  if (w.state === 'scrapped') return 'Scrapped'
+  if (w.state === 'landed') return 'Merged'
   const role = workRole(w)
   if (role === 'decision') return holdLabel(p.decisions.filter((d) => d.blocks?.some((b) => b.id === w.id)))
-  if (role === 'waiting' && (w.blockedBy?.length || w.state !== 'unknown')) return roles.waiting.label
-  if (role === 'blocked' || role === 'shared') return roles[role].label
-  if (w.state === 'landed') return 'Merged'
-  if (w.state === 'done') return roles.finished.label
-  return sentence(w.state)
+  if (role === 'active' || (role === 'waiting' && w.state === 'unknown' && !w.blockedBy?.length))
+    return sentence(w.state)
+  return roles[role].label
 }
 
 export function State({ role, text }: { role: string; text?: string }) {

@@ -312,6 +312,10 @@ priv fn dash_batch(rows: Vec<str>, state: str) -> str {
     out
 }
 
+priv fn dash_phase_label(phase: str) -> str {
+    if phase == "landing" { "merge" } else { phase.clone() }
+}
+
 priv fn dash_decision_label(row: str) -> str {
     let status = txt(row,"status")
     let kind = if status == "open" && txt(row,"weight") == "quick" { "quick" } else { status.clone() }
@@ -325,7 +329,7 @@ priv fn dash_decision_label(row: str) -> str {
         out.push("<span class=\"asked\">${dash_icon("asked")}<span>Asked ${dash_time(txt(row,"date"),"relative")}</span></span>")
     }
     let blocked: Vec<str> = []
-    for entry in items(get(row,"blocks")) { blocked.push("${txt(entry,"id")} ${txt(entry,"phase")}") }
+    for entry in items(get(row,"blocks")) { blocked.push("${txt(entry,"id")} ${dash_phase_label(txt(entry,"phase"))}") }
     if !blocked.is_empty() {
         let action = if status == "open" { "Blocks" } else { "Affected" }
         out.push("<span>$action ${esc(std.text.join(blocked,", "))}</span>")
@@ -592,7 +596,7 @@ priv fn dash_blockers(row: str, state: str, owners: Map<str,str>, rows: Map<str,
         }
         if label == "" { continue }
         let phase = txt(block,"phase")
-        let reason = dash_reason("$label · blocks $phase",txt(d,"id"),txt(d,"question"))
+        let reason = dash_reason("$label · blocks ${dash_phase_label(phase)}",txt(d,"id"),txt(d,"question"))
         if dash_halts(phase) { reasons.stops.push(reason) } else { reasons.waits.push(reason) }
     }
     for dep in items(get(row,"blockedBy")) {

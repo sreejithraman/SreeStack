@@ -137,7 +137,7 @@ export function recordActivity(before: Project[], after: Project[]) {
         title: p.title,
         work: w.title,
         usage: a && { ...a },
-        label: a?.state && !complete(w) ? a.state : w.state,
+        label: a?.state && !complete(w) ? a.state : workLabel(p, w),
         at: Date.parse(a?.at || a?.updatedAt || '') || (p.synced || 0) * 1000 || Date.now(),
       })
     }
@@ -186,8 +186,7 @@ function ActivityFeed({ projects, selected }: { projects: Project[]; selected: s
     .reverse()
   return (
     <>
-      <h2>Activity</h2>
-      <small>Updates since you opened this page</small>
+      <h2>Recent activity</h2>
       <div className="observations">
         {entries.map((item) => {
           const p = scope.get(item.name)!

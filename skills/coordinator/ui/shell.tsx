@@ -115,7 +115,7 @@ function Metrics({ projects, project }: { projects: Project[]; project?: Project
     ['running', 'Agents running', runningCount(projects), '#work'],
     [
       'blocked',
-      'Waiting or blocked',
+      'On hold or blocked',
       work.filter(
         (w) =>
           !complete(w) &&

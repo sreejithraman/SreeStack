@@ -730,7 +730,8 @@ class PageTests(unittest.TestCase):
     def test_halting_phases_block_work_and_later_phases_let_it_continue(self):
         html = render(self.state)
         self.assertEqual(badges(html, "W5"), ["shown"])
-        self.assertIn("Waiting for W5-T Decision · blocks landing", text_of(card(html, "W5")))
+        self.assertIn("Waiting for W5-T Decision · blocks merge", text_of(card(html, "W5")))
+        self.assertIn("Blocks W5 merge", text_of(html))
         decision(self.state, "W6-D1")["blocks"] = [{"id": "W6", "phase": "access"}, {"id": "W4", "phase": "start"}]
         html = render(self.state)
         self.assertEqual(badges(html, "W6"), ["building", "provisional", "blocked"])

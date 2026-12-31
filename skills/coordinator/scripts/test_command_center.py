@@ -910,7 +910,10 @@ class PrivateInboxTests(CommandCenterCase):
         page.run("projects[0].synced+=600;Coordinator.load()")
         self.assertEqual(page.run(count), '2')
         page.run("projects[0].work[0].state='done';Coordinator.load()")
-        self.assertIn('Agent 1 · done', page.run("inspector.innerText"))
+        self.assertIn('Agent 1 · Completed', page.run("inspector.innerText"))
+        page.run("projects[1].work[0].state='landed';Coordinator.load()")
+        self.assertIn('Agent 1 · Merged', page.run("inspector.innerText"))
+        self.assertIn('Agent 1 · Completed', page.run("inspector.innerText"))
 
     def test_agent_filter_survives_renumbering(self):
         page = self.open_page(DESKTOP, """
@@ -952,6 +955,15 @@ class PrivateInboxTests(CommandCenterCase):
         self.assertEqual(page.run("document.querySelector('#content h2').innerText"), 'Applied decisions')
         self.assertIn('Ship?',page.text())
         self.assertIn('Release',page.text())
+
+    def test_history_identifies_scrapped_work(self):
+        page = self.open_page(PHONE, """
+          window.fetch=async()=>({ok:true,json:async()=>[{name:'one',title:'Atlas',decisions:[],
+            work:[{id:'w',title:'Card',state:'scrapped'}],
+            history:[{date:'2025-01-01',question:'Keep it?',answer:'Scrap',applied:true,blocks:[{id:'w'}]}]}]})
+        """)
+        page.click('[aria-label="History"]')
+        self.assertEqual(page.run("document.querySelector('.decision-result strong').innerText"), 'Card · Scrapped')
 
     def test_long_project_name_keeps_the_app_bar_on_one_line(self):
         page = self.open_page((371, 760), """
@@ -1406,7 +1418,7 @@ class PrivateInboxTests(CommandCenterCase):
         self.assertEqual(page.run("document.querySelector('[data-metric=running] b').textContent"), "0")
         page.run("document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'2',bubbles:true}))")
         self.assertEqual(page.run('location.hash'), '#work?project=b')
-        self.assertTrue(page.run("document.querySelector('#inspector').innerText.includes('Activity')"))
+        self.assertEqual(page.run("document.querySelector('#inspector h2').innerText"), 'Recent activity')
         self.assertTrue(page.run("document.body.scrollWidth<=innerWidth"))
         page.set_viewport(PHONE)
         self.assertFalse(page.run("!!document.querySelector('#projects').offsetWidth"))
@@ -1532,7 +1544,7 @@ class PrivateInboxTests(CommandCenterCase):
         page.click('#views a[href="#topology"]')
         page.click('[aria-label="Show list"]')
         self.assertIn('Stacked on base', page.text())
-        self.assertIn("Built on unmerged work · Library", page.text())
+        self.assertIn("Depends on Library · provisional", page.text())
         self.assertNotIn("Obsolete", page.text())
         self.assertIn('Waiting for Library', page.text())
         page.click('.relation')
@@ -1782,7 +1794,7 @@ class PrivateInboxTests(CommandCenterCase):
         page.click('.accept-all')
         page.click('#recommendations .primary')
         self.assertEqual(page.run("picks[0].picks"), [['book','c']])
-        self.assertIn('Nothing saved', page.text())
+        self.assertIn('Nothing saved. Copy your draft before refreshing.', page.text())
         self.assertNotIn('Answered', page.text())
         self.assertNotIn('Answer received', page.text())
         self.assertNotIn('Answers received', page.text())
@@ -2119,6 +2131,31 @@ class PrivateInboxTests(CommandCenterCase):
         self.assertIn('Publish the sample', page.text())
         self.assertFalse(page.run("!!document.querySelector('.hero button')"))
 
+    def test_mixed_choices_warn_conditionally_then_follow_the_submitted_answer(self):
+        for pick, needs_confirmation in [('Keep', False), ('Replace', True)]:
+            with self.subTest(pick=pick):
+                page = self.open_page((371, 760), """
+                  const d={id:'q',key:'v1',question:'Keep the current layout?',escalation:{class:'product'},
+                    options:[{label:'Keep',reversible:true,recommended:true},{label:'Replace',reversible:false}]}
+                  window.confirm=()=>true
+                  window.fetch=async(path,req)=>{
+                    if(path==='/reply') d.replies=[{action:'answer',text:JSON.parse(req.body).text,sent:true}]
+                    return {ok:true,json:async()=>[{name:'one',title:'Photos',work:[],decisions:[structuredClone(d)]}]}
+                  }
+                """)
+                page.click('.message')
+                if pick == 'Replace':
+                    page.click('.choice:last-child label')
+                self.assertEqual(page.run("document.querySelector('.actions .primary').innerText"), pick)
+                self.assertIn('Some choices need confirmation in T3. Others can take effect without it.', page.text())
+                self.assertNotIn('only after you confirm', page.text())
+                page.click('.actions .primary')
+                self.assertEqual(page.run("document.querySelector('.hero h2').innerText"),
+                                 'Confirm your answer' if needs_confirmation else 'Answer received')
+                page.click('.message')
+                self.assertNotIn('Some choices', page.text())
+                self.assertEqual('only after you confirm' in page.text(), needs_confirmation)
+
     def test_two_delivered_design_answers_require_no_follow_up(self):
         page = self.open_page((320, 740), """
           const decisions=['Layout','Color'].map(id=>({id,key:id,question:id+'?',escalation:{class:'product'},
@@ -2197,6 +2234,7 @@ class PrivateInboxTests(CommandCenterCase):
         self.assertEqual(page.run("[...document.querySelectorAll('.drill')].map(r=>[r.querySelector('.state').innerText,r.querySelector('.summary').innerText])"),
                          [['In progress', 'Ship it.'], ['Blocked', 'Start failed · Could not start.'],
                           ['On hold', 'No device'], ['On hold', 'Start failed']])
+        self.assertEqual(page.run("document.querySelector('[data-metric=blocked] span').innerText"), 'On hold or blocked')
         self.assertEqual(page.run("document.querySelector('[data-metric=blocked] b').innerText"), '3')
         page.click('#views a[href="#work"]')
         self.assertEqual(page.run("[...document.querySelectorAll('.reason.blocked')].map(e=>e.innerText).sort()"),

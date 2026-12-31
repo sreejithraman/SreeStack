@@ -225,7 +225,7 @@ function topology(projects: Project[], mode: Mode, interactive: boolean, vertica
       for (const id of to.w.blockedBy ?? [])
         link(ids.get(id), 'wait', 'Waiting for ' + (ids.get(id)?.w.title || id))
       for (const id of to.w.provisionalOn ?? [])
-        link(ids.get(id), 'trial', 'Built on unmerged work · ' + (ids.get(id)?.w.title || id))
+        link(ids.get(id), 'trial', 'Depends on ' + (ids.get(id)?.w.title || id) + ' · provisional')
       for (const layer of to.w.layers ?? []) {
         if (layer.stackedOn)
           link(layers.get(layer.stackedOn), 'stack', 'Stacked on ' + layer.stackedOn, layer)

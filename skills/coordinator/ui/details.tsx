@@ -8,7 +8,7 @@ import {
   Due,
   deliveryLabel,
   complete,
-  confirmsInT3,
+  confirmationFor,
   Control,
   Evidence,
   ReviewEvidence,
@@ -232,7 +232,7 @@ export function DecisionView({ p, d, submit, later }: Context & { d: Decision; l
   const attached = new Set(d.options?.map((option) => optionMedia(d, option)))
   const notes = [...new Set(background)].filter((text) => text !== summary)
   const answered = !!answerFor(d)
-  const needsConfirmation = confirmsInT3(d)
+  const confirmation = confirmationFor(d)
   const gates = d.blocks?.map((b) =>
     [p.work.find((w) => w.id === b.id)?.title || b.id, b.phase === 'landing' ? 'merge' : b.phase]
       .filter(Boolean)
@@ -254,15 +254,19 @@ export function DecisionView({ p, d, submit, later }: Context & { d: Decision; l
       <Evidence item={{ ...d, media: d.media?.filter((m) => !attached.has(m)) }} />
       <More item={d} notes={notes} inline />
       <Callout title="Recommendation" text={d.recommendation} />
-      {needsConfirmation && (
-        <p className="pending">Your answer takes effect only after you confirm it in the T3 conversation.</p>
+      {confirmation !== 'none' && (
+        <p className="pending">
+          {confirmation === 'some'
+            ? 'Some choices need confirmation in T3. Others can take effect without it.'
+            : 'Your answer takes effect only after you confirm it in the T3 conversation.'}
+        </p>
       )}
       <Respond p={p} item={d} submit={submit} later={later} />
       <div className="background">
         <Callout title="What depends on this" text={gates?.join('\n')} />
         <Callout title={answered ? 'Meanwhile' : 'While you decide'} text={d.meanwhile} />
         <Callout title="Project goal" text={p.goal !== summary && p.goal} />
-        {!needsConfirmation && (
+        {confirmation === 'none' && (
           <small>
             {answered && 'No action needed now. '}The coordinator will ask if anything else comes up.
           </small>
