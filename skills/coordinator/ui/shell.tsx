@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Ago, complete, Control, Icon, needsUser } from './shared'
+import { Ago, complete, Control, Icon, needsUser, workRole } from './shared'
 import { ProjectIcon, ThreadLink } from './identity'
 import { activeAgents, runningCount, usd } from './work'
 import { reviewRows, stepReview } from './reviews'
@@ -116,7 +116,7 @@ function Metrics({ projects, project }: { projects: Project[]; project?: Project
     [
       'blocked',
       'Blocked',
-      work.filter((w) => !complete(w) && (w.blocked || w.held || w.blockedBy?.length)).length,
+      work.filter((w) => !complete(w) && (workRole(w) === 'blocked' || w.held || w.blockedBy?.length)).length,
       '#topology',
     ],
     ['reviews', 'Ready to review', reviewRows(projects).length, '#reviews'],

@@ -7,6 +7,7 @@ import {
   Callout,
   Due,
   complete,
+  confirmsInT3,
   Control,
   Evidence,
   ReviewEvidence,
@@ -245,13 +246,13 @@ export function DecisionView({ p, d, submit, later }: Context & { d: Decision; l
       <Evidence item={{ ...d, media: d.media?.filter((m) => !attached.has(m)) }} />
       <More item={d} notes={notes} inline />
       <Callout title="Recommendation" text={d.recommendation} />
-      {d.escalation && <p className="pending">Confirm this action in T3.</p>}
+      {confirmsInT3(d) && <p className="pending">Confirm this action in T3.</p>}
       <Respond p={p} item={d} submit={submit} later={later} />
       <div className="background">
         <Callout title="What this blocks" text={gates?.join('\n')} />
         <Callout title="While you decide" text={d.meanwhile} />
         <Callout title="Project goal" text={p.goal !== summary && p.goal} />
-        {!d.escalation && <small>Confirm reserved actions in T3.</small>}
+        {!confirmsInT3(d) && <small>If your answer needs confirming, the coordinator will ask you.</small>}
       </div>
     </>
   )
@@ -304,7 +305,7 @@ export function BatchReview({ p, batch, submit }: Context & { batch: Batch }) {
   )
 }
 
-const order = ['decision', 'blocked', 'active', 'shared', 'waiting']
+const order = ['decision', 'blocked', 'active', 'shared', 'waiting', 'planned']
 
 function Outcomes({ rows, ...context }: Context & { rows: Work[] }) {
   return (

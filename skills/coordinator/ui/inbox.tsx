@@ -87,7 +87,7 @@ export function Home({ lists, project, selected, offer }: Scope & { lists: Lists
     : confirm.length
       ? 'Confirm in T3'
       : sent.length
-        ? 'Waiting for T3'
+        ? 'Answered'
         : later.length
           ? 'No new decisions'
           : 'No decisions waiting'
@@ -204,7 +204,10 @@ export function Home({ lists, project, selected, offer }: Scope & { lists: Lists
         <>
           {sent.length > 0 && (
             <>
-              {(open.length > 0 || confirm.length > 0) && <h2 className="group">Waiting for T3</h2>}
+              {(open.length > 0 || confirm.length > 0) && <h2 className="group">Answered</h2>}
+              <p className="summary">
+                Nothing to do now. If an answer needs confirming, the coordinator will ask you.
+              </p>
               {messages(sent)}
             </>
           )}

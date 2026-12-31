@@ -14,7 +14,7 @@ import {
 } from './routes'
 import { BatchReview, DecisionView, Progress } from './details'
 import { Browse, Home } from './inbox'
-import { Ago, Icon, Control, Evidence, answerFor, optionMedia } from './shared'
+import { Ago, Icon, Control, Evidence, answerFor, confirmsInT3, optionMedia } from './shared'
 import { ProjectIcon } from './identity'
 import { Topology } from './graph'
 import { Shell } from './shell'
@@ -212,7 +212,7 @@ export function App() {
   const entry = detail ? lists.Inbox.find(matches) : undefined
   const batch = review ? (path === '#review' ? lists.Review[0] : lists.Review.find(matches)) : undefined
   const group = entry && queueName(entry)
-  const reserved = lists.Inbox.filter(({ d }) => d.escalation).length
+  const reserved = lists.Inbox.filter(({ d }) => confirmsInT3(d)).length
   const focused = path === '#confirm'
   const missing = pages.length > 0 && ((detail && !entry) || (review && !batch))
   useLayoutEffect(() => {

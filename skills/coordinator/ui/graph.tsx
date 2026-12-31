@@ -12,7 +12,7 @@ import {
 import { Fragment, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ModelIcon, ProjectIcon, ThreadLink } from './identity'
-import { ChangeLink, Icon, State, workLabel, workRole } from './shared'
+import { Blocker, ChangeLink, Icon, State, workLabel, workRole } from './shared'
 import type { Layer, Project, Work } from './types'
 import { agentKey, Gates } from './work'
 
@@ -261,7 +261,7 @@ function Relations({ card, jump, wide }: { card: Card; jump: Jump; wide: boolean
   const agent = w.activity?.agent
   return (
     <>
-      {w.blocked && <p className="reason blocked">{w.blocked}</p>}
+      <Blocker w={w} />
       <ThreadLink source={w.activity?.thread} />
       <Gates p={p} w={w} />
       {card.links

@@ -267,6 +267,7 @@ const groups: [string, string[]][] = [
   ['In progress', ['active']],
   ['Previews', ['shared']],
   ['Waiting', ['waiting']],
+  ['Planned', ['planned']],
   ['Completed', ['finished']],
 ]
 

@@ -98,7 +98,8 @@ export function Gallery() {
     review: 'Feedback on finished work',
     active: 'Work underway',
     finished: 'Counts toward completion',
-    waiting: 'Planned or paused',
+    waiting: 'Paused or waiting on other work',
+    planned: 'Not started yet',
     blocked: 'An obstacle needs attention',
   }
   return (
