@@ -30,6 +30,31 @@ def check_run(name="ci", status="COMPLETED", conclusion="SUCCESS", required=True
             "detailsUrl": f"https://ci/{name}", "isRequired": required}
 
 
+def ready_summary(pr_ids=("PR7",), **changes):
+    ref = {"id": "R", "associatedPullRequests": {"nodes": [{"id": p} for p in pr_ids]}}
+    return summary(id="PR7", headRef=ref, createdAt="2026-01-01T08:00:00Z", draftEvents={"nodes": [
+        {"__typename": "ConvertToDraftEvent", "createdAt": "2026-01-01T09:00:00Z"},
+        {"__typename": "ReadyForReviewEvent", "createdAt": "2026-01-01T09:10:00Z"},
+    ]}, **changes)
+
+
+def build(number, minute, conclusion, *, app="A", workflow="W", event="pull_request",
+          branch="R", head=HEAD, path=".github/workflows/build.yml", **changes):
+    return {
+        **check_run("test", conclusion=conclusion),
+        "detailsUrl": f"https://ci/build/{number}",
+        "completedAt": f"2026-01-01T09:{minute:02}:50Z",
+        "checkSuite": {
+            "app": {"id": app}, "commit": {"oid": head}, "branch": {"id": branch},
+            "workflowRun": {"workflow": {"id": workflow}, "event": event, "runNumber": number,
+                            "file": {"path": path, "repositoryFileUrl":
+                                     f"https://github.com/o/r/blob/{head}/{path}"},
+                            "createdAt": f"2026-01-01T09:{minute:02}:00Z"},
+        },
+        **changes,
+    }
+
+
 def status_context(state="SUCCESS", required=True, context="legacy"):
     return {"__typename": "StatusContext", "context": context, "state": state,
             "targetUrl": f"https://ci/{context}", "isRequired": required}
@@ -64,12 +89,13 @@ class FakeGitHub:
 
     def __init__(self, summaries=None, threads=(), comments=(), reviews=(), checks=(check_run(),),
                  review=review_status(), page_size=100, behind_by=0, thread_comments=(),
-                 workflows=False):
+                 workflows=False, workflow_text="jobs: {test: {runs-on: linux}}"):
         self.summaries = list(summaries or [summary()])
         self.threads, self.comments, self.reviews = list(threads), list(comments), list(reviews)
         self.checks, self.page_size = [*checks, *([review] if review else [])], page_size
         self.behind_by, self.thread_comments = behind_by, list(thread_comments)
         self.workflows, self.compared = workflows, []
+        self.workflow_text = workflow_text
 
     def pages(self, nodes):
         starts = range(0, len(nodes), self.page_size)
@@ -87,11 +113,19 @@ class FakeGitHub:
         return json.dumps(answers if "--paginate" in args else answers[:1])
 
     def answer(self, query):
+        if "... on Blob" in query:
+            blob = {"text": self.workflow_text, "isTruncated": False}
+            return [{"data": {"repository": {"object": blob}}}]
         if "object(expression" in query:
             found = {"id": "tree"} if self.workflows else None
             return [{"data": {"repository": {"object": found}}}]
         if "headRefOid" in query:
             current = self.summaries.pop(0) if len(self.summaries) > 1 else self.summaries[0]
+            if "draftEvents" in current:
+                events = current["draftEvents"]["nodes"]
+                if "BASE_REF_CHANGED_EVENT" not in query:
+                    events = [e for e in events if (e or {}).get("__typename") != "BaseRefChangedEvent"]
+                current = {**current, "draftEvents": {"nodes": events[-2:]}}
             selected = set(re.findall(r"\w+", query))
             return self.wrap([{key: value for key, value in current.items() if key in selected}])
         if "node(id" in query:
@@ -271,6 +305,118 @@ class Readiness(unittest.TestCase):
                 code, result = run(FakeGitHub(), "--head", other)
                 self.assertEqual(code, 2)
                 self.assertIn("the head moved", result["blockers"][0])
+
+
+class DraftChecks(unittest.TestCase):
+    def test_retargeting_during_or_after_draft_keeps_the_failure(self):
+        for changed_back in (False, True):
+            pr = ready_summary()
+            events = pr["draftEvents"]["nodes"]
+            events.insert(1, {"__typename": "BaseRefChangedEvent"})
+            if changed_back:
+                events.append({"__typename": "BaseRefChangedEvent"})
+            checks = [build(1, 1, "FAILURE"), build(2, 11, "SUCCESS")]
+            code, result = run(FakeGitHub([pr], checks=checks, page_size=1))
+            self.assertEqual((code, len(result["checks"])), (2, 2))
+
+    def test_jobs_that_trade_display_names_cannot_clear_each_others_failures(self):
+        workflow = """
+jobs:
+  linux:
+    name: ${{ github.event.pull_request.draft && 'test' || 'linux' }}
+  mac:
+    name: ${{ github.event.pull_request.draft && 'mac' || 'test' }}
+"""
+        checks = [build(1, 1, "FAILURE"), build(1, 1, "SKIPPED", name="mac"),
+                  build(2, 11, "SUCCESS"), build(2, 11, "SKIPPED", name="linux")]
+        code, result = run(FakeGitHub([ready_summary()], checks=checks, workflow_text=workflow,
+                                      page_size=1))
+        self.assertEqual((code, len(result["checks"])), (2, 4))
+
+    def test_missing_or_ambiguous_job_definition_preserves_failure(self):
+        checks = [build(1, 1, "FAILURE"), build(2, 11, "SUCCESS")]
+        for source in (None, "jobs: [", "jobs: {other: {}}", "jobs: {test: {}, alt: {name: test}}",
+                       "jobs: {test: {strategy: {matrix: {os: [linux, mac]}}}}",
+                       "jobs: {test: {uses: ./.github/workflows/shared.yml}}"):
+            with self.subTest(source=source):
+                code, result = run(FakeGitHub([ready_summary()], checks=checks,
+                                              workflow_text=source))
+                self.assertEqual((code, len(result["checks"])), (2, 2))
+
+    def test_both_runs_must_belong_to_a_branch_unique_to_this_pr(self):
+        for ids in ((), ("PR8",), ("PR7", "PR8")):
+            with self.subTest(ids=ids):
+                checks = [build(1, 1, "FAILURE"), build(2, 11, "SUCCESS")]
+                code, result = run(FakeGitHub([ready_summary(ids)], checks=checks))
+                self.assertEqual((code, len(result["checks"])), (2, 2))
+
+    def test_ready_build_replaces_failed_draft_test_across_pages_in_either_order(self):
+        draft, ready = build(1, 1, "FAILURE"), build(3, 11, "SUCCESS")
+        for checks in ([draft, ready], [ready, draft]):
+            with self.subTest(first=checks[0]["conclusion"]):
+                code, result = run(FakeGitHub([ready_summary()], checks=checks, page_size=1))
+                self.assertEqual((code, result["status"]), (0, "ready"))
+                self.assertEqual(result["checks"], [
+                    {"name": "test", "state": "pass", "required": True, "url": "https://ci/build/3"}
+                ])
+
+    def test_requires_a_known_draft_interval(self):
+        checks = [build(1, 1, "FAILURE"), build(2, 11, "SUCCESS")]
+        opened_draft = ready_summary()
+        opened_draft["draftEvents"]["nodes"].pop(0)
+        self.assertEqual(run(FakeGitHub([opened_draft], checks=checks))[0], 0)
+        ready = opened_draft["draftEvents"]["nodes"][0]
+        for events in ([], [None, ready], [ready, ready], [None]):
+            with self.subTest(events=events):
+                pr = summary(draftEvents={"nodes": events})
+                self.assertEqual(run(FakeGitHub([pr], checks=checks))[0], 2)
+
+    def test_other_jobs_and_missing_identity_cannot_clear_a_failure(self):
+        for change in ({"app": "B"}, {"workflow": "other"}, {"name": "other"},
+                       {"event": "push"}, {"branch": "other"}, {"head": "d" * 40},
+                       {"isRequired": False}, {"checkSuite": None}, {"workflow": None},
+                       {"app": None}, {"path": ".github/workflows/another.yml"}):
+            with self.subTest(change=change):
+                checks = [build(1, 1, "FAILURE"), build(2, 11, "SUCCESS", **change)]
+                code, result = run(FakeGitHub([ready_summary()], checks=checks))
+                self.assertEqual((code, len(result["checks"])), (2, 2))
+
+    def test_duplicate_names_in_one_run_make_the_pair_ambiguous(self):
+        for extra in (build(1, 1, "SUCCESS"), build(2, 11, "SUCCESS")):
+            checks = [build(1, 1, "FAILURE"), build(2, 11, "SUCCESS"), extra]
+            code, result = run(FakeGitHub([ready_summary()], checks=checks, page_size=1))
+            self.assertEqual((code, len(result["checks"])), (2, 3))
+
+    def test_only_a_later_success_can_replace_a_completed_draft_failure(self):
+        draft, ready = build(1, 1, "FAILURE"), build(2, 11, "SUCCESS")
+        for old, new in (
+                (draft, build(1, 11, "SUCCESS")), (draft, build(2, 10, "SUCCESS")),
+                (build(1, 0, "FAILURE"), ready), (build(1, 11, "FAILURE"), build(2, 12, "SUCCESS")),
+                (build(1, 1, "FAILURE", completedAt=None), ready),
+                (build(1, 1, "FAILURE", completedAt="2026-01-01T09:12:00Z"), ready),
+                (draft, build(2, 11, "SKIPPED")), (draft, build(2, 11, "NEUTRAL")),
+                (draft, build(2, 11, "FAILURE"))):
+            with self.subTest(old=old, new=new):
+                code, result = run(FakeGitHub([ready_summary()], checks=[old, new]))
+                self.assertEqual((code, len(result["checks"])), (2, 2))
+
+    def test_newer_pending_and_failed_jobs_stay_visible(self):
+        for new, state, code in ((build(2, 11, None, status="QUEUED"), "pending", 3),
+                                 (build(2, 11, "FAILURE"), "fail", 2)):
+            for old in (build(1, 1, "SUCCESS"), build(1, 1, "FAILURE")):
+                checks = [new, old]
+                actual, result = run(FakeGitHub([ready_summary()], checks=checks))
+                self.assertEqual(actual, code if old["conclusion"] == "SUCCESS" else 2)
+                self.assertEqual(result["checks"][0]["state"], state)
+
+    def test_supersession_leaves_review_provisional_and_other_failures_intact(self):
+        checks = [build(1, 1, "FAILURE"), build(2, 11, "SUCCESS"),
+                  status_context("FAILURE", context="test")]
+        pr = ready_summary(body=PROVISIONAL_BODY)
+        code, result = run(FakeGitHub([pr], checks=checks, review=None, page_size=1))
+        self.assertEqual((code, result["blockers"]), (2, [
+            pr_state.PROVISIONAL_BLOCKER, pr_state.REVIEW_BLOCKER,
+            "required check failed: test https://ci/test"]))
 
 
 class ReviewGate(unittest.TestCase):
