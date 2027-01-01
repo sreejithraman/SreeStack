@@ -1119,6 +1119,8 @@ pushes, posts the `review-fix-loop` commit status, and surfaces `Deferred` items
 to its caller.
 `scripts/pr_state.py` reads one head's checks, threads, comments, and reviews through every page,
 replacing hand-read readiness with `blockers`, `pending`, and `to_settle`.
+It drops a failed draft-time job once a run started after the PR became ready passes the same
+job on the same head, and keeps the failure when it can't prove the match or lacks PyYAML.
 It also gates on the head's `review-fix-loop` commit status context, kept apart from CI
 checks, including a same-named check run: anything but success blocks.
 The body guide uses Summary/Evidence/Merge Danger by default, defers to project

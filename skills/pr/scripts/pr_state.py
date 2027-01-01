@@ -25,6 +25,17 @@ query($owner: String!, $name: String!, $number: Int!) {
     pullRequest(number: $number) {
       number url state isDraft isInMergeQueue mergeable mergeStateStatus reviewDecision body
       headRefName headRefOid baseRefName
+      id createdAt
+      headRef { id associatedPullRequests(first: 2) { nodes { id } } }
+      draftEvents: timelineItems(last: 2, itemTypes: [
+        CONVERT_TO_DRAFT_EVENT, READY_FOR_REVIEW_EVENT, BASE_REF_CHANGED_EVENT
+      ]) {
+        nodes {
+          __typename
+          ... on ConvertToDraftEvent { createdAt }
+          ... on ReadyForReviewEvent { createdAt }
+        }
+      }
       baseRef { target { oid } }
       autoMergeRequest { enabledAt }
       mergeCommit { oid }
@@ -50,6 +61,14 @@ WORKFLOWS_QUERY = """
 query($owner: String!, $name: String!, $expression: String!) {
   repository(owner: $owner, name: $name) {
     object(expression: $expression) { id }
+  }
+}
+"""
+
+WORKFLOW_FILE_QUERY = """
+query($owner: String!, $name: String!, $expression: String!) {
+  repository(owner: $owner, name: $name) {
+    object(expression: $expression) { ... on Blob { text isTruncated } }
   }
 }
 """
@@ -126,7 +145,17 @@ query($owner: String!, $name: String!, $number: Int!, $endCursor: String) {
                 nodes {
                   __typename
                   ... on CheckRun {
-                    name status conclusion detailsUrl
+                    name status conclusion detailsUrl completedAt
+                    checkSuite {
+                      app { id }
+                      branch { id }
+                      commit { oid }
+                      workflowRun {
+                        workflow { id }
+                        file { path repositoryFileUrl }
+                        event runNumber createdAt
+                      }
+                    }
                     isRequired(pullRequestNumber: $number)
                   }
                   ... on StatusContext {
@@ -216,6 +245,82 @@ def is_review_record(node):
     return node["__typename"] == "StatusContext" and node["context"] == REVIEW_CONTEXT
 
 
+def static_job_names(gh, pr, head, path):
+    """A display name identifies a job only when the workflow fixes that mapping."""
+    try:
+        import yaml
+    except ImportError:
+        return []
+    pages = graphql_pages(gh, WORKFLOW_FILE_QUERY, owner=pr["owner"], name=pr["name"],
+                          expression=f"{head}:{path}")
+    blob = pages[0]["repository"]["object"]
+    if not blob or blob["isTruncated"] or not blob["text"]:
+        return []
+    try:
+        jobs = yaml.load(blob["text"], Loader=yaml.BaseLoader)["jobs"]
+    except (yaml.YAMLError, KeyError, TypeError, RecursionError):
+        return []
+    if not isinstance(jobs, dict):
+        return []
+    names = []
+    for key, job in jobs.items():
+        if not isinstance(job, dict) or {"strategy", "uses", "<<"}.intersection(job):
+            return []
+        name = job.get("name", key)
+        if not isinstance(name, str) or "${{" in name:
+            return []
+        names.append(name)
+    return names
+
+
+def current_contexts(gh, pr, nodes, summary):
+    events = (summary.get("draftEvents") or {}).get("nodes") or []
+    kinds = [(event or {}).get("__typename") for event in events]
+    if summary["isDraft"] or kinds not in (["ReadyForReviewEvent"],
+                                          ["ConvertToDraftEvent", "ReadyForReviewEvent"]):
+        return nodes
+    ref = summary["headRef"]
+    if not ref or ref["associatedPullRequests"]["nodes"] != [{"id": summary["id"]}]:
+        return nodes
+    ready = events[-1]["createdAt"]
+    draft = events[0]["createdAt"] if len(events) == 2 else summary["createdAt"]
+
+    groups = {}
+    for index, node in enumerate(nodes):
+        suite = node.get("checkSuite") or {}
+        run = suite.get("workflowRun") or {}
+        app = (suite.get("app") or {}).get("id")
+        workflow = (run.get("workflow") or {}).get("id")
+        if (app and workflow and run.get("event") == "pull_request"
+                and (suite.get("commit") or {}).get("oid") == summary["headRefOid"]
+                and (suite.get("branch") or {}).get("id") == ref["id"]):
+            groups.setdefault((app, workflow, node["name"]), []).append((index, node, run))
+
+    superseded, workflows = set(), {}
+    head = summary["headRefOid"]
+    repo = summary["url"].split("/pull/")[0]
+    for group in groups.values():
+        # Multiple jobs can share a display name. Require an unambiguous pair across all pages.
+        if len(group) != 2:
+            continue
+        (index, old, before), (_, new, after) = sorted(group, key=lambda item: item[2]["createdAt"])
+        source = before.get("file")
+        if (source and source == after.get("file")
+                and source["repositoryFileUrl"] == f"{repo}/blob/{head}/{source['path']}"
+                and old["status"] == new["status"] == "COMPLETED"
+                and old["conclusion"] == "FAILURE" and new["conclusion"] == "SUCCESS"
+                and old["isRequired"] == new["isRequired"]
+                and before["runNumber"] < after["runNumber"]
+                and old["completedAt"]
+                and draft < before["createdAt"] <= old["completedAt"] < ready < after["createdAt"]):
+            path = source["path"]
+            if path not in workflows:
+                workflows[path] = static_job_names(gh, pr, head, path)
+            if workflows[path].count(old["name"]) == 1:
+                superseded.add(index)
+    return [node for index, node in enumerate(nodes) if index not in superseded]
+
+
 def has_workflows(gh, pr, head):
     pages = graphql_pages(gh, WORKFLOWS_QUERY, owner=pr["owner"], name=pr["name"],
                           expression=f"{head}:.github/workflows")
@@ -234,6 +339,7 @@ def read_state(gh, pr):
     for _ in range(READ_ATTEMPTS):
         summary = read_summary(gh, pr)
         nodes = all_nodes(gh, CHECKS_QUERY, pr, checks_page)
+        nodes = current_contexts(gh, pr, nodes, summary)
         records = [check_result(node) for node in nodes if is_review_record(node)]
         checks = [check_result(node) for node in nodes if not is_review_record(node)]
         state = {
